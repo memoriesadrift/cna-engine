@@ -13,6 +13,7 @@ use crate::event::{Event, Illegal};
 use crate::order::Order;
 use crate::piece::{Piece, PieceId, PieceKind, Reserve};
 use crate::state::{GameState, Pending};
+use cna_data::map::HexId;
 use cna_data::scenario::Side;
 use cna_rules::supply::Role;
 use std::collections::BTreeSet;
@@ -86,7 +87,32 @@ impl GameState {
         debug_assert_eq!(self.clock.segment, Some(Segment::Breakdown));
         events.push(Event::PhaseSkipped { clock: self.clock });
         self.combat = CombatSegment::default();
+        if self.modules.land_combat {
+            self.combat.held = self.holdings();
+        }
         self.open_step(data, Segment::PositionDetermination, events);
+    }
+
+    /// Each side's hexes with a piece that holds ground.
+    fn holdings(&self) -> BTreeSet<(Side, HexId)> {
+        self.pieces
+            .values()
+            .filter(|p| p.kind.holds_ground())
+            .filter_map(|p| Some((p.side, p.hex()?.clone())))
+            .collect()
+    }
+
+    /// The hexes a side held as the segment opened and holds no longer:
+    /// its enemy may follow into them (10.24).
+    fn record_vacated(&mut self) {
+        let now = self.holdings();
+        let gone: Vec<(Side, HexId)> = self
+            .combat
+            .held
+            .difference(&now)
+            .map(|(side, hex)| (side.other(), hex.clone()))
+            .collect();
+        self.vacated.extend(gone);
     }
 
     /// Opens `segment`, or passes it and the ones after it that have
@@ -145,6 +171,7 @@ impl GameState {
             }
             Segment::ReserveRelease => {
                 self.record_for_patrols();
+                self.record_vacated();
                 self.combat = CombatSegment::default();
                 events.push(Event::PhaseStarted { clock: self.clock });
                 return;
@@ -222,7 +249,9 @@ impl GameState {
                 self.check_assignments(data, player, assignments)?;
                 // The attacker must be able to pay for what it commits
                 // to assault (32.21); defenders fight regardless.
-                if self.phasing() == Some(player) {
+                if self.phasing() == Some(player) && self.modules.land_combat {
+                    self.combat.reserved = self.reserve_assaults(data, assignments)?;
+                } else if self.phasing() == Some(player) {
                     let attackers: Vec<PieceId> = assignments
                         .iter()
                         .filter(|a| !a.close_assault.is_empty())

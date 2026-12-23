@@ -48,11 +48,35 @@ struct AntiArmourAttack {
     shares: Vec<Share>,
 }
 
+/// A side's adjusted morale for one assault, or its surrender (17.25).
+#[derive(Debug, PartialEq)]
+pub(super) enum Morale {
+    Rating(i32),
+    Surrender,
+}
+
+/// The modifier a basic morale of +1 or better reads a Surrender as
+/// (17.26), unless its cohesion is this or worse or the enemy has this
+/// many times its strength.
+const STEADFAST_MODIFIER: i32 = -4;
+const STEADFAST_COHESION: i32 = -11;
+const STEADFAST_ODDS: u32 = 3;
+/// Adjusted morale stays within this either way (17.23).
+const MORALE_CAP: i32 = 3;
+/// What an attack three times a parenthesised-only defence ignores of its
+/// own losses, and the defender's result that captures the rest (15.18).
+const PAREN_IGNORED_PCT: u8 = 20;
+const PAREN_CAPTURE_PCT: u8 = 20;
+/// What an all-recce probe's losses are cut by (15.95).
+const RECCE_PROBE_PCT: u8 = 10;
+
 /// Surrender when assaulted at this cohesion or worse (15.88, E-009).
 const SURRENDER_LEVEL: i32 = -17;
 /// Losing this share of committed TOE points costs 3 DP (15.86).
 const DISORGANISING_PCT: u32 = 30;
 const DISORGANISING_DP: u32 = 3;
+/// The basic differential recorded for an assault nobody could pay for.
+const NOT_MADE: i32 = -99;
 
 /// The parts `points` of a piece's TOE draw on, in order.
 fn allocated(parts: &[Part], points: u32) -> Vec<(Part, u32)> {
@@ -763,13 +787,13 @@ impl GameState {
             .map(|(c, _)| c.piece)
             .collect();
         attackers.insert(piece.clone());
-        self.plan_ammo(
-            data,
-            &attackers.into_iter().collect::<Vec<_>>(),
-            Role::Assault,
-            true,
-        )
-        .refuse()
+        let attackers: Vec<PieceId> = attackers.into_iter().collect();
+        if self.modules.land_combat {
+            // Within what the other assaults leave free.
+            return self.reserve_again(data, target, &attackers).map(drop);
+        }
+        self.plan_ammo(data, &attackers, Role::Assault, true)
+            .refuse()
     }
 
     /// `Order::ReleaseAntiArmour` (14.23): `points` of `piece`'s
@@ -820,6 +844,18 @@ impl GameState {
         let from = self.pieces[piece].hex().cloned().expect("checked");
         self.assault_target(data, &self.pieces[piece], &from, target)?;
         self.release_unpaid(data, player, piece, target)?;
+        if self.modules.land_combat {
+            let mut attackers: BTreeSet<PieceId> = self
+                .phasing_commits(player, true)
+                .into_iter()
+                .filter(|(_, t)| t == target)
+                .map(|(c, _)| c.piece)
+                .collect();
+            attackers.insert(piece.clone());
+            let attackers: Vec<PieceId> = attackers.into_iter().collect();
+            let payments = self.reserve_again(data, target, &attackers)?;
+            self.combat.reserved.insert(target.clone(), payments);
+        }
         let a = self
             .combat
             .assignments
@@ -907,7 +943,7 @@ impl GameState {
                 format!("{target} has been assaulted this segment"),
             ));
         }
-        let attackers: Vec<Commit> = self
+        let mut attackers: Vec<Commit> = self
             .phasing_commits(phasing, true)
             .into_iter()
             .filter(|(_, t)| t == target)
@@ -922,19 +958,45 @@ impl GameState {
             return Err(Illegal::new("15.2x", reason));
         }
         let mut events = Vec::new();
-        let attacker_ids: Vec<PieceId> = attackers.iter().map(|c| c.piece.clone()).collect();
-        // Ammunition (32.21): each attacker pays double as phasing; an
-        // assault the attacker cannot pay for is refused unchanged
-        // (R-120: a unit out of ammunition cannot assault).
-        let payers: Vec<PieceId> = attacker_ids
+        // Ammunition (32.21): each attacker pays double as phasing. One
+        // that cannot is out of ammunition and takes no part (15.15,
+        // R-120); assignments are budgeted so that this is a safety net,
+        // and the step can always be closed.
+        let payers: Vec<PieceId> = attackers
             .iter()
-            .cloned()
+            .map(|c| c.piece.clone())
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
-        let plan = self.plan_ammo(data, &payers, Role::Assault, true);
-        plan.refuse()?;
-        self.spend_ammo(plan.payments, &mut events);
+        let plan = if self.modules.land_combat {
+            self.plan_assault_ammo(data, target, &payers)
+        } else {
+            self.plan_ammo(data, &payers, Role::Assault, true)
+        };
+        self.combat.reserved.remove(target);
+        let unpaid: BTreeSet<PieceId> = plan.short.iter().map(|(p, _)| p.clone()).collect();
+        for (piece, _) in plan.short {
+            events.push(Event::AmmunitionShort { piece });
+        }
+        attackers.retain(|c| !unpaid.contains(&c.piece));
+        if attackers.is_empty() {
+            // Recorded as not made: it holds nothing off (10.3x).
+            self.combat.assaults.insert(
+                target.clone(),
+                AssaultRecord {
+                    probe: true,
+                    basic: NOT_MADE,
+                    column: column_for(&data.close_assault, NOT_MADE).to_owned(),
+                },
+            );
+            return Ok(events);
+        }
+        let attacker_ids: Vec<PieceId> = attackers.iter().map(|c| c.piece.clone()).collect();
+        // With `land_combat` the debit waits until an assault is certain.
+        let mut owed = plan.payments;
+        if !self.modules.land_combat {
+            self.spend_ammo(std::mem::take(&mut owed), &mut events);
+        }
         // 16.44: a dummy dies as soon as its formation is close-assaulted.
         self.expose_dummy_tank(other, target, &mut events);
         // 12.24: units that met in a close assault are identified to
@@ -992,7 +1054,11 @@ impl GameState {
         let payers: Vec<PieceId> = defenders.iter().map(|c| c.piece.clone()).collect();
         let plan = self.plan_ammo(data, &payers, Role::Assault, false);
         let paid_any = !plan.payments.is_empty();
-        self.spend_ammo(plan.payments, &mut events);
+        let mut defence_owed = plan.payments;
+        if !self.modules.land_combat {
+            self.spend_ammo(std::mem::take(&mut defence_owed), &mut events);
+        }
+        owed.append(&mut defence_owed);
         let out: BTreeSet<PieceId> = plan.short.iter().map(|(p, _)| p.clone()).collect();
         for (piece, _) in plan.short {
             events.push(Event::AmmunitionShort { piece });
@@ -1037,21 +1103,8 @@ impl GameState {
             .collect();
         if fighters.is_empty() {
             // Nothing left to fight: the hex is taken without a roll.
-            self.eliminate_bare(target, other, &mut events);
-            self.combat.assaults.insert(
-                target.clone(),
-                AssaultRecord {
-                    probe,
-                    basic: 0,
-                    column: column_for(&data.close_assault, 0).to_owned(),
-                },
-            );
-            for id in &attacker_ids {
-                self.pieces.get_mut(id).expect("listed").cohesion.victory();
-            }
-            self.charge_assault_cp(&attackers, target, probe, false, &mut events);
-            let from = attackers.iter().map(|c| c.hex.clone()).collect();
-            self.retreat_lone_rommel(target, 0, from, &mut events);
+            self.spend_ammo(owed, &mut events);
+            self.take_emptied_hex(data, target, &attackers, probe, &mut events);
             return Ok(events);
         }
         let all_pinned =
@@ -1086,6 +1139,7 @@ impl GameState {
                 });
             }
             self.charge_assault_cp(&attackers, target, probe, false, &mut events);
+            self.spend_ammo(owed, &mut events);
             self.order_retreat(
                 other,
                 in_hex,
@@ -1148,8 +1202,73 @@ impl GameState {
             }
         }
         // Morale (15.6x).
-        let a_morale = self.adjusted_morale(data, &attacker_ids, &mut events);
-        let d_morale = self.adjusted_morale(data, &in_hex, &mut events);
+        let (a_morale, d_morale) = if self.modules.land_combat {
+            let holding: Vec<PieceId> = in_hex
+                .iter()
+                .filter(|id| matches!(self.pieces[*id].kind, PieceKind::Combat | PieceKind::Hq))
+                .cloned()
+                .collect();
+            // 17.26's odds, read as printed for either side: the enemy's
+            // raw offence against the unit's own raw defence.
+            let enemy_offence = self.raw_sum(data, &defenders, Kind::Offence);
+            let own_defence = self.raw_sum(data, &attackers, Kind::Defence);
+            let a =
+                self.assault_morale(data, &attacker_ids, enemy_offence, own_defence, &mut events);
+            let d =
+                self.assault_morale(data, &holding, attacker_raw, base_defender_raw, &mut events);
+            match (a, d) {
+                (Morale::Rating(a), Morale::Rating(d)) => {
+                    self.spend_ammo(owed, &mut events);
+                    (a, d)
+                }
+                // Both surrender: ignored, no assault, both Engaged
+                // (17.25).
+                (Morale::Surrender, Morale::Surrender) => {
+                    self.spend_ammo(owed, &mut events);
+                    self.combat.assaults.insert(
+                        target.clone(),
+                        AssaultRecord {
+                            probe: false,
+                            basic,
+                            column: column_for(&data.close_assault, basic).to_owned(),
+                        },
+                    );
+                    let mut locked = Vec::new();
+                    for id in attacker_ids.iter().chain(holding.iter()) {
+                        let p = self.pieces.get_mut(id).expect("listed");
+                        p.engaged = true;
+                        locked.push(id.clone());
+                    }
+                    events.push(Event::Engaged { pieces: locked });
+                    return Ok(events);
+                }
+                (Morale::Rating(_), Morale::Surrender) => {
+                    self.spend_ammo(owed, &mut events);
+                    self.surrender(data, &holding, phasing, &captor_hex, &mut events);
+                    self.take_emptied_hex(data, target, &attackers, probe, &mut events);
+                    return Ok(events);
+                }
+                (Morale::Surrender, Morale::Rating(_)) => {
+                    self.spend_ammo(owed, &mut events);
+                    self.surrender(data, &attacker_ids, other, target, &mut events);
+                    self.combat.assaults.insert(
+                        target.clone(),
+                        AssaultRecord {
+                            probe,
+                            basic,
+                            column: column_for(&data.close_assault, basic).to_owned(),
+                        },
+                    );
+                    self.charge_assault_cp(&attackers, target, probe, false, &mut events);
+                    return Ok(events);
+                }
+            }
+        } else {
+            (
+                self.adjusted_morale(data, &attacker_ids, &mut events),
+                self.adjusted_morale(data, &in_hex, &mut events),
+            )
+        };
         shifts += a_morale - d_morale;
         let column = shift(
             &data.close_assault,
@@ -1191,11 +1310,32 @@ impl GameState {
                 defender_base as f64,
             )
         };
+        // A defence of parenthesised ratings alone, attacked at three
+        // times its raw strength or more (15.18).
+        let overwhelmed =
+            self.modules.land_combat && !self.plain_in_hex(data, target, Kind::Defence) && {
+                let raw: u32 = in_hex
+                    .iter()
+                    .map(|id| &self.pieces[id])
+                    .filter(|p| self.can_fight(p))
+                    .map(|p| self.raw_of(data, p, Kind::Defence))
+                    .sum();
+                raw > 0 && attacker_raw >= 3 * raw
+            };
+        let mut a_pct = a_roll.pct;
+        if overwhelmed {
+            a_pct = a_pct.saturating_sub(PAREN_IGNORED_PCT);
+        }
+        if self.modules.land_combat
+            && probe
+            && attacker_ids.iter().all(|id| self.is_recce_type(data, id))
+        {
+            a_pct = a_pct.saturating_sub(RECCE_PROBE_PCT);
+        }
         let a_lost = if no_defence {
             0
         } else {
-            (a_roll.pct as f64 * attacker_raw as f64 * factor(CrtSide::Attacker) / 100.0).ceil()
-                as u32
+            (a_pct as f64 * attacker_raw as f64 * factor(CrtSide::Attacker) / 100.0).ceil() as u32
         };
         let d_exact = d_roll.pct as f64 * defender_base as f64 * factor(CrtSide::Defender) / 100.0;
         let d_lost = if overrun {
@@ -1342,7 +1482,7 @@ impl GameState {
             column: column.clone(),
             attacker: AssaultRoll {
                 reading: a_reading,
-                pct: a_roll.pct,
+                pct: a_pct,
                 raw_lost: a_lost,
                 toe_lost: a_toe,
                 engaged: a_roll.engaged,
@@ -1368,6 +1508,27 @@ impl GameState {
             },
         );
         self.charge_assault_cp(&attackers, target, probe, adjusted <= -4, &mut events);
+
+        // 15.18: what an overwhelmed parenthesised defence has left after
+        // a result of 20 % or worse is captured by the survivors.
+        if overwhelmed
+            && d_roll.pct >= PAREN_CAPTURE_PCT
+            && attacker_ids
+                .iter()
+                .any(|id| self.pieces[id].hex().is_some())
+        {
+            let left: Vec<PieceId> = in_hex
+                .iter()
+                .filter(|id| {
+                    let p = &self.pieces[*id];
+                    p.hex() == Some(target) && matches!(p.kind, PieceKind::Combat | PieceKind::Hq)
+                })
+                .cloned()
+                .collect();
+            if !left.is_empty() {
+                self.surrender(data, &left, phasing, &captor_hex, &mut events);
+            }
+        }
 
         // What is left in the hex decides the rest.
         self.eliminate_bare(target, other, &mut events);
@@ -1423,6 +1584,156 @@ impl GameState {
             }
         }
         Ok(events)
+    }
+
+    /// `ids` surrender to `captor`: their points become prisoners and
+    /// captured equipment at `captor_hex` (15.88, 28.0).
+    fn surrender(
+        &mut self,
+        data: &Data,
+        ids: &[PieceId],
+        captor: Side,
+        captor_hex: &HexId,
+        events: &mut Vec<Event>,
+    ) {
+        let prisoners = self.prisoner_points(data, ids);
+        let spoils = self.spoils(data, ids);
+        for id in ids {
+            let toe = self.pieces[id].toe;
+            self.take_loss(id, toe, events);
+        }
+        events.push(Event::Surrendered {
+            pieces: ids.to_vec(),
+        });
+        self.capture_prisoners(data, captor, captor_hex, prisoners, events);
+        self.capture_spoils(captor, captor_hex, spoils, events);
+    }
+
+    /// An assaulted hex with nothing left to fight in it: taken without
+    /// a roll, a victory for every attacker (6.24), the CP paid.
+    fn take_emptied_hex(
+        &mut self,
+        data: &Data,
+        target: &HexId,
+        attackers: &[Commit],
+        probe: bool,
+        events: &mut Vec<Event>,
+    ) {
+        let other = self.pieces[&attackers[0].piece].side.other();
+        self.eliminate_bare(target, other, events);
+        self.combat.assaults.insert(
+            target.clone(),
+            AssaultRecord {
+                probe,
+                basic: 0,
+                column: column_for(&data.close_assault, 0).to_owned(),
+            },
+        );
+        for c in attackers {
+            self.pieces
+                .get_mut(&c.piece)
+                .expect("listed")
+                .cohesion
+                .victory();
+        }
+        self.charge_assault_cp(attackers, target, probe, false, events);
+        let from = attackers.iter().map(|c| c.hex.clone()).collect();
+        self.retreat_lone_rommel(target, 0, from, events);
+    }
+
+    /// Whether every one of a piece's points is a reconnaissance unit's
+    /// (15.95).
+    fn is_recce_type(&self, data: &Data, id: &PieceId) -> bool {
+        let p = &self.pieces[id];
+        p.nation
+            .zip(p.id_code.as_deref())
+            .and_then(|(n, code)| data.chars.row(n, code))
+            .is_some_and(|r| {
+                r.unit_type.contains("Recce") || r.unit_type.contains("Reconnaissance")
+            })
+    }
+
+    /// A side's morale for one assault under `land_combat`. The largest
+    /// formations on the side set both its basic morale and its cohesion
+    /// level, averaged where several tie (6.27, 15.63); within one, its
+    /// largest counters do (6.28). A basic morale of +1 or better reads
+    /// Surrender as −4 save for 17.26's two exceptions; the rating is
+    /// held to ±3 before Rommel's +1 (17.23, 17.28).
+    pub(super) fn assault_morale(
+        &mut self,
+        data: &Data,
+        ids: &[PieceId],
+        enemy_offence: u32,
+        own_defence: u32,
+        events: &mut Vec<Event>,
+    ) -> Morale {
+        // Formation (or lone piece) -> its size and counters.
+        let mut bodies: BTreeMap<PieceId, (usize, Vec<PieceId>)> = BTreeMap::new();
+        for id in ids {
+            // A piece of no size (a bare HQ) counts as the smallest.
+            let rank = self.size_rank(data, id).unwrap_or(0);
+            let p = &self.pieces[id];
+            let head = p
+                .hex()
+                .and_then(|h| self.top_formation(p, h))
+                .map_or_else(|| id.clone(), |hq| hq.id.clone());
+            let body = bodies.entry(head).or_insert((rank, Vec::new()));
+            body.0 = body.0.max(rank);
+            body.1.push(id.clone());
+        }
+        let Some(largest) = bodies.values().map(|b| b.0).max() else {
+            return Morale::Rating(0);
+        };
+        let counter = |id: &PieceId| {
+            let p = &self.pieces[id];
+            (
+                p.kind != PieceKind::Hq,
+                cna_rules::stacking::points(&data.stacking, p.equivalent),
+            )
+        };
+        let mut basics = 0.0;
+        let mut levels = 0.0;
+        let mut n = 0.0;
+        let mut lead = None;
+        for (_, members) in bodies.values().filter(|b| b.0 == largest) {
+            let top = members.iter().map(counter).max();
+            let tops: Vec<&Piece> = members
+                .iter()
+                .filter(|id| Some(counter(id)) == top)
+                .map(|id| &self.pieces[id])
+                .collect();
+            let count = tops.len() as f64;
+            basics += tops.iter().map(|p| p.morale.unwrap_or(0)).sum::<i32>() as f64 / count;
+            levels += tops.iter().map(|p| p.cohesion.level).sum::<i32>() as f64 / count;
+            n += 1.0;
+            lead.get_or_insert_with(|| tops[0].id.clone());
+        }
+        let basic = (basics / n).round() as i32;
+        let level = (levels / n).round() as i32;
+        let reading = self.rng.two_dice_sequential();
+        events.push(Event::DieRolled {
+            purpose: format!("morale of {}", lead.expect("a largest body")),
+            value: reading,
+        });
+        let modifier = match lookup(&data.morale, level, reading) {
+            MoraleLookup::Modifier(m) => match m.parse::<i32>() {
+                Ok(m) => m,
+                Err(_) => {
+                    let outmatched =
+                        enemy_offence > 0 && enemy_offence >= STEADFAST_ODDS * own_defence;
+                    if basic < 1 || level <= STEADFAST_COHESION || outmatched {
+                        return Morale::Surrender;
+                    }
+                    STEADFAST_MODIFIER
+                }
+            },
+            // The printed gap at −4, reading 56, is −2 (R-024).
+            MoraleLookup::Gap if level.clamp(-17, 8) == -4 && reading == 56 => -2,
+            MoraleLookup::Gap | MoraleLookup::Overlap(_) => 0,
+        };
+        Morale::Rating(
+            (basic + modifier).clamp(-MORALE_CAP, MORALE_CAP) + self.rommel_morale_bonus(data, ids),
+        )
     }
 
     /// Actual points lost to unsupported tanks (15.4): per hex, tank
@@ -1659,6 +1970,20 @@ impl GameState {
         })
     }
 
+    /// Whether terrain stops every combat unit of `side` in `h` from
+    /// close-assaulting `e` (15.34, 15.36).
+    fn terrain_bars(&self, data: &Data, h: &HexId, e: &HexId, side: Side) -> bool {
+        self.pieces
+            .values()
+            .filter(|p| {
+                p.side == side && p.hex() == Some(h) && p.kind == PieceKind::Combat && p.toe > 0
+            })
+            .all(|p| {
+                self.assault_target(data, p, h, e)
+                    .is_err_and(|why| why.case == "15.36")
+            })
+    }
+
     /// The close assault step is over: the must-attack rule (10.3x).
     /// The first phasing stack under a declared enemy ZOC whose source
     /// was neither assaulted nor held off retreats three hexes; the
@@ -1679,14 +2004,26 @@ impl GameState {
             if !self.owes_attack(data, &h, phasing) {
                 continue;
             }
-            let sources: Vec<HexId> = self
+            let mut sources: Vec<HexId> = self
                 .zoc_sources(data, &h, phasing)
                 .into_iter()
                 .filter(|e| !self.held_off(data, e))
                 .collect();
-            if sources.is_empty() {
-                continue;
+            // 15.34: an enemy that terrain stops the whole stack
+            // assaulting costs one hex, not 10.36's three.
+            let mut barred = Vec::new();
+            if self.modules.land_combat {
+                (barred, sources) = sources
+                    .into_iter()
+                    .partition(|e| self.terrain_bars(data, &h, e, phasing));
             }
+            let (from, hexes, reason) = if !sources.is_empty() {
+                (sources, 3, RetreatReason::MustAttack)
+            } else if !barred.is_empty() {
+                (barred, 1, RetreatReason::Terrain)
+            } else {
+                continue;
+            };
             let pieces: Vec<PieceId> = self
                 .pieces
                 .values()
@@ -1695,16 +2032,7 @@ impl GameState {
                 })
                 .map(|p| p.id.clone())
                 .collect();
-            self.order_retreat(
-                phasing,
-                pieces,
-                3,
-                sources,
-                RetreatReason::MustAttack,
-                0,
-                false,
-                events,
-            );
+            self.order_retreat(phasing, pieces, hexes, from, reason, 0, false, events);
             return true;
         }
         false

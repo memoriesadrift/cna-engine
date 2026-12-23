@@ -3,13 +3,16 @@
 
 use crate::data::Data;
 use crate::event::{Event, Illegal};
+use crate::order::Assignment;
 use crate::piece::{PieceId, PieceKind};
 use crate::state::GameState;
 use cna_data::characteristics::Equivalent;
+use cna_data::map::HexId;
 use cna_rules::supply::{Role, ammo_owed, company_ammo_share, components};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// One payment: `ammo` points from the supply unit `from` for `piece`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct AmmoPayment {
     pub piece: PieceId,
     pub from: PieceId,
@@ -69,6 +72,21 @@ impl GameState {
         role: Role,
         phasing: bool,
     ) -> AmmoPlan {
+        self.plan_ammo_with(data, payers, role, phasing, &BTreeMap::new(), &[])
+    }
+
+    /// `plan_ammo` with `held` ammunition per supply unit spoken for
+    /// elsewhere, each payer taking the supply unit `prefer` names for it
+    /// while that one can still pay.
+    pub(crate) fn plan_ammo_with(
+        &self,
+        data: &Data,
+        payers: &[PieceId],
+        role: Role,
+        phasing: bool,
+        held: &BTreeMap<PieceId, u32>,
+        prefer: &[AmmoPayment],
+    ) -> AmmoPlan {
         let mut plan = AmmoPlan::default();
         if !self.modules.abstract_supply {
             return plan;
@@ -86,19 +104,25 @@ impl GameState {
             }
             let Some(here) = p.hex() else { continue };
             let have = |q: &PieceId, left: &BTreeMap<PieceId, u32>| {
-                left.get(q)
-                    .copied()
-                    .or_else(|| self.pieces[q].load.map(|l| l.ammo))
-                    .unwrap_or(0)
+                left.get(q).copied().unwrap_or_else(|| {
+                    let stock = self.pieces[q].load.map(|l| l.ammo).unwrap_or(0);
+                    stock.saturating_sub(held.get(q).copied().unwrap_or(0))
+                })
             };
-            let from = self
+            let mut can: Vec<PieceId> = self
                 .supply_in_range(data, id)
                 .into_iter()
                 .filter(|q| have(q, &left) >= owed)
-                .min_by_key(|q| {
-                    let at = self.pieces[q].hex().expect("in range means on the map");
-                    (Self::distance(data, here, at, 64), q.clone())
-                });
+                .collect();
+            can.sort_by_key(|q| {
+                let at = self.pieces[q].hex().expect("in range means on the map");
+                (Self::distance(data, here, at, 64), q.clone())
+            });
+            let from = prefer
+                .iter()
+                .find(|r| r.piece == *id && can.contains(&r.from))
+                .map(|r| r.from.clone())
+                .or_else(|| can.into_iter().next());
             match from {
                 Some(from) => {
                     let h = have(&from, &left);
@@ -129,6 +153,99 @@ impl GameState {
         let paid: u32 = plan.payments.iter().map(|p| p.ammo).sum();
         let short: u32 = plan.short.iter().map(|(_, owed)| owed).sum();
         (paid + short, short > 0)
+    }
+
+    /// The ammunition every assault `assignments` names needs (32.21),
+    /// planned hex by hex against one running balance, a unit paying for
+    /// each hex it assaults; refused, naming the unit, the hex and what
+    /// it owes, if any cannot be paid.
+    pub(crate) fn reserve_assaults(
+        &self,
+        data: &Data,
+        assignments: &[Assignment],
+    ) -> Result<BTreeMap<HexId, Vec<AmmoPayment>>, Illegal> {
+        let mut targets: BTreeMap<&HexId, BTreeSet<PieceId>> = BTreeMap::new();
+        for a in assignments {
+            for t in a.close_assault.iter().filter_map(|al| al.target.as_ref()) {
+                targets.entry(t).or_default().insert(a.piece.clone());
+            }
+        }
+        let mut held: BTreeMap<PieceId, u32> = BTreeMap::new();
+        let mut out = BTreeMap::new();
+        for (target, payers) in targets {
+            let payers: Vec<PieceId> = payers.into_iter().collect();
+            let payments = self.reserve_hex(data, target, &payers, &held)?;
+            for p in &payments {
+                *held.entry(p.from.clone()).or_default() += p.ammo;
+            }
+            out.insert(target.clone(), payments);
+        }
+        Ok(out)
+    }
+
+    /// The payments for one assault by `payers` with `held` spoken for.
+    fn reserve_hex(
+        &self,
+        data: &Data,
+        target: &HexId,
+        payers: &[PieceId],
+        held: &BTreeMap<PieceId, u32>,
+    ) -> Result<Vec<AmmoPayment>, Illegal> {
+        let plan = self.plan_ammo_with(data, payers, Role::Assault, true, held, &[]);
+        match plan.short.first() {
+            Some((id, owed)) => Err(Illegal::new(
+                "32.21",
+                format!(
+                    "{id} owes {owed} ammunition to assault {target} and no supply unit in range can pay it on top of the other assaults assigned"
+                ),
+            )),
+            None => Ok(plan.payments),
+        }
+    }
+
+    /// What is spoken for by the assaults other than `target`.
+    fn held_for_others(&self, target: &HexId) -> BTreeMap<PieceId, u32> {
+        let mut held: BTreeMap<PieceId, u32> = BTreeMap::new();
+        for (_, payments) in self.combat.reserved.iter().filter(|(h, _)| *h != target) {
+            for p in payments {
+                *held.entry(p.from.clone()).or_default() += p.ammo;
+            }
+        }
+        held
+    }
+
+    /// The assault on `target` replanned for `payers` within what the
+    /// other assaults leave free (14.23's releases).
+    pub(crate) fn reserve_again(
+        &self,
+        data: &Data,
+        target: &HexId,
+        payers: &[PieceId],
+    ) -> Result<Vec<AmmoPayment>, Illegal> {
+        self.reserve_hex(data, target, payers, &self.held_for_others(target))
+    }
+
+    /// The plan for the assault on `target` as it is made: what was
+    /// reserved for it, where that can still pay.
+    pub(crate) fn plan_assault_ammo(
+        &self,
+        data: &Data,
+        target: &HexId,
+        payers: &[PieceId],
+    ) -> AmmoPlan {
+        let own = self
+            .combat
+            .reserved
+            .get(target)
+            .map_or(&[][..], Vec::as_slice);
+        self.plan_ammo_with(
+            data,
+            payers,
+            Role::Assault,
+            true,
+            &self.held_for_others(target),
+            own,
+        )
     }
 
     /// Debits what `plan_ammo` chose.

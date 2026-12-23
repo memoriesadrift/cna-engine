@@ -7,6 +7,8 @@
 mod assault;
 mod barrage;
 pub mod cp;
+#[cfg(test)]
+mod land_tests;
 mod losses;
 pub mod options;
 mod plots;
@@ -59,6 +61,9 @@ pub enum RetreatReason {
     /// Rommel alone after an assault destroyed his stack (R-140): on
     /// through enemy ZOC to safety, captured where he stops short of it.
     RommelAlone,
+    /// A unit in the ZOC of an enemy that terrain stops it assaulting,
+    /// and that nobody else attacked (15.34): one hex, as 10.36.
+    Terrain,
 }
 
 /// One close assault as assigned: the phasing pieces and points against
@@ -119,4 +124,14 @@ pub struct CombatSegment {
     /// `blind_barrage` module on; each side sees only its own.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub numbering: BTreeMap<Side, crate::blind::Numbering>,
+    /// The phasing side's ammunition for each assault it assigned and
+    /// has not yet made, planned hex by hex as the assignments are
+    /// sealed, so that they can all be made in any order (32.21,
+    /// `land_combat`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) reserved: BTreeMap<HexId, Vec<crate::ammo::AmmoPayment>>,
+    /// Who held which hex as the combat segment opened, to tell what was
+    /// vacated by the time it closes (10.24, `land_combat`).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(crate) held: BTreeSet<(Side, HexId)>,
 }

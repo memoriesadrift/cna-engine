@@ -41,10 +41,10 @@
 //! | `transport_out` | as is: the printed motorisation that left with a withdrawal, as the public `withdrawn` event shows it |
 //! | `planned`, `broken_down`, `field_rolled`, `destroyed_tanks`, `destroyed_rolled` | own entries only: the enemy's plans, wrecks' and destroyed tanks' contents and repair rolls are its own |
 //! | `split` | own entries only: who detached from whom is composition |
-//! | `scuttled`, `raided`, `spot_chances`, `spot_tried`, `railed`, `moved`, `continuing`, `shifted`, `escorts` | as is, aliased: what moved where is on the board (a raid puts its raider on the map, 27.5x) |
+//! | `scuttled`, `raided`, `spot_chances`, `spot_tried`, `railed`, `moved`, `continuing`, `vacated`, `advance_open`, `shifted`, `escorts` | as is, aliased: what moved where is on the board (a raid puts its raider on the map, 27.5x) |
 //! | `pieces` | `ENEMY_PIECE_KEEPS` only (the face, and the board's markers: `contact`, `engaged`, `reserve`, `garrison_of`); a dummy supply unit's `kind` is `supply-unit`; a piece still to be placed is `location: "pending"` without its placement |
 //! | `pending` | as is, aliased; `forced-retreat.raw` (a function of TOE) only for the side retreating |
-//! | `combat` | `forward`, `pinned`, `retreated`, `barraged`, `assaults` as is (on the board, or totals; an assault's `probe` shows in how it is resolved, 15.9x); `plots`, `assignments`, `numbering` own only (R-182: which unit carries which blind number is the owner's); `no_armour` the phasing side's only; `charged`, `probing`, `barrage_involved` own entries only (CP spent, judgments on TOE, and which units fired: "never the units behind them") |
+//! | `combat` | `forward`, `pinned`, `retreated`, `barraged`, `assaults` as is (on the board, or totals; an assault's `probe` shows in how it is resolved, 15.9x); `plots`, `assignments`, `numbering` own only (R-182: which unit carries which blind number is the owner's); `no_armour`, `reserved` the phasing side's only; `held` never (the engine's note of who stood where); `charged`, `probing`, `barrage_involved` own entries only (CP spent, judgments on TOE, and which units fired: "never the units behind them") |
 //! | `rng`, `log` | never (layer 1) |
 //! | `pieces.*.unit_type`, `name`, `abbreviation` (added) | as is: the counter face |
 //! | `pieces.*.shell` (added) | own only: a shell is a judgment on composition |
@@ -153,6 +153,8 @@ const STATE_KEEPS: &[&str] = &[
     "railed",
     "moved",
     "continuing",
+    "vacated",
+    "advance_open",
     "shifted",
     "escorts",
     "transport_out",
@@ -198,6 +200,8 @@ const COMBAT_KEEPS: &[&str] = &["forward", "pinned", "retreated", "barraged", "a
 #[cfg(test)]
 const COMBAT_FILTERS: &[&str] = &[
     "no_armour",
+    "reserved",
+    "held",
     "plots",
     "assignments",
     "numbering",
@@ -558,6 +562,12 @@ pub fn view_for(
         if state.phasing().is_none_or(is_enemy) {
             combat.remove("no_armour");
         }
+        // Which supply unit pays for what is the phasing side's own, and
+        // `held` is only the engine's note.
+        if state.phasing().is_none_or(is_enemy) {
+            combat.remove("reserved");
+        }
+        combat.remove("held");
     }
 
     // Layer 3: aliases.

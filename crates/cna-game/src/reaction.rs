@@ -197,6 +197,15 @@ impl GameState {
             self.capture_supply_entered(pieces, to, &mut events);
             at = to.clone();
         }
+        // The hex it reacted out of may be followed into (10.24).
+        if self.modules.land_combat
+            && !self
+                .pieces
+                .values()
+                .any(|p| p.side == side && p.kind.holds_ground() && p.hex() == Some(&from))
+        {
+            self.vacated.insert((side.other(), from.clone()));
+        }
         // It stops: a breakdown check (21.2x).
         self.check_breakdown(data, pieces, storm, &from, &mut events);
         // Its new hex is a possible ZOC source the phasing player has not

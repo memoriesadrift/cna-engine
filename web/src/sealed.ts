@@ -104,7 +104,7 @@ export function passConsequence(preview: PreviewResult, name: Namer): { text: st
 
 /** The forced retreat's order, in words. */
 export function retreatOrderWords(p: { side: string; hexes: number; from: HexId[]; reason: RetreatReason }): string {
-  const why = { "assault-result": "the assault result", withheld: "committing nothing", "must-attack": "neither assaulting nor holding off the enemy", "rommel-alone": "losing his stack, on until safe or captured" }[p.reason];
+  const why = { "assault-result": "the assault result", withheld: "committing nothing", "must-attack": "neither assaulting nor holding off the enemy", "rommel-alone": "losing his stack, on until safe or captured", terrain: "standing next to an enemy that terrain stops it assaulting" }[p.reason];
   const from = [...new Set(p.from)].join(", ");
   return `${sideName(p.side as "axis" | "cw")} must retreat ${p.hexes} hex${p.hexes === 1 ? "" : "es"} from ${from} for ${why}.`;
 }

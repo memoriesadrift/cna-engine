@@ -44,6 +44,7 @@ const REASON: Record<RetreatReason, string> = {
   withheld: "withheld forces",
   "must-attack": "must attack or retreat",
   "rommel-alone": "Rommel's stack destroyed",
+  terrain: "cannot assault the enemy beside it",
 };
 
 const RAID: Record<RaidResult, string> = {

@@ -46,7 +46,8 @@
     "absorb_by_loss_order": true,
     "captured_wrecks": true,
     "blind_barrage": true,
-    "setup_stacking": true
+    "setup_stacking": true,
+    "land_combat": true
   },
   "clock": {
     "game_turn": 1,
@@ -9352,6 +9353,12 @@
   "moved": [],
   "zoc": {},
   "continuing": [],
+  "vacated": [
+    [
+      "axis",
+      "C3922"
+    ]
+  ],
   "shifted": [],
   "combat": {},
   "over": null,

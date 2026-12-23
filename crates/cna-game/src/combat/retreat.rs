@@ -170,6 +170,38 @@ impl GameState {
         data.map.distance(a, b, limit).unwrap_or(limit + 1)
     }
 
+    /// How many hexes short a forced retreat ending on `end` is. The
+    /// retreat must end *n* hexes from the enemy (15.82, 10.36). Under
+    /// `land_combat` a retreat of one hex (15.82, 15.34) still has to
+    /// leave the adjacent hex it starts on, and units in a major city,
+    /// or retreating into one, ignore the rest of a combat result.
+    pub(crate) fn retreat_shortfall(
+        &self,
+        data: &Data,
+        reason: RetreatReason,
+        hexes: u32,
+        from: &[HexId],
+        end: &HexId,
+    ) -> u32 {
+        let combat_result = matches!(
+            reason,
+            RetreatReason::AssaultResult | RetreatReason::Withheld
+        );
+        if self.modules.land_combat && combat_result && super::terrain::city_level(data, end) > 0 {
+            return 0;
+        }
+        let further =
+            self.modules.land_combat && (combat_result || reason == RetreatReason::Terrain);
+        // Standing adjacent is already one hex off: it is no retreat.
+        let needed = if further { hexes.max(2) } else { hexes };
+        let reached = from
+            .iter()
+            .map(|f| Self::distance(data, f, end, needed))
+            .min()
+            .unwrap_or(needed);
+        needed.saturating_sub(reached).min(hexes)
+    }
+
     /// `Order::Retreat` or `Pass` while a forced retreat is pending
     /// (15.82, 15.29, 10.36): the stack walks `path` as a move that may
     /// leave an enemy ZOC, ending at least the ordered hexes from every
@@ -221,8 +253,9 @@ impl GameState {
         // that path or is refused.
         // and only where it decides something: a must-attack stack, or
         // abstract supply under an R-012 that forbids standing.
-        let asks = reason == RetreatReason::MustAttack
-            || (self.modules.abstract_supply && !may_buy_out(&self.ruleset, true));
+        // 15.34's retreat stands or falls as 10.36's does.
+        let must = matches!(reason, RetreatReason::MustAttack | RetreatReason::Terrain);
+        let asks = must || (self.modules.abstract_supply && !may_buy_out(&self.ruleset, true));
         let offered = match path {
             None if asks => Some(self.reachable(data, side, &pieces, Purpose::ForcedRetreat)),
             _ => None,
@@ -234,7 +267,7 @@ impl GameState {
                     .and_then(|o| o.as_ref().ok())
                     .is_some_and(|o| o.iter().all(|r| r.short > 0))
                 && self.retreat_path_exists(data, &start, side));
-        if reason == RetreatReason::MustAttack
+        if must
             && !unfuelled
             && let Some(offered) = offered
             && !offered?.is_empty()
@@ -252,7 +285,7 @@ impl GameState {
                 let plan = self.plan_with(data, &pieces, &start, path, Purpose::ForcedRetreat)?;
                 if let Some((before, _)) = &plan.interrupt {
                     return Err(match reason {
-                        RetreatReason::MustAttack => Illegal::new(
+                        RetreatReason::MustAttack | RetreatReason::Terrain => Illegal::new(
                             "10.36",
                             format!(
                                 "{before}: a must-attack retreat may not pass through enemy ZOC"
@@ -276,15 +309,10 @@ impl GameState {
             }
             None => (start.clone(), None),
         };
-        let reached = from
-            .iter()
-            .map(|f| Self::distance(data, f, &end, hexes))
-            .min()
-            .unwrap_or(hexes);
-        let short = hexes.saturating_sub(reached);
+        let short = self.retreat_shortfall(data, reason, hexes, &from, &end);
         if short > 0 {
             match reason {
-                RetreatReason::MustAttack => {
+                RetreatReason::MustAttack | RetreatReason::Terrain => {
                     if path.is_some() {
                         return Err(Illegal::new(
                             "10.36",
@@ -367,7 +395,7 @@ impl GameState {
             self.forfeit_cp_and_disorganise(&pieces, &mut events);
         }
         if short > 0 {
-            if reason == RetreatReason::MustAttack {
+            if must {
                 let toe: Vec<(PieceId, u32)> = pieces
                     .iter()
                     .map(|id| (id.clone(), self.pieces[id].toe))
@@ -418,7 +446,7 @@ impl GameState {
         if reason == RetreatReason::RommelAlone {
             self.capture_lone_rommel(data, &[], &mut events);
         }
-        if reason == RetreatReason::MustAttack && !self.end_close_assault(data, &mut events) {
+        if must && !self.end_close_assault(data, &mut events) {
             self.open_step(data, Segment::ReserveRelease, &mut events);
         }
         Ok(events)

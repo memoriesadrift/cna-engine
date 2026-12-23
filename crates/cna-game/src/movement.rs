@@ -43,6 +43,8 @@ pub(crate) struct Mover {
     /// Rommel alone, retreating: enemy ZOC neither stops nor holds him
     /// and he pays no break-off (31.0).
     pub(crate) free_of_zoc: bool,
+    /// An ordinary move, which may follow into a vacated hex (10.24).
+    pub(crate) advance: bool,
     mobilities: Vec<Mobility>,
     pub(crate) pieces: Vec<PieceId>,
 }
@@ -422,7 +424,9 @@ impl GameState {
                     return Ok(plan);
                 }
                 Zoc::Exerts => {
-                    plan.steps.push((to.clone(), Cp::ZERO));
+                    // Following into a vacated hex is paid for (10.24).
+                    let paid = if at_in_zoc { cost } else { Cp::ZERO };
+                    plan.steps.push((to.clone(), paid));
                     plan.ends_in_zoc = true;
                     if path.last() != Some(to) {
                         return Err(Illegal::new(
@@ -467,6 +471,7 @@ impl GameState {
                     .iter()
                     .any(|id| self.pieces[id].contact || self.pieces[id].engaged),
             free_of_zoc,
+            advance: purpose == Purpose::Move,
             mobilities: pieces
                 .iter()
                 .map(|id| self.mobility(data, &self.pieces[id]))
@@ -556,7 +561,12 @@ impl GameState {
             self.zoc_at(data, to, mover.side)
         };
         if zoc == Zoc::Exerts {
-            if at_in_zoc {
+            // 10.24: a combat unit may follow into a hex the enemy has
+            // just vacated, even from one controlled hex to another.
+            let follows = mover.advance
+                && mover.combat
+                && self.advance_open.contains(&(mover.side, to.clone()));
+            if at_in_zoc && !follows {
                 return Err(Illegal::new(
                     "10.2x",
                     format!("{at} and {to} are both enemy-controlled: no ZOC-to-ZOC move"),
@@ -830,6 +840,9 @@ impl GameState {
         let last = plan.steps.last().map(|(h, _)| h.clone());
         let mut announced_at = None;
         for (to, cost) in plan.steps {
+            // A hex entered again is no longer the one vacated (10.24).
+            let side = self.pieces[&pieces[0]].side;
+            self.vacated.retain(|(by, hex)| *by == side || *hex != to);
             for id in pieces {
                 let p = self.pieces.get_mut(id).expect("checked");
                 p.location = Location::Hex(to.clone());

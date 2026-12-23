@@ -312,7 +312,12 @@ impl GameState {
                             continue;
                         }
                         in_zoc = true;
-                        Cp::ZERO
+                        // Following into a vacated hex is paid for (10.24).
+                        if at_start && start_in_zoc {
+                            step
+                        } else {
+                            Cp::ZERO
+                        }
                     }
                     Zoc::Undeclared(_) => {
                         if purpose != Purpose::Move {
@@ -401,15 +406,10 @@ impl GameState {
             // pay (R-012), never for a must-attack retreat (10.36), and
             // always for a lone Rommel, who is captured there (R-140).
             let buy_out = reason == RetreatReason::RommelAlone
-                || (reason != RetreatReason::MustAttack
+                || (!matches!(reason, RetreatReason::MustAttack | RetreatReason::Terrain)
                     && may_buy_out(&self.ruleset, self.retreat_path_exists(data, &from, side)));
             reaches.retain_mut(|r| {
-                let reached = from_hexes
-                    .iter()
-                    .map(|f| Self::distance(data, f, &r.hex, hexes))
-                    .min()
-                    .unwrap_or(hexes);
-                r.short = hexes.saturating_sub(reached);
+                r.short = self.retreat_shortfall(data, reason, hexes, &from_hexes, &r.hex);
                 r.short == 0 || buy_out
             });
         }

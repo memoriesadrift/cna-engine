@@ -270,6 +270,15 @@ pub struct Modules {
     /// over its ceiling may lose stacking points but never regain them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub setup_stacking: bool,
+    /// The land-combat cases the engine got wrong or left out:
+    /// ammunition budgeted hex by hex as forces are assigned (32.21);
+    /// the Surrender column, the ±3 cap and averaged largest units
+    /// (17.23, 17.25, 17.26, 6.27); major cities and one-hex retreats
+    /// (15.82); following into a vacated hex (10.24); parenthesised
+    /// ratings (15.18), terrain-barred assaults (15.34) and recce
+    /// probes (15.95).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub land_combat: bool,
 }
 
 impl Modules {
@@ -312,6 +321,7 @@ impl Modules {
         captured_wrecks: true,
         blind_barrage: true,
         setup_stacking: true,
+        land_combat: true,
     };
 
     pub(crate) fn is_default(&self) -> bool {
@@ -594,6 +604,15 @@ pub struct GameState {
     /// phase (8.2x, 18.25).
     #[serde(default)]
     pub continuing: BTreeSet<PieceId>,
+    /// Hexes an enemy vacated through combat, retreat before assault or
+    /// reaction, by the side that may follow into one (10.24), waiting
+    /// for that side's next movement segment.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub vacated: BTreeSet<(Side, HexId)>,
+    /// Those of `vacated` the phasing side may follow into in this
+    /// movement segment.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub advance_open: BTreeSet<(Side, HexId)>,
     /// Reserve I pieces that made their one-hex shift this movement
     /// segment (18.2x).
     #[serde(default)]
@@ -714,6 +733,8 @@ impl GameState {
             escorts: BTreeMap::new(),
             zoc: BTreeMap::new(),
             continuing: BTreeSet::new(),
+            vacated: BTreeSet::new(),
+            advance_open: BTreeSet::new(),
             shifted: BTreeSet::new(),
             combat: CombatSegment::default(),
             over: None,

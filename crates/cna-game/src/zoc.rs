@@ -173,6 +173,17 @@ impl GameState {
             .any(|p| p.side == side && self.is_combatant(p) && !except.contains(&p.id))
     }
 
+    /// The phasing side may follow, in the movement segment now opening,
+    /// into the hexes vacated to it (10.24); what was open before lapses.
+    fn open_advances(&mut self) {
+        let phasing = self.phasing();
+        let (open, waiting) = std::mem::take(&mut self.vacated)
+            .into_iter()
+            .partition(|(side, _)| Some(*side) == phasing);
+        self.advance_open = open;
+        self.vacated = waiting;
+    }
+
     /// Opens a movement segment: the declarations the non-phasing player
     /// owes for its hexes next to phasing units (10.16), else contact is
     /// fixed at once (R-003).
@@ -181,6 +192,7 @@ impl GameState {
         // (R-189).
         self.lower_allowances(data);
         self.zoc.clear();
+        self.open_advances();
         self.moved.clear();
         self.escorts.clear();
         self.scuttled.clear();
