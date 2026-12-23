@@ -74,6 +74,14 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-186 | as decided, with the `abstract_supply` module on: a place of a points victory scores only if one of its holders passes the scenario's `points_supply` test at the end: `draw`, a loaded friendly supply unit in its hex or within 32.16's reach (the test 64.73 uses), or `trace`, R-110's route to the places named (`cna-game::victory`) |
 | R-187 | as decided: a hold with a `count` is met by that many places of its `place_kinds` in its region, each held in every hex, a `counted_once` group (Alexandria's two hexes) counting once (`cna-game::victory`) |
 | R-189 | as decided with the `setup_stacking` module on (new games): a placement is refused when the hex would go over its 9.14 ceiling as it would then stand, so an HQ placed on its own units counts the formation it completes; a group the scenario sets up in a place of several hexes (Cairo's five) is divided among them by the engine, each formation (an HQ with what is attached to it there) or other piece whole, in id order, into the first of the place's hexes it fits, the principal hex first (the owner's division is not offered); a hex still over its ceiling as play starts (Crusader's El Adem, seven Italian artillery units in one clear hex) holds an allowance of its stacking points then, which falls to what it holds as each movement segment opens and closes (so combat losses and retreats count) and goes once it is within the ceiling, so a stop that adds no stacking points (Rommel, a lone HQ) is no violation and a battalion that left cannot be replaced. With the module off (older saves), the set-up is placed as before and an overfilled hex binds only once the pieces moved into it in the segment raise its stacking points |
+| R-190 | supersedes R-026. Logistics Game (§48–58): not in the engine yet |
+| R-191 | supersedes R-050. Logistics Game (§48–58): not in the engine yet |
+| R-192 | supersedes R-113. Air Game (§33–47): not in the engine yet |
+| R-193 | supersedes R-116. Air Game (§33–47): not in the engine yet |
+| R-194 | supersedes R-163. Logistics Game (§48–58): not in the engine yet; Mission 6 (spec PR #148) starts each unit with full tanks and one fire as R-194 decides |
+| R-195 | Air Game (§33–47): not in the engine yet |
+| R-196 | Air Game (§33–47): not in the engine yet |
+| R-197 | Air Game (§33–47): not in the engine yet |
 
 # Rulings implemented as decided
 

@@ -2,7 +2,7 @@
   "id": "R-001",
   "kind": "line",
   "question": "A unit alternating a 4-DP push with a stage of rest: when does it collapse (threshold 26)?",
-  "rules_commit": "d4fae30aba400ea3a199aa20569b94c628dbb413",
+  "rules_commit": "6b147188817c2961f3394c19d537d67f4d5081d4",
   "engine_commit": "see git log",
   "x": {
     "label": "Operations Stage",
