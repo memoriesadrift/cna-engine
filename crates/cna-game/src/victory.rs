@@ -414,7 +414,7 @@ fn ratio_level(ratios: &[cna_data::scenario::Ratio], totals: &Points) -> Option<
 }
 
 /// An objective's name and hexes, as the scenario names them.
-pub(crate) fn objective_hexes(data: &Data, objective: &Objective) -> (String, Vec<HexId>) {
+pub fn objective_hexes(data: &Data, objective: &Objective) -> (String, Vec<HexId>) {
     match objective.hold.sole() {
         Some(Locator::Place(ids)) => (
             ids.join(" or "),

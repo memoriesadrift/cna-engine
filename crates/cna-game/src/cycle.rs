@@ -140,7 +140,7 @@ impl GameState {
     /// set-up overfill's allowance where that is higher (R-189). With §32 on, no
     /// road or track stacking limit applies (32.9), and the engine has
     /// none to switch off: the ceiling binds only where a move ends.
-    pub(crate) fn over_ceiling_at(&self, data: &Data, hex: &HexId) -> Option<Illegal> {
+    pub fn over_ceiling_at(&self, data: &Data, hex: &HexId) -> Option<Illegal> {
         let terrain = data.map.hex(hex).expect("pieces stand on hexes").terrain;
         let ceiling = data.terrain.ceiling(terrain.name()).unwrap_or(0);
         let sp = self.stacked(data, hex);

@@ -8,7 +8,7 @@
 //! `axis` or `cw`, JSON that is not an `Order`) is an `Err`, not an
 //! illegal order: it is a client bug, not a rules question.
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use cna_data::scenario::Side;
 use cna_embed::data;
 use cna_game::data::Data;
@@ -17,13 +17,23 @@ use cna_game::order::Order;
 use cna_game::piece::PieceId;
 use cna_game::reach::Purpose;
 use cna_game::state::{GameState, Modules};
-use cna_game::view::{Aliases, view_for};
+use cna_game::view::{Aliases, as_known_to, events_for, refusal_for, view_for};
 use serde_json::{Value, json};
 
 #[derive(Debug)]
 pub struct Game {
     state: GameState,
     data: &'static Data,
+    seat: Option<Seat>,
+}
+
+/// A game in which the caller holds one side and something else plays
+/// the other. What the caller is told passes through `view_for`,
+/// `events_for` and `refusal_for`, as the server does for a seat.
+#[derive(Debug)]
+struct Seat {
+    side: Side,
+    aliases: Aliases,
 }
 
 impl Game {
@@ -40,6 +50,7 @@ impl Game {
         Ok(Game {
             state: GameState::with_modules(data, seed, modules)?,
             data,
+            seat: None,
         })
     }
 
@@ -55,7 +66,90 @@ impl Game {
         Ok(Game {
             state: GameState::from_json(json, data)?,
             data,
+            seat: None,
         })
+    }
+
+    /// Seats the caller as `side`: from here on they see and order only
+    /// that side, and [`Game::play_other`] plays the other. `secret` keys
+    /// the enemy supply aliases; it should be random and unrelated to
+    /// the game's seed.
+    pub fn seat(&mut self, side: &str, secret: u64) -> Result<()> {
+        let side = Self::side(side)?;
+        let mut key = [0; 32];
+        key[..8].copy_from_slice(&secret.to_le_bytes());
+        self.seat = Some(Seat {
+            side,
+            aliases: Aliases::new(key),
+        });
+        Ok(())
+    }
+
+    /// Lets `player` act for the side the caller does not hold, on the
+    /// full state: `{"ok": [Event]}` with the events the caller may see,
+    /// or `null` when it is not that side's turn, `player` did nothing or
+    /// nobody is seated. `player` must be trusted not to look at what its
+    /// side may not know.
+    pub fn play_other(
+        &mut self,
+        player: impl FnOnce(&Data, &mut GameState, Side) -> Result<Option<Vec<Event>>>,
+    ) -> Result<Value> {
+        let Some(seat) = &self.seat else {
+            return Ok(Value::Null);
+        };
+        let other = seat.side.other();
+        if self.state.to_act() != Some(other) {
+            return Ok(Value::Null);
+        }
+        Ok(match player(self.data, &mut self.state, other)? {
+            None => Value::Null,
+            Some(events) => json!({ "ok": events_for(
+                &self.state,
+                &seat.aliases,
+                &events,
+                Some(seat.side),
+                false,
+            ) }),
+        })
+    }
+
+    /// `side`, refused where the caller is seated on the other: asking
+    /// about that side would show its secrets.
+    fn asking(&self, side: &str) -> Result<Side> {
+        let side = Self::side(side)?;
+        if self.seat.as_ref().is_some_and(|s| s.side != side) {
+            bail!("{side} is not your side");
+        }
+        Ok(side)
+    }
+
+    /// The ids `json` names, an enemy supply alias mapped back.
+    fn named(&self, side: Side, json: &str) -> Result<Vec<PieceId>> {
+        let ids: Vec<PieceId> = serde_json::from_str(json).context("parsing the pieces")?;
+        match &self.seat {
+            Some(s) => ids
+                .iter()
+                .map(|id| s.aliases.unalias(&self.state, side, id))
+                .collect(),
+            None => Ok(ids),
+        }
+    }
+
+    /// `v` with enemy supply ids aliased, when seated.
+    fn masked(&self, mut v: Value) -> Value {
+        if let Some(s) = &self.seat {
+            s.aliases.alias_json(Some(s.side), &mut v);
+        }
+        v
+    }
+
+    /// An order as sent, its aliases mapped back.
+    fn order(&self, side: Side, order: &str) -> Result<Order> {
+        let order: Order = serde_json::from_str(order).context("parsing the order")?;
+        match &self.seat {
+            Some(s) => s.aliases.unalias_order(&self.state, side, &order),
+            None => Ok(order),
+        }
     }
 
     /// The full state as the save format.
@@ -68,6 +162,9 @@ impl Game {
     /// only the sealed answers and the owner's secrets (3.61) of the side
     /// not to act are hidden, and no ids are aliased.
     pub fn view(&self) -> Result<Value> {
+        if let Some(s) = &self.seat {
+            return view_for(&self.state, self.data, &s.aliases, Some(s.side), false);
+        }
         view_for(
             &self.state,
             self.data,
@@ -92,8 +189,8 @@ impl Game {
     /// `{"illegal": {"case", "reason"}}` when the stack cannot move at
     /// all, as `apply` would say. `pieces` is a JSON array of piece ids.
     pub fn reachable(&self, side: &str, pieces: &str, purpose: &str) -> Result<Value> {
-        let side = Self::side(side)?;
-        let pieces: Vec<PieceId> = serde_json::from_str(pieces).context("parsing the pieces")?;
+        let side = self.asking(side)?;
+        let pieces = self.named(side, pieces)?;
         let purpose: Purpose = serde_json::from_value(Value::String(purpose.to_owned()))
             .with_context(|| format!("purpose {purpose:?}"))?;
         Ok(
@@ -111,9 +208,9 @@ impl Game {
     /// `{"illegal": {"case", "reason"}}` when no sealed step is pending
     /// or `side` is not the one to answer.
     pub fn sealed_options(&self, side: &str) -> Result<Value> {
-        let side = Self::side(side)?;
+        let side = self.asking(side)?;
         Ok(match self.state.sealed_options(self.data, side) {
-            Ok(options) => json!({ "ok": options }),
+            Ok(options) => self.masked(json!({ "ok": options })),
             Err(illegal) => {
                 json!({ "illegal": { "case": illegal.case, "reason": illegal.reason } })
             }
@@ -126,14 +223,14 @@ impl Game {
     /// act and owns every piece, so no one learns where the other
     /// side's supply stands (3.61).
     pub fn fuel_sources(&self, side: &str, pieces: &str) -> Result<Value> {
-        let side = Self::side(side)?;
-        let pieces: Vec<PieceId> = serde_json::from_str(pieces).context("parsing the pieces")?;
+        let side = self.asking(side)?;
+        let pieces = self.named(side, pieces)?;
         let own = self.state.to_act() == Some(side)
             && pieces
                 .iter()
                 .all(|id| self.state.pieces.get(id).is_some_and(|p| p.side == side));
         Ok(if own {
-            json!(self.state.fuel_sources(self.data, &pieces))
+            self.masked(json!(self.state.fuel_sources(self.data, &pieces)))
         } else {
             json!([])
         })
@@ -146,9 +243,10 @@ impl Game {
 
     /// One order from `side`.
     pub fn apply(&mut self, side: &str, order: &str) -> Result<Value> {
-        let side = Self::side(side)?;
-        let order: Order = serde_json::from_str(order).context("parsing the order")?;
-        Ok(Self::answer(self.state.apply(self.data, side, order)))
+        let side = self.asking(side)?;
+        let order = self.order(side, order)?;
+        let r = self.state.apply(self.data, side, order);
+        Ok(self.answer(&self.state, r))
     }
 
     /// What `apply` would answer `order` from `side` with, on a copy,
@@ -158,8 +256,8 @@ impl Game {
     /// so showing them would tell a player the future), and any order
     /// while a sealed step is pending answers `{"hidden": "sealed"}`.
     pub fn preview(&self, side: &str, order: &str) -> Result<Value> {
-        let side = Self::side(side)?;
-        let order: Order = serde_json::from_str(order).context("parsing the order")?;
+        let side = self.asking(side)?;
+        let order = self.order(side, order)?;
         // A sealed answer's events reveal the other side's answer when
         // it completes the step: previewing one would show it early.
         if matches!(
@@ -168,20 +266,38 @@ impl Game {
         ) {
             return Ok(json!({ "hidden": "sealed" }));
         }
-        let mut copy = self.state.clone();
+        // Seated, on the board as that side knows it.
+        let mut copy = match &self.seat {
+            Some(_) => as_known_to(&self.state, side),
+            None => self.state.clone(),
+        };
         let r = copy.apply(self.data, side, order);
         // A refusal is answered as one even if dice were drawn: it
         // carries no roll. (`apply` validates first, so none are.)
         if r.is_ok() && copy.rng.draws() != self.state.rng.draws() {
             return Ok(json!({ "hidden": "dice" }));
         }
-        Ok(Self::answer(r))
+        Ok(self.answer(&copy, r))
     }
 
-    fn answer(r: std::result::Result<Vec<Event>, cna_game::event::Illegal>) -> Value {
-        match r {
-            Ok(events) => json!({ "ok": events }),
-            Err(illegal) => {
+    fn answer(
+        &self,
+        state: &GameState,
+        r: std::result::Result<Vec<Event>, cna_game::event::Illegal>,
+    ) -> Value {
+        match (r, &self.seat) {
+            (Ok(events), Some(s)) => json!({ "ok": events_for(
+                state,
+                &s.aliases,
+                &events,
+                Some(s.side),
+                false,
+            ) }),
+            (Ok(events), None) => json!({ "ok": events }),
+            (Err(illegal), Some(s)) => json!({
+                "illegal": refusal_for(&s.aliases, Some(s.side), &illegal, false)
+            }),
+            (Err(illegal), None) => {
                 json!({ "illegal": { "case": illegal.case, "reason": illegal.reason } })
             }
         }
@@ -206,6 +322,32 @@ mod tests {
     }
 
     #[test]
+    fn a_seated_caller_sees_and_orders_only_their_side() {
+        let mut game = Game::new(SCENARIO, 7).unwrap();
+        game.seat("cw", 99).unwrap();
+        // The other side acts first and is played from outside.
+        let played = game
+            .play_other(|data, state, side| {
+                assert_eq!(side, Side::Axis);
+                let piece = state
+                    .pieces
+                    .values()
+                    .find(|p| p.side == side && p.is_pending())
+                    .map(|p| p.id.clone())
+                    .unwrap();
+                let hex = state.placements(data, &piece)[0].clone();
+                Ok(state.apply(data, side, Order::Place { piece, hex }).ok())
+            })
+            .unwrap();
+        assert!(!played.is_null());
+        let view = game.view().unwrap();
+        assert!(view["motorisation"].get("axis").is_none());
+        assert!(view["pieces"]["supply:axis:1"].is_null());
+        assert!(game.reachable("axis", "[]", "move").is_err());
+        assert!(game.apply("axis", "\"pass\"").is_err());
+    }
+
+    #[test]
     fn a_new_game_waits_on_the_axis_set_up() {
         let game = Game::new(SCENARIO, 7).unwrap();
         let view = game.view().unwrap();
@@ -222,6 +364,7 @@ mod tests {
         let mut game = Game {
             data: graziani(),
             state: replay(graziani(), &setup_log()).unwrap(),
+            seat: None,
         };
         // Strip an HQ of its attached units: it becomes a shell (9.26).
         let hq = game
@@ -1693,6 +1836,7 @@ mod tests {
         // The scripted set-up predates the module (it stacks supply units
         // past 32.1x's cap), so it plays without it.
         let mut game = Game {
+            seat: None,
             data: graziani(),
             state: GameState::new(graziani(), log.seed).unwrap(),
         };

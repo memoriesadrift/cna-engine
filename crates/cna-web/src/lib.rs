@@ -16,6 +16,13 @@ fn js(e: anyhow::Error) -> JsError {
 #[wasm_bindgen]
 pub struct Game(api::Game);
 
+impl Game {
+    /// The game behind the bindings, for Rust that builds on them.
+    pub fn api_mut(&mut self) -> &mut api::Game {
+        &mut self.0
+    }
+}
+
 #[wasm_bindgen]
 impl Game {
     /// A new game of `scenario` (a slug from `scenarios()`) with this
@@ -39,6 +46,11 @@ impl Game {
     /// embedded or it is of another `vendor/cna` commit.
     pub fn load(json: &str) -> Result<Game, JsError> {
         api::Game::load(json).map(Game).map_err(js)
+    }
+
+    /// Seats the caller as `side` (`axis` / `cw`); see `api::Game::seat`.
+    pub fn seat(&mut self, side: &str, secret: u64) -> Result<(), JsError> {
+        self.0.seat(side, secret).map_err(js)
     }
 
     /// The state as JSON: the save format.
