@@ -298,14 +298,10 @@ impl Builder<'_> {
                 FacilityEntry::Fixed { .. } => None,
             })
             .collect();
+        let from_enemy = self.data.map.distance_field(&enemy, 600);
         order.sort_by_cached_key(|id| {
             let hex = self.air.facilities[id].at.hex();
-            let near = hex.and_then(|h| {
-                enemy
-                    .iter()
-                    .filter_map(|e| self.data.map.distance(h, e, 600))
-                    .min()
-            });
+            let near = hex.and_then(|h| from_enemy.get(h).copied());
             match near {
                 Some(d) => (false, d < STANDOFF, d),
                 None => (true, false, 0),

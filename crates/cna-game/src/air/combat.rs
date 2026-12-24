@@ -61,7 +61,8 @@ pub struct Sky {
 pub fn air_path(data: &Data, from: &HexId, to: &HexId) -> Vec<HexId> {
     let mut path = vec![from.clone()];
     let mut at = from.clone();
-    let Some(mut left) = data.map.distance(&at, to, 400) else {
+    let field = super::flight::field(data, to);
+    let Some(mut left) = field.get(&at).copied() else {
         return path;
     };
     while left > 0 {
@@ -69,7 +70,7 @@ pub fn air_path(data: &Data, from: &HexId, to: &HexId) -> Vec<HexId> {
             .map
             .neighbours(&at)
             .into_iter()
-            .filter(|n| data.map.distance(n, to, 400) == Some(left - 1))
+            .filter(|n| field.get(n) == Some(&(left - 1)))
             .min();
         let Some(next) = next else { break };
         at = next;

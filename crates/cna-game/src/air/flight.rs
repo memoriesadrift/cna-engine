@@ -4,12 +4,39 @@
 use super::Site;
 use crate::data::Data;
 use cna_data::map::HexId;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 /// Further than any flight.
 const FAR: u32 = 600;
 
+/// Every hex's distance to one hex, kept once worked out: missions, AI
+/// searches and views ask of the same few fields over and over, and one
+/// search of the map then serves them all.
+pub(crate) type Fields = Mutex<BTreeMap<HexId, Arc<BTreeMap<HexId, u32>>>>;
+
+/// Fields kept at most: more than the facilities of any scenario.
+const KEPT: usize = 256;
+
+pub(super) fn field(data: &Data, hex: &HexId) -> Arc<BTreeMap<HexId, u32>> {
+    let mut kept = data
+        .air_fields
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(f) = kept.get(hex) {
+        return f.clone();
+    }
+    if kept.len() >= KEPT {
+        kept.clear();
+    }
+    let f = Arc::new(data.map.distance_field(std::slice::from_ref(hex), FAR));
+    kept.insert(hex.clone(), f.clone());
+    f
+}
+
 fn map_distance(data: &Data, a: &HexId, b: &HexId) -> Option<u32> {
-    data.map.distance(a, b, FAR)
+    // The first end is the base where there is one.
+    field(data, a).get(b).copied()
 }
 
 fn to_hex(data: &Data, away: &str, target: &HexId) -> Option<u32> {

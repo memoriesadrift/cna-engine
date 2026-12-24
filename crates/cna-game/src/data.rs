@@ -71,6 +71,8 @@ pub struct Data {
     pub air: cna_data::air::AirData,
     /// The scenario's roads and railroads built at set-up.
     pub built: crate::built::Built,
+    /// Air distances already measured: a cache, no part of the data.
+    pub(crate) air_fields: crate::air::flight::Fields,
 }
 
 impl Data {
@@ -126,6 +128,7 @@ impl Data {
             chariot_raid: cna_data::chariot::ChariotRaid::load_from(src)?,
             fleet: cna_data::fleet::FleetSchedule::load_from(src)?,
             air: cna_data::air::AirData::load_from(src, slug)?,
+            air_fields: Default::default(),
         };
         data.built = crate::built::Built::load(&data.scenario, &data.map)?;
         Ok(data)
