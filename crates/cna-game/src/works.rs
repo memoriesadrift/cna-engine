@@ -11,8 +11,8 @@ use crate::clock::Phase;
 use crate::data::Data;
 use crate::event::{Event, Illegal};
 use crate::logistics::{Stock, Supply};
-use crate::piece::{PieceId, PieceKind};
-use crate::state::GameState;
+use crate::piece::{Location, PieceId, PieceKind};
+use crate::state::{GameState, Weather};
 use cna_data::air::FacilityType;
 use cna_data::cp::Cp;
 use cna_data::map::{HexId, HexsideFeature, Terrain};
@@ -64,6 +64,9 @@ pub struct WorkProject {
     pub builders: Vec<PieceId>,
     #[serde(default)]
     pub stages: u8,
+    /// A builder was pinned this stage, which then does not count (24.23).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub halted: bool,
 }
 
 /// What play has built and broken.
@@ -366,7 +369,7 @@ impl GameState {
                     .works
                     .projects
                     .values()
-                    .any(|p| p.work == Work::Pipeline)
+                    .any(|p| p.side == side && p.work == Work::Pipeline)
                 {
                     return no("52.24", "one hex of pipeline in an OpStage".into());
                 }
@@ -414,7 +417,14 @@ impl GameState {
                     .values()
                     .filter(|k| **k == cna_data::scenario::FacilityKind::Temporary)
                     .count();
-                if temporary >= 2 {
+                // Those going up count too.
+                let going_up = self
+                    .works
+                    .projects
+                    .values()
+                    .filter(|p| p.side == side && p.work == Work::RepairFacility)
+                    .count();
+                if temporary + going_up >= 2 {
                     return no("24.85", "two temporary facilities at most".into());
                 }
                 (cost.fuel, cost.stores) = (150, 250);
@@ -516,6 +526,33 @@ impl GameState {
         }))
     }
 
+    /// 24.21: in hot weather a site spends 10 Water Points for a stage to
+    /// count; where water has no end it takes none. Whether it counts.
+    pub(crate) fn water_the_site(
+        &mut self,
+        data: &Data,
+        side: Side,
+        hex: &HexId,
+        events: &mut Vec<Event>,
+    ) -> bool {
+        if !matches!(self.weather, Weather::Hot)
+            || self.unlimited_water(data, side, &Location::Hex(hex.clone()))
+        {
+            return true;
+        }
+        let cost = Stock {
+            water: 10,
+            ..Stock::default()
+        };
+        match self.pay_works(data, side, hex, cost) {
+            Ok(paid) => {
+                events.extend(paid);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
     /// `Order::StartWork` (24.1x).
     pub(crate) fn start_work(
         &mut self,
@@ -563,6 +600,9 @@ impl GameState {
                 format!("work is already under way in {hex}"),
             ));
         }
+        if self.projects.contains_key(hex) {
+            return Err(Illegal::new("24.46", format!("{hex} is being built in")));
+        }
         let many = self.able(data, player, work, builders)?;
         let cost = self.work_site(data, player, work, hex, many)?;
         let paid = self.pay_works(data, player, hex, cost)?;
@@ -573,6 +613,7 @@ impl GameState {
                 work,
                 builders: builders.to_vec(),
                 stages: 0,
+                halted: false,
             },
         );
         let mut events: Vec<Event> = paid.into_iter().collect();
@@ -620,7 +661,13 @@ impl GameState {
                 .builders
                 .iter()
                 .all(|id| self.pieces[id].cp_spent == Cp::ZERO);
-            if !idle || self.weather_at(&hex) != StepWeather::Normal {
+            let halted =
+                std::mem::take(&mut self.works.projects.get_mut(&hex).expect("listed").halted);
+            if halted
+                || !idle
+                || self.weather_at(&hex) != StepWeather::Normal
+                || !self.water_the_site(data, p.side, &hex, events)
+            {
                 continue;
             }
             if p.stages + 1 < Self::stages_of(&p) {

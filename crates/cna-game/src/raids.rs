@@ -63,13 +63,16 @@ impl GameState {
         if self.raided.contains(&(id.clone(), hex.clone())) {
             return no("27.91", format!("{id} has raided at {hex} this stage"));
         }
-        self.raider_cap(std::slice::from_ref(id), Cp::whole(RAID_CP))?;
         let enemy = player.other();
         let guarded = self
             .pieces
             .values()
-            .any(|q| q.side == enemy && q.kind == PieceKind::Combat && q.hex() == Some(hex));
-        let mut facility = None;
+            .any(|q| q.side == enemy && self.is_combatant(q) && q.hex() == Some(hex));
+        // Fields have their own raid, with its own immunities (27.53).
+        if target == RaidKind::Airfield {
+            return self.raid_field(data, player, id, hex);
+        }
+        self.raider_cap(std::slice::from_ref(id), Cp::whole(RAID_CP))?;
         let mut convoy = None;
         match target {
             RaidKind::Pipeline => {
@@ -79,24 +82,11 @@ impl GameState {
                 {
                     return no("52.25", format!("no enemy water pipeline in {hex}"));
                 }
-            }
-            RaidKind::Airfield => {
-                facility = self.air.as_ref().and_then(|a| {
-                    a.facilities
-                        .iter()
-                        .find(|(_, f)| f.side == enemy && f.level > 0 && f.at.hex() == Some(hex))
-                        .map(|(k, _)| k.clone())
-                });
-                let Some(field) = &facility else {
-                    return no("36.15", format!("no enemy air facility in {hex}"));
-                };
                 if guarded {
-                    return no("27.91", format!("combat units guard the field in {hex}"));
-                }
-                if self.works.raided_fields.get(field) == Some(&self.clock.game_turn) {
-                    return no("27.91", "a field is raided once in a Game-Turn".into());
+                    return no("27.52", format!("combat units guard {hex}"));
                 }
             }
+            RaidKind::Airfield => unreachable!("sent to raid_field"),
             RaidKind::Convoy => {
                 convoy = self
                     .pieces
@@ -111,6 +101,9 @@ impl GameState {
                 if convoy.is_none() {
                     return no("27.91", format!("no enemy truck convoy in {hex}"));
                 }
+                if guarded {
+                    return no("27.57", format!("the convoy in {hex} is escorted"));
+                }
             }
         }
         let mut events = Vec::new();
@@ -119,14 +112,7 @@ impl GameState {
         self.pieces.get_mut(id).expect("checked").hidden = false;
         let roll = self.rng.d6();
         let hit = roll <= if target == RaidKind::Pipeline { 4 } else { 2 };
-        if let Some(field) = facility {
-            self.works
-                .raided_fields
-                .insert(field.clone(), self.clock.game_turn);
-            if hit && let Some(f) = self.air.as_mut().and_then(|a| a.facilities.get_mut(&field)) {
-                f.level -= 1;
-            }
-        } else if let Some(convoy) = convoy {
+        if let Some(convoy) = convoy {
             if hit {
                 self.raid_trucks(data, &convoy);
             }
@@ -141,6 +127,34 @@ impl GameState {
             roll,
             hit,
         });
+        Ok(events)
+    }
+
+    /// A raid on a field's capacity, by the Air Game's one path (27.53).
+    fn raid_field(
+        &mut self,
+        data: &Data,
+        player: Side,
+        id: &PieceId,
+        hex: &HexId,
+    ) -> Result<Vec<Event>, Illegal> {
+        let field = self.air.as_ref().and_then(|a| {
+            a.facilities
+                .iter()
+                .filter(|(_, f)| f.side != player && f.level > 0 && f.at.hex() == Some(hex))
+                // An airfield, if the hex has one.
+                .max_by_key(|(_, f)| f.kind == cna_data::air::FacilityType::Airfield)
+                .map(|(k, _)| k.clone())
+        });
+        let Some(field) = field else {
+            return Err(Illegal::new(
+                "36.15",
+                format!("no enemy air facility in {hex}"),
+            ));
+        };
+        let mut events = Vec::new();
+        self.air_raid(data, player, id, &field, false, &mut events)?;
+        self.raided.insert((id.clone(), hex.clone()));
         Ok(events)
     }
 

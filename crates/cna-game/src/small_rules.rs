@@ -186,6 +186,9 @@ mod tests {
             *n <= 6
         });
         let two: BTreeSet<&str> = squadrons.iter().take(2).map(String::as_str).collect();
-        assert!(!state.facility_over("luqa", &two), "twelve planes, one level");
+        assert!(
+            !state.facility_over("luqa", &two),
+            "twelve planes, one level"
+        );
     }
 }

@@ -150,6 +150,9 @@ impl GameState {
                 ));
             }
         }
+        if self.works.projects.contains_key(hex) {
+            return Err(Illegal::new("24.46", format!("{hex} is being built in")));
+        }
         if self.projects.contains_key(hex) {
             return Err(Illegal::new(
                 "24.47",
@@ -489,12 +492,15 @@ impl GameState {
         if !self.modules.land_gaps {
             return;
         }
+        let pinned = &self.combat.pinned;
         for project in self.projects.values_mut() {
-            if project
-                .builders
-                .iter()
-                .any(|id| self.combat.pinned.contains(id))
-            {
+            if project.builders.iter().any(|id| pinned.contains(id)) {
+                project.halted = true;
+            }
+        }
+        // 24.23 holds for the other works too.
+        for project in self.works.projects.values_mut() {
+            if project.builders.iter().any(|id| pinned.contains(id)) {
                 project.halted = true;
             }
         }
@@ -526,7 +532,12 @@ impl GameState {
                 .iter()
                 .all(|id| self.pieces[id].cp_spent == Cp::ZERO);
             let halted = std::mem::take(&mut self.projects.get_mut(&hex).expect("listed").halted);
-            if halted || !idle || self.weather_at(&hex) != StepWeather::Normal {
+            let side = self.projects[&hex].side;
+            if halted
+                || !idle
+                || self.weather_at(&hex) != StepWeather::Normal
+                || !self.water_the_site(data, side, &hex, events)
+            {
                 continue;
             }
             let project = self.projects.get_mut(&hex).expect("listed");

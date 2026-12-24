@@ -38,13 +38,7 @@ impl GameState {
 
     /// Why `side`'s prisoners may not be moved from `at` into `next`
     /// (28.12).
-    fn shift_step(
-        &self,
-        data: &Data,
-        side: Side,
-        at: &HexId,
-        next: &HexId,
-    ) -> Result<(), Illegal> {
+    fn shift_step(&self, data: &Data, side: Side, at: &HexId, next: &HexId) -> Result<(), Illegal> {
         let no = |why: String| Err(Illegal::new("28.12", why));
         if !data.map.adjacent(at, next) {
             return no(format!("{next} is not adjacent to {at}"));
@@ -187,7 +181,9 @@ impl GameState {
             if there > MAX_PER_HEX && !self.shift_from(data, *side, hex).is_empty() {
                 return Err(Illegal::new(
                     "28.14",
-                    format!("{hex} holds {there} prisoner points: move some on, {MAX_PER_HEX} may stay"),
+                    format!(
+                        "{hex} holds {there} prisoner points: move some on, {MAX_PER_HEX} may stay"
+                    ),
                 ));
             }
         }
@@ -350,7 +346,11 @@ mod tests {
         take(&mut state, &data, &at, 7);
         assert!(matches!(
             state.pending,
-            Some(Pending::ShiftPrisoners { side: Side::Cw, points: 7, .. })
+            Some(Pending::ShiftPrisoners {
+                side: Side::Cw,
+                points: 7,
+                ..
+            })
         ));
         let options = state.shift_options(&data, Side::Cw);
         assert!(options.iter().all(|p| (1..=3).contains(&p.len())));

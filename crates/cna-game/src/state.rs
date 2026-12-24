@@ -1436,7 +1436,9 @@ impl GameState {
                 self.shift_prisoners(data, player, path, *points)
             }
             (Some(Pending::ShiftPrisoners { .. }), Order::Pass) => self.end_prisoner_shift(data),
-            (Some(Pending::ShiftPrisoners { .. }), _) => Err(self.pending_refusal().expect("pending")),
+            (Some(Pending::ShiftPrisoners { .. }), _) => {
+                Err(self.pending_refusal().expect("pending"))
+            }
             (_, Order::ShiftPrisoners { .. }) => {
                 Err(Illegal::new("28.12", "no prisoners wait to be moved"))
             }

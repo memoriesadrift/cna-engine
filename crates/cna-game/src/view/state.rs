@@ -365,7 +365,10 @@ pub fn view_for(
     if !squadron_moves.is_empty() {
         obj.insert("squadron_moves".into(), json!(squadron_moves));
         let towing = viewer.map(|side| state.squadron_tow_moves(data, side));
-        obj.insert("squadron_tow_moves".into(), json!(towing.unwrap_or_default()));
+        obj.insert(
+            "squadron_tow_moves".into(),
+            json!(towing.unwrap_or_default()),
+        );
     }
     let squadron_repairs = viewer
         .map(|side| state.squadron_repairs(data, side))

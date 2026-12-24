@@ -712,10 +712,12 @@ impl GameState {
     /// one comes back on its Game-Turn.
     pub(crate) fn squadrons_new_stage(&mut self) {
         let turn = self.clock.game_turn;
+        // An Axis squad waits while its Benghazi is in enemy hands.
+        let waits = self.port_holder("benghazi") == Side::Cw;
         for s in &mut self.squadrons {
             s.moved = false;
             s.towed = false;
-            if s.returns.is_some_and(|t| turn >= t) {
+            if s.returns.is_some_and(|t| turn >= t) && !(waits && s.side == Side::Axis) {
                 s.returns = None;
             }
         }

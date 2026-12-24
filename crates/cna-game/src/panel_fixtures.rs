@@ -6,14 +6,14 @@ use std::path::PathBuf;
 
 use cna_data::map::{HexId, HexsideFeature};
 
-use cna_data::scenario::Side;
+use crate::breakdown::Wreck;
 use crate::clock::{Half, Phase, Segment};
 use crate::data::Data;
-use crate::breakdown::Wreck;
 use crate::movement::test_support::pid;
 use crate::piece::{Location, PieceKind};
 use crate::state::test_support::auto_place;
 use crate::state::{GameState, Modules};
+use cna_data::scenario::Side;
 
 fn write(name: &str, state: &GameState) {
     let dir = PathBuf::from(std::env::var("CNA_FIXTURES").expect("CNA_FIXTURES"));
@@ -70,9 +70,13 @@ fn write_panel_fixtures() {
     assert!(!state.squadron_moves(&data, Side::Axis).is_empty());
     write("panel-squadron-move", &state);
     state.broken_down.clear();
-    state
-        .destroyed_tanks
-        .insert(hex.clone(), vec![Wreck { points: 30, ..wreck }]);
+    state.destroyed_tanks.insert(
+        hex.clone(),
+        vec![Wreck {
+            points: 30,
+            ..wreck
+        }],
+    );
     turn_of(&mut state, Side::Axis, Phase::Repair);
     write("panel-squadron-repair", &state);
 

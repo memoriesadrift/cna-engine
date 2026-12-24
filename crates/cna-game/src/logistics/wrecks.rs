@@ -860,9 +860,11 @@ impl GameState {
     /// aboard (27.91).
     pub(crate) fn raid_trucks(&mut self, data: &Data, id: &PieceId) {
         let have = self.truck_points(id);
-        let heavy = u32::from(have.heavy > 0);
-        let medium = u32::from(heavy == 0 && have.medium > 0);
-        let light = u32::from(heavy + medium == 0 && have.light > 0);
+        // 27.58: the raided side chooses, and gives up what it can best
+        // spare.
+        let light = u32::from(have.light > 0);
+        let medium = u32::from(light == 0 && have.medium > 0);
+        let heavy = u32::from(light + medium == 0 && have.heavy > 0);
         let gone = TruckPoints {
             light,
             medium,

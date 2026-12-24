@@ -11,6 +11,7 @@ use crate::clock::Phase;
 use crate::data::Data;
 use crate::event::{Event, Illegal};
 use crate::logistics::TruckPoints;
+use crate::logistics::proportional;
 use crate::piece::{Location, Piece, PieceId, PieceKind};
 use crate::state::GameState;
 use cna_data::cp::Cp;
@@ -103,6 +104,18 @@ impl Production {
     }
 }
 
+/// `n` points dealt one at a time to the least loaded OpStage, the earlier
+/// taking ties.
+fn spread(load: &mut [u32; 3], n: u32) -> [u32; 3] {
+    let mut out = [0; 3];
+    for _ in 0..n {
+        let i = (0..3).min_by_key(|i| (load[*i], *i)).unwrap_or(0);
+        load[i] += 1;
+        out[i] += 1;
+    }
+    out
+}
+
 fn nation_side(nation: &str) -> Side {
     if nation == "cw" { Side::Cw } else { Side::Axis }
 }
@@ -143,7 +156,7 @@ impl GameState {
 
     /// The first Game-Turn the scenario lets `side` receive points, and
     /// any Game-Turns in which it receives none (60.47, 61.38, 63.38).
-    fn scenario_bars(data: &Data, side: Side, turn: u8) -> Option<&'static str> {
+    pub(crate) fn scenario_bars(data: &Data, side: Side, turn: u8) -> Option<&'static str> {
         let month = data
             .calendar
             .week(u32::from(turn))
@@ -153,12 +166,19 @@ impl GameState {
             "grazianis-offensive" if side == Side::Cw && month < (1940, 11) => {
                 Some("no Commonwealth points arrive before November 1940 (60.47)")
             }
-            "rommels-arrival" | "desert-fox-campaign" if month == (1941, 3) => {
-                Some("no replacements at all arrive in March 1941 (61.38)")
+            "rommels-arrival" | "desert-fox-campaign" if side == Side::Cw && month == (1941, 3) => {
+                Some("no Commonwealth replacements arrive in March 1941 (61.38)")
             }
             "the-long-retreat" if turn < 105 => Some("none arrive before Game-Turn 105 (63.38)"),
             _ => None,
         }
+    }
+
+    /// 32.81-32.83: abstract air removes anti-air replacements.
+    fn out_of_play(&self, item: &Item) -> bool {
+        (self.modules.abstract_supply || self.modules.logistics_game)
+            && !self.modules.air_game
+            && item.item.contains("-aa")
     }
 
     /// The most of `item` the scenario leaves in the whole game.
@@ -205,11 +225,7 @@ impl GameState {
                 "the game ends before they would arrive",
             ));
         }
-        // 32.81–32.83: abstract air removes anti-air replacements.
-        if (self.modules.abstract_supply || self.modules.logistics_game)
-            && !self.modules.air_game
-            && item.item.contains("-aa")
-        {
+        if self.out_of_play(item) {
             return Err(Illegal::new(
                 "32.8",
                 "anti-air points are out of play without the Air Game",
@@ -244,11 +260,17 @@ impl GameState {
             let window: u32 = mine().filter(|l| same(l.turn)).map(|l| l.points).sum();
             room = room.min(max.saturating_sub(window));
         }
-        if let Some(total) = period.total {
+        // A printed total runs on until the next one begins: the Italian
+        // infantry's first hundred could not be reached in its own dates.
+        let totals = || item.periods.iter().filter(|p| p.total.is_some());
+        if let Some(dated) = totals().rfind(|p| p.from_turn <= turn)
+            && let Some(total) = dated.total
+        {
+            let next = totals()
+                .map(|p| p.from_turn)
+                .find(|from| *from > dated.from_turn);
             let within: u32 = mine()
-                .filter(|l| {
-                    l.turn >= period.from_turn && period.to_turn.is_none_or(|t| l.turn <= t)
-                })
+                .filter(|l| l.turn >= dated.from_turn && next.is_none_or(|t| l.turn < t))
                 .map(|l| l.points)
                 .sum();
             room = room.min(total.saturating_sub(within));
@@ -338,7 +360,7 @@ impl GameState {
         let split: Vec<(u8, u32)> = match player {
             Side::Axis => vec![(stage, points)],
             Side::Cw => (1..=3u8)
-                .map(|s| (s, points / 3 + u32::from(u32::from(s - 1) < points % 3)))
+                .zip(spread(&mut self.cw_stage_load(turn), points))
                 .filter(|(_, n)| *n > 0)
                 .collect(),
         };
@@ -378,16 +400,84 @@ impl GameState {
             .sum()
     }
 
+    /// The Commonwealth points of every kind already due in each OpStage
+    /// of `turn`.
+    fn cw_stage_load(&self, turn: u8) -> [u32; 3] {
+        let mut load = [0; 3];
+        let lots = self
+            .production
+            .lots
+            .iter()
+            .filter(|l| l.side == Side::Cw && l.turn == turn)
+            .map(|l| (l.stage, l.points));
+        let trucks = self
+            .production
+            .trucks
+            .iter()
+            .filter(|l| l.turn == turn)
+            .map(|l| (l.stage, l.trucks.total()));
+        for (stage, points) in lots.chain(trucks) {
+            load[usize::from(stage.clamp(1, 3) - 1)] += points;
+        }
+        load
+    }
+
+    /// 58.43, while the air is abstract: a tenth of the month's trucks,
+    /// rounded up once, go to the air facilities. Taken as the month's
+    /// first OpStage arrives, from whichever stage then has most.
+    fn lose_trucks_to_the_air(&mut self) {
+        if !self.modules.logistics_game || self.modules.air_game {
+            return;
+        }
+        let now = (self.clock.game_turn, self.clock.stage);
+        let months: BTreeSet<u8> = self
+            .production
+            .trucks
+            .iter()
+            .filter(|l| l.stage == 1 && (l.turn, l.stage) <= now)
+            .map(|l| l.turn)
+            .collect();
+        for turn in months {
+            let mut sum = TruckPoints::default();
+            for lot in self.production.trucks.iter().filter(|l| l.turn == turn) {
+                sum.light += lot.trucks.light;
+                sum.medium += lot.trucks.medium;
+                sum.heavy += lot.trucks.heavy;
+            }
+            let lose = proportional(
+                &[sum.light, sum.medium, sum.heavy],
+                sum.total().div_ceil(10),
+            );
+            for (class, n) in ["light", "medium", "heavy"].into_iter().zip(lose) {
+                for _ in 0..n {
+                    let load = self.cw_stage_load(turn);
+                    let lot = self
+                        .production
+                        .trucks
+                        .iter_mut()
+                        .filter_map(|l| {
+                            let mut probe = l.trucks;
+                            (l.turn == turn && *probe.class_mut(class) > 0).then_some(l)
+                        })
+                        .max_by_key(|l| (load[usize::from(l.stage.clamp(1, 3) - 1)], l.stage));
+                    if let Some(lot) = lot {
+                        *lot.trucks.class_mut(class) -= 1;
+                    }
+                }
+            }
+        }
+    }
+
     /// The Commonwealth's die rolls for trucks and infantry, made as a
     /// Game-Turn opens and arriving four later (20.73, 20.78).
     fn roll_production(&mut self, data: &Data, events: &mut Vec<Event>) {
-        let now = self.clock.game_turn;
         let turn = self.replacement_turn(data, Side::Cw);
         if turn > data.scenario.end.game_turn || Self::scenario_bars(data, Side::Cw, turn).is_some()
         {
             return;
         }
-        let late = now > 30;
+        // 20.72: the column of the Game-Turn they arrive in.
+        let late = turn > 30;
         let mut trucks = TruckPoints::default();
         for class in ["light", "medium", "heavy"] {
             let die = self.rng.d6();
@@ -410,18 +500,24 @@ impl GameState {
             .production
             .infantry_bands
             .iter()
-            .position(|(a, b)| (*a..=*b).contains(&now))
+            .position(|(a, b)| (*a..=*b).contains(&turn))
             .and_then(|band| {
                 let row = data.production.infantry.iter().find(|r| r.dice == dice)?;
                 row.points.get(band).copied()
             })
             .unwrap_or(0);
+        // 20.74: all of the month's points together, as evenly as they go.
+        let mut load = self.cw_stage_load(turn);
+        let light = spread(&mut load, trucks.light);
+        let medium = spread(&mut load, trucks.medium);
+        let heavy = spread(&mut load, trucks.heavy);
+        let foot = spread(&mut load, infantry);
         for stage in 1..=3u8 {
-            let share = |n: u32| n / 3 + u32::from(u32::from(stage - 1) < n % 3);
+            let i = usize::from(stage - 1);
             let part = TruckPoints {
-                light: share(trucks.light),
-                medium: share(trucks.medium),
-                heavy: share(trucks.heavy),
+                light: light[i],
+                medium: medium[i],
+                heavy: heavy[i],
             };
             if !part.is_empty() {
                 self.production.trucks.push(TruckLot {
@@ -430,12 +526,12 @@ impl GameState {
                     trucks: part,
                 });
             }
-            if share(infantry) > 0 {
+            if foot[i] > 0 {
                 self.production.lots.push(Lot {
                     side: Side::Cw,
                     nation: "cw".into(),
                     item: "infantry".into(),
-                    points: share(infantry),
+                    points: foot[i],
                     turn,
                     stage,
                     port: "cairo".into(),
@@ -490,7 +586,8 @@ impl GameState {
             };
             self.production.lots[i].landed = true;
             // Training may begin in the stage of arrival (20.43).
-            let left = data.production.training_stages(class).saturating_sub(1);
+            // Counted down as each later stage opens.
+            let left = data.production.training_stages(class);
             events.push(Event::ReplacementsArrived {
                 side: lot.side,
                 hex: hex.clone(),
@@ -513,7 +610,8 @@ impl GameState {
         self.production_trucks_arrive(data, events);
     }
 
-    fn production_trucks_arrive(&mut self, data: &Data, events: &mut Vec<Event>) {
+    pub(crate) fn production_trucks_arrive(&mut self, data: &Data, events: &mut Vec<Event>) {
+        self.lose_trucks_to_the_air();
         let now = (self.clock.game_turn, self.clock.stage);
         let due: Vec<TruckLot> = self
             .production
@@ -528,25 +626,7 @@ impl GameState {
         };
         for lot in due {
             if self.modules.logistics_game {
-                // 58.43, while the air is abstract: a tenth go to the
-                // air facilities as they arrive.
-                let lose = |n: u32| {
-                    if self.modules.air_game {
-                        0
-                    } else {
-                        n.div_ceil(10)
-                    }
-                };
-                let lost = TruckPoints {
-                    light: lose(lot.trucks.light),
-                    medium: lose(lot.trucks.medium),
-                    heavy: lose(lot.trucks.heavy),
-                };
-                let kept = TruckPoints {
-                    light: lot.trucks.light - lost.light,
-                    medium: lot.trucks.medium - lost.medium,
-                    heavy: lot.trucks.heavy - lost.heavy,
-                };
+                let kept = lot.trucks;
                 if !kept.is_empty() {
                     self.join_convoy(data, Side::Cw, Location::Hex(hex.clone()), kept);
                 }
@@ -859,10 +939,14 @@ impl GameState {
 
     /// 64.74: the points allotted on `side`'s charts and never planned.
     pub(crate) fn unused_replacements(&self, data: &Data, side: Side) -> u32 {
+        // 64.53 sets the short campaign's Axis totals, and is not built.
+        if side == Side::Axis && data.slug() == "short-campaign-game" {
+            return 0;
+        }
         data.production
             .items
             .iter()
-            .filter(|i| nation_side(i.nation) == side)
+            .filter(|i| nation_side(i.nation) == side && !self.out_of_play(i))
             .map(|i| {
                 let drawn: u32 = self
                     .production
@@ -992,10 +1076,13 @@ mod tests {
         let mut events = Vec::new();
         state.production_arrive(&data, &mut events);
         let hex = data.map.place("benghazi").unwrap().hex.clone();
-        // Infantry train three stages, the first that of arrival.
-        assert_eq!(state.production.training[0].left, 2);
+        // Infantry train three stages, the first that of arrival: ready
+        // as the fourth opens (20.43).
+        assert_eq!(state.production.training[0].left, 3);
         assert!(state.repaired.is_empty());
         state.train_replacements(&mut events);
+        state.train_replacements(&mut events);
+        assert!(state.repaired.is_empty());
         state.train_replacements(&mut events);
         assert_eq!(state.repaired[&Side::Axis][&hex]["Italian infantry"], 5);
         assert!(state.production.training.is_empty());

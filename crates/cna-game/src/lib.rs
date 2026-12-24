@@ -63,6 +63,8 @@ pub mod release;
 mod repair;
 mod replacements;
 mod reserve;
+#[cfg(test)]
+mod review3_tests;
 pub mod rng;
 mod rommel;
 #[cfg(test)]
