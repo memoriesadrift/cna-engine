@@ -270,10 +270,14 @@ fn points(data: &Data, state: &GameState, victory: &Victory, report: &mut Victor
             .collect();
         let holder = (sides.len() == 1).then(|| *sides.first().unwrap());
         let mut unsupplied = Vec::new();
-        // R-186: under abstract supply a scenario's own end-of-game test.
+        // A scenario's own end-of-game test: under abstract supply a
+        // unit draws on a supply unit (R-186); under the Logistics Game
+        // it has the supplies by it (62.8, 63.92).
+        let logistics = state.modules.logistics_game;
         let test = holder
-            .filter(|_| state.modules.abstract_supply)
+            .filter(|_| state.modules.abstract_supply || logistics)
             .and_then(|h| victory.points_supply.as_ref()?.side(h));
+        let holding = crate::logistics::holding_test(data.slug());
         if let Some(side) = holder
             && (campaign || test.is_some())
         {
@@ -286,14 +290,25 @@ fn points(data: &Data, state: &GameState, victory: &Victory, report: &mut Victor
             let tracer = Tracer::new(data, state, side);
             let passes = |id: &PieceId| match test {
                 Some(t) => {
-                    (t.draw && state.passes_end_supply(data, id))
+                    (t.draw
+                        && if logistics {
+                            state.passes_holding(data, id, holding)
+                        } else {
+                            state.passes_end_supply(data, id)
+                        })
                         || t.trace.as_ref().is_some_and(|tr| {
                             state.pieces[id].hex().is_some_and(|h| tracer.traces(h, tr))
                         })
                 }
                 None => state.passes_end_supply(data, id),
             };
-            if !ids.iter().any(|id| passes(id)) {
+            // 63.92 asks it of every unit in the place.
+            let passed = if logistics && holding.all && test.is_some_and(|t| t.draw) {
+                ids.iter().all(|id| passes(id))
+            } else {
+                ids.iter().any(|id| passes(id))
+            };
+            if !passed {
                 unsupplied = ids.into_iter().cloned().collect();
             }
         }

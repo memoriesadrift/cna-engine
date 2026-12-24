@@ -17,10 +17,20 @@ use crate::event::Event;
 use crate::piece::Location;
 use crate::setup;
 use crate::state::GameState;
+use crate::logistics::TruckPoints;
+use crate::piece::PieceId;
 use cna_data::oa::{Arrival, UnitId};
 use cna_data::scenario::{Locator, OffMapBox, Side};
 use cna_data::schedule::Row;
 use cna_data::time::GameTime;
+
+fn truck_points(t: cna_data::scenario::Trucks) -> TruckPoints {
+    TruckPoints {
+        light: t.light,
+        medium: t.medium,
+        heavy: t.heavy,
+    }
+}
 
 impl GameState {
     /// Phase D: every arrival the schedule names for this OpStage. True
@@ -72,10 +82,17 @@ impl GameState {
             // (head, where, motorisation points, OA arrival cut-off, by
             // the scenario's own row, cohesion)
             let mut landings: Vec<(&UnitId, Location, u32, GameTime, bool, i32)> = Vec::new();
+            // Logistics Game: the first-line trucks a row brings, shared
+            // among all it lands (59.42).
+            let mut brought: Vec<(Vec<&UnitId>, TruckPoints)> = Vec::new();
             for row in data.schedule.arrivals(side, now).filter(|_| scheduled) {
                 // A return brings back the transport that left on the
                 // withdrawals it names (R-157), with its first unit.
                 let mut points = self.transport_back(row);
+                if let Some(t) = row.trucks.filter(|_| self.modules.logistics_game) {
+                    let heads = row.units.iter().filter(|h| !named(h)).collect();
+                    brought.push((heads, truck_points(t)));
+                }
                 for head in &row.units {
                     if !named(head) {
                         landings.push((head, at.clone(), points, now, false, 0));
@@ -101,6 +118,9 @@ impl GameState {
                 } else {
                     0
                 };
+                if let Some(t) = a.trucks.filter(|_| self.modules.logistics_game) {
+                    brought.push((a.units.iter().collect(), truck_points(t)));
+                }
                 for head in &a.units {
                     // Landing ahead of its OA date, a unit still brings
                     // the units its sheet gives it by then (R-181).
@@ -112,6 +132,7 @@ impl GameState {
                     points = 0;
                 }
             }
+            let mut landed: Vec<(&UnitId, Vec<PieceId>)> = Vec::new();
             for (head, at, points, cut, by_row, cohesion) in landings {
                 let pieces =
                     setup::reinforcement(side, head, &data.oa, &data.chars, cut, at.clone())
@@ -146,6 +167,7 @@ impl GameState {
                     self.pieces.insert(p.id.clone(), p);
                 }
                 self.attach_where_stacked(Some(&ids));
+                landed.push((head, ids.clone()));
                 if points > 0
                     && !ids.is_empty()
                     && let Some(key) = at.key()
@@ -167,6 +189,14 @@ impl GameState {
                         });
                     }
                 }
+            }
+            for (heads, trucks) in brought {
+                let ids: Vec<PieceId> = landed
+                    .iter()
+                    .filter(|(h, _)| heads.contains(h))
+                    .flat_map(|(_, ids)| ids.iter().cloned())
+                    .collect();
+                self.share_trucks(&ids, trucks);
             }
         }
         if self.supply_arrivals(data, events) {

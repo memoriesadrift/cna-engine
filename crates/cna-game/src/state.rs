@@ -368,10 +368,8 @@ impl Modules {
     pub const LOGISTICS: Modules = Modules {
         abstract_supply: false,
         logistics_game: true,
-        campaign_victory: false,
         unattached_motorisation: false,
         returning_transport: false,
-        scenario_arrivals: false,
         ..Modules::ALL
     };
 

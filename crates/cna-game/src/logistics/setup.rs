@@ -11,8 +11,20 @@ use crate::state::{GameState, Modules, Pending};
 use anyhow::{Result, bail};
 use cna_data::scenario::Side;
 
-/// The scenarios whose Logistics Game set-up and rules are built.
-const BUILT: [&str; 1] = ["grazianis-offensive"];
+/// The scenarios whose Logistics Game set-up and rules are built:
+/// every one cna ships but Operation Brevity, a training scenario with
+/// its own sequence of play and no logistics set-up.
+const BUILT: [&str; 9] = [
+    "grazianis-offensive",
+    "italian-campaign",
+    "rommels-arrival",
+    "desert-fox-campaign",
+    "short-campaign-game",
+    "operation-crusader",
+    "the-last-chance",
+    "the-long-retreat",
+    "campaign-game",
+];
 
 /// Refuses a game that would play half of one supply system and half of
 /// another (48.0), or a scenario or module not yet built for this one.
@@ -26,18 +38,45 @@ pub(crate) fn refusals(slug: &str, modules: Modules) -> Result<()> {
         );
     }
     let unbuilt = [
-        ("campaign_victory", modules.campaign_victory),
         ("unattached_motorisation", modules.unattached_motorisation),
         ("returning_transport", modules.returning_transport),
-        ("scenario_arrivals", modules.scenario_arrivals),
     ];
     if let Some((name, _)) = unbuilt.iter().find(|(_, on)| *on) {
         bail!("the {name} module is not built for the Logistics Game: turn it off");
     }
     if !BUILT.contains(&slug) {
-        bail!("the Logistics Game is not yet built for {slug}: only Graziani's Offensive");
+        bail!(
+            "the Logistics Game cannot be played in {slug}: it has its own sequence of play and no logistics set-up"
+        );
     }
     Ok(())
+}
+
+/// How many dumps a supply block is, where cna prints a pool and no
+/// count: The Last Chance's pools (63.35: ten Commonwealth dumps, up to
+/// five of them at the front, so five and five; 63.45: seven Axis dumps,
+/// four on sheet D, so that none need hold more than a third of its
+/// pool, and three on A to C). The owner's choice, made for them.
+pub(crate) fn pool_dumps(scenario: &str, side: Side, ammo: u32, fuel: u32) -> Option<u32> {
+    if !matches!(scenario, "the-last-chance" | "the-long-retreat")
+        && !matches!(
+            scenario,
+            "scenario:the-last-chance" | "scenario:the-long-retreat"
+        )
+    {
+        return None;
+    }
+    match (side, ammo, fuel) {
+        (Side::Cw, 2500, 2000) | (Side::Cw, 1000, 3000) => Some(5),
+        (Side::Axis, 2700, 4000) => Some(4),
+        (Side::Axis, 500, 500) => Some(3),
+        _ => None,
+    }
+}
+
+/// The `i`th of `count` equal shares of `n`, the odd points going first.
+pub(crate) fn share_of(n: u32, count: u32, i: u32) -> u32 {
+    n / count + u32::from(i < n % count)
 }
 
 impl GameState {
@@ -112,7 +151,7 @@ impl GameState {
     /// Deals a deployment's truck points one at a time round its units,
     /// those with TOE points first choice (59.42 leaves the division to
     /// the owner; phase C can move them afterwards).
-    fn share_trucks(&mut self, ids: &[PieceId], trucks: TruckPoints) {
+    pub(crate) fn share_trucks(&mut self, ids: &[PieceId], trucks: TruckPoints) {
         let mut takers: Vec<PieceId> = ids
             .iter()
             .filter(|id| {

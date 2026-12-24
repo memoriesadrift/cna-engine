@@ -193,8 +193,23 @@ pub fn expand(
                     bi + 1
                 );
             }
+            // Logistics Game: a pool is shared evenly among its dumps,
+            // which meets every limit the scenarios set on one dump
+            // (61.34, 61.44, 62.35, 62.45, 63.45).
+            let split = (kind == PieceKind::Dump)
+                .then(|| {
+                    crate::logistics::pool_dumps(
+                        &scenario.id,
+                        side,
+                        b.ammo.unwrap_or(0),
+                        b.fuel.unwrap_or(0),
+                    )
+                })
+                .flatten();
+            let count = split.unwrap_or(b.count);
+            let pooled = kind == PieceKind::Dump && (b.pooled || split.is_some());
             let mut ids = Vec::new();
-            for _ in 0..b.count {
+            for i in 0..count {
                 let id = if matches!(kind, PieceKind::SupplyUnit | PieceKind::Dump) {
                     n += 1;
                     PieceId::supply(side, n)
@@ -209,13 +224,21 @@ pub fn expand(
                         fuel: b.fuel.unwrap_or(0),
                     });
                 if kind == PieceKind::Dump {
+                    let part = |n: Option<u32>| {
+                        let n = n.unwrap_or(0);
+                        if pooled {
+                            crate::logistics::share_of(n, count, i)
+                        } else {
+                            n
+                        }
+                    };
                     setup.dumps.push((
                         id.clone(),
                         crate::logistics::Stock {
-                            fuel: b.fuel.unwrap_or(0),
-                            ammo: b.ammo.unwrap_or(0),
-                            stores: b.stores.unwrap_or(0),
-                            water: b.water.unwrap_or(0),
+                            fuel: part(b.fuel),
+                            ammo: part(b.ammo),
+                            stores: part(b.stores),
+                            water: part(b.water),
                         },
                     ));
                 }
@@ -230,6 +253,36 @@ pub fn expand(
         // counters.
         for b in set.trucks.iter().filter(|_| modules.logistics_game) {
             if b.purpose == "air-facility" {
+                continue;
+            }
+            // 61.43: Italian first-line trucks the set-up does not tie to
+            // a hex are dealt round the Italian units on the map, not
+            // formed into convoys.
+            let first_line = b
+                .placement
+                .constraint
+                .as_deref()
+                .is_some_and(|c| c.contains("(first-line)"));
+            if first_line {
+                let ids = setup
+                    .pieces
+                    .iter()
+                    .filter(|p| {
+                        p.side == side
+                            && matches!(p.kind, PieceKind::Combat | PieceKind::Hq)
+                            && p.id.to_string().starts_with("unit:it:")
+                            && !matches!(p.location, Location::Box(_))
+                    })
+                    .map(|p| p.id.clone())
+                    .collect();
+                setup.trucks.push((
+                    ids,
+                    crate::logistics::TruckPoints {
+                        light: b.trucks.light,
+                        medium: b.trucks.medium,
+                        heavy: b.trucks.heavy,
+                    },
+                ));
                 continue;
             }
             let location = resolve(&b.placement, map).context("a truck block")?;

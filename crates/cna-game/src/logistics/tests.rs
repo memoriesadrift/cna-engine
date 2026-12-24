@@ -25,9 +25,9 @@ fn the_logistics_game_replaces_abstract_supply_48_0() {
     let err = GameState::with_modules(&data, 1, both).unwrap_err();
     assert!(err.to_string().contains("48.0"), "{err}");
     let mut unbuilt = Modules::LOGISTICS;
-    unbuilt.campaign_victory = true;
+    unbuilt.returning_transport = true;
     assert!(GameState::with_modules(&data, 1, unbuilt).is_err());
-    let other = Data::load("italian-campaign").unwrap();
+    let other = Data::load("operation-brevity").unwrap();
     assert!(GameState::with_modules(&other, 1, Modules::LOGISTICS).is_err());
     const { assert!(!Modules::ALL.logistics_game) };
 }

@@ -47,7 +47,9 @@ impl GameState {
     /// Whether 64.71–64.73 are judged in this game: the module, §32's
     /// supply units to trace to, and a campaign game.
     pub(crate) fn campaign_rules(&self, data: &Data) -> bool {
-        self.modules.campaign_victory && self.modules.abstract_supply && campaign(data).is_some()
+        self.modules.campaign_victory
+            && (self.modules.abstract_supply || self.modules.logistics_game)
+            && campaign(data).is_some()
     }
 
     /// The hexes of `side`'s supply units with ammunition or fuel left
@@ -85,10 +87,22 @@ impl GameState {
                 }
             }
         }
+        // The Logistics Game's supply dumps (64.71, 64.72), or §32's
+        // supply units.
+        let fed = |q: &&crate::piece::Piece| {
+            if self.modules.logistics_game {
+                self.logistics
+                    .dumps
+                    .get(&q.id)
+                    .is_some_and(|s| s.ammo + s.fuel + s.stores > 0)
+            } else {
+                q.kind == PieceKind::SupplyUnit && q.load.is_some_and(|l| l.ammo + l.fuel > 0)
+            }
+        };
         self.pieces
             .values()
-            .filter(|q| q.side == side && q.kind == PieceKind::SupplyUnit)
-            .filter(|q| q.load.is_some_and(|l| l.ammo + l.fuel > 0))
+            .filter(|q| q.side == side)
+            .filter(fed)
             .filter_map(|q| q.hex().cloned())
             .filter(|h| seen.contains(h))
             .collect()
@@ -240,6 +254,10 @@ impl GameState {
     /// one TOE point and a supply unit to draw on (32.17), in range or,
     /// for a unit with no CPA to trace with, in its own hex.
     pub(crate) fn passes_end_supply(&self, data: &Data, piece: &PieceId) -> bool {
+        if self.modules.logistics_game {
+            let test = crate::logistics::holding_test(data.slug());
+            return self.passes_holding(data, piece, test);
+        }
         let Some(p) = self.pieces.get(piece).filter(|p| p.toe >= 1) else {
             return false;
         };

@@ -6,9 +6,13 @@
 mod ammo;
 mod dumps;
 mod fuel;
+mod holding;
+mod pipeline;
 mod ports;
 #[cfg(test)]
 mod ports_tests;
+#[cfg(test)]
+mod scenario_tests;
 mod railway;
 mod setup;
 mod shipping;
@@ -24,9 +28,10 @@ mod wrecks;
 
 pub(crate) use ammo::Action;
 pub(crate) use fuel::FuelDraw;
+pub(crate) use holding::holding_test;
 pub use ports::{Allowance, Closure, Consignment, Sea, Shipment};
 pub use railway::RAIL_TONS;
-pub(crate) use setup::refusals;
+pub(crate) use setup::{pool_dumps, refusals, share_of};
 pub use shipping::{Ship, ShipAt};
 pub use stores::Rations;
 pub use water::{Water, Well};
@@ -169,6 +174,9 @@ pub struct SegmentCp {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Logistics {
+    /// Laid pipeline hexes an enemy has stood on (52.25).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub pipeline_destroyed: std::collections::BTreeSet<cna_data::map::HexId>,
     /// Units' and convoys' own fuel and ammunition.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub held: BTreeMap<PieceId, Holding>,
@@ -486,6 +494,7 @@ impl GameState {
         if !self.modules.logistics_game {
             return;
         }
+        self.cut_pipelines(data);
         let ids: Vec<PieceId> = self
             .logistics
             .held

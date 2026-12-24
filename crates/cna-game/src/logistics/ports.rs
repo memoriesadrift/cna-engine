@@ -323,20 +323,50 @@ impl GameState {
         let first = turn == 1 && data.scenario.start.game_turn == 1;
         // 60.37, R-097: before play, Game-Turns 1 and 2 under the first
         // month's letter.
-        let planned: Vec<(u8, u32)> = if first && self.modules.pre_play_convoys {
+        let pre_play = first && self.modules.pre_play_convoys;
+        // 61.44's two were planned as play began: the second Game-Turn
+        // has nothing left to plan.
+        let planned = self.plans_from_rommel(data)
+            && Some(turn) == data.scenario.start.game_turn.checked_add(1);
+        let due: Vec<(u8, u32)> = if pre_play {
             vec![(1, 1), (2, 1)]
+        } else if planned {
+            Vec::new()
         } else {
             vec![(turn.saturating_add(1), u32::from(turn) + 1)]
         };
-        for (arrives, month_of) in planned {
+        self.open_convoys(data, &due, events);
+    }
+
+    /// Whether this scenario starts with Rommel's arrival, mid-turn, its
+    /// next two convoys planned before play (61.44).
+    fn plans_from_rommel(&self, data: &Data) -> bool {
+        self.modules.pre_play_convoys
+            && matches!(
+                data.slug(),
+                "rommels-arrival" | "desert-fox-campaign" | "short-campaign-game"
+            )
+    }
+
+    /// 61.44: as play begins, the next two Game-Turns' tonnage, to be
+    /// planned at once.
+    pub(crate) fn open_pre_play_convoys(&mut self, data: &Data, events: &mut Vec<Event>) {
+        if !self.modules.logistics_game || !self.plans_from_rommel(data) || self.pending.is_some() {
+            return;
+        }
+        let start = data.scenario.start.game_turn;
+        let due = [1, 2].map(|n| (start.saturating_add(n), u32::from(start) + u32::from(n)));
+        self.note_ports(data);
+        self.open_convoys(data, &due, events);
+    }
+
+    /// Rolls the tonnage of each Game-Turn in `due`, `(turn, calendar
+    /// week)`, and asks the Axis for its plan (56.21).
+    fn open_convoys(&mut self, data: &Data, due: &[(u8, u32)], events: &mut Vec<Event>) {
+        for &(arrives, month_of) in due {
             if arrives > data.scenario.end.game_turn {
                 continue;
             }
-            let month_of = if first && self.modules.pre_play_convoys {
-                1
-            } else {
-                month_of
-            };
             let Some(week) = data.calendar.week(month_of) else {
                 continue;
             };
@@ -835,25 +865,40 @@ impl GameState {
             &[1, 2, 3]
         };
         let mut left = u64::from(allowance.tons) * TON;
-        let mut room: BTreeMap<(u8, u8), u64> = BTreeMap::new();
-        let lanes: Vec<u8> = [6u8, 5, 3, 4, 2, 1]
+        // A port's capacity is shared by every lane into it (55.14), less
+        // what is already at sea for that stage.
+        let mut room: BTreeMap<(String, u8), u64> = BTreeMap::new();
+        let lanes: Vec<(u8, String)> = [6u8, 5, 3, 4, 2, 1]
             .into_iter()
             .filter(|l| self.lane_refusal(data, *l, turn).is_none())
+            .map(|l| (l, Self::lane_destination(data, l).expect("a lane")))
             .collect();
-        for lane in &lanes {
-            let port = Self::lane_destination(data, *lane).expect("a lane");
+        for (_, port) in &lanes {
             for stage in stages {
-                room.insert((*lane, *stage), self.port_capacity(data, &port));
+                let afloat: u64 = self
+                    .logistics
+                    .sea
+                    .afloat
+                    .iter()
+                    .filter(|c| c.turn == turn && c.shipment.stage == *stage)
+                    .filter(|c| {
+                        Self::lane_destination(data, c.shipment.lane).as_ref() == Some(port)
+                    })
+                    .map(|c| weight(data, c.shipment.cargo))
+                    .sum();
+                let free = self.port_capacity(data, port).saturating_sub(afloat);
+                room.insert((port.clone(), *stage), free);
             }
         }
         let mut out: BTreeMap<(u8, u8), Stock> = BTreeMap::new();
         for what in [Supply::Stores, Supply::Ammo, Supply::Fuel] {
             let w = point_weight(data, what);
             let mut need = u64::from(want.get(what));
-            for lane in &lanes {
+            for (lane, port) in &lanes {
                 // Each stage an even share of the port's part.
                 for (i, stage) in stages.iter().enumerate() {
-                    let free = room[&(*lane, *stage)].min(left);
+                    let at = (port.clone(), *stage);
+                    let free = room[&at].min(left);
                     let n = need
                         .div_ceil((stages.len() - i) as u64)
                         .min(free / w)
@@ -862,7 +907,7 @@ impl GameState {
                         continue;
                     }
                     *out.entry((*stage, *lane)).or_default().get_mut(what) += n as u32;
-                    *room.get_mut(&(*lane, *stage)).expect("listed") -= n * w;
+                    *room.get_mut(&at).expect("listed") -= n * w;
                     left -= n * w;
                     need -= n;
                 }

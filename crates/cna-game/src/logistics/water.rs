@@ -81,8 +81,8 @@ impl GameState {
                 matches!(
                     data.map.hex(hex).and_then(|h| h.settlement),
                     Some(Settlement::MajorCity | Settlement::Oasis)
-                ) || side == Side::Cw
-                    && (self.is_base(data, side, at) || self.railway(data).contains(hex))
+                ) || side == Side::Cw && self.is_base(data, side, at)
+                    || self.on_pipeline(data, side, hex)
             }
             Location::Box(b) => {
                 matches!(b, OffMapBox::Tripoli | OffMapBox::Tunisia)

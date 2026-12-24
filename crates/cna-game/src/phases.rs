@@ -39,6 +39,7 @@ impl GameState {
         self.hold_for_release(data);
         self.allow_set_up_overfills(data);
         self.advance(data, &mut events);
+        self.open_pre_play_convoys(data, &mut events);
         events
     }
 

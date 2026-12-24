@@ -1,0 +1,99 @@
+//! Water pipelines (52.21-52.25, R-061): the railroad as pipeline and the
+//! hexes a scenario lays at set-up (62.5, 63.73). Building and repairing
+//! pipeline (52.24) is not built, so a hex once destroyed stays so.
+
+use crate::data::Data;
+use crate::piece::PieceKind;
+use crate::state::GameState;
+use cna_data::map::{HexId, HexsideFeature};
+use cna_data::scenario::Side;
+use std::collections::{BTreeSet, VecDeque};
+
+/// The pipeline hexes the scenario lays, outward from the source.
+fn laid(data: &Data) -> Vec<HexId> {
+    listed(data, "pipeline_hexes_built")
+}
+
+fn listed(data: &Data, key: &str) -> Vec<HexId> {
+    data.scenario
+        .construction
+        .as_ref()
+        .and_then(|c| c.get(key))
+        .map_or_else(Vec::new, hexes)
+}
+
+fn hexes(v: &serde_json::Value) -> Vec<HexId> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|h| h.as_str().and_then(|h| HexId::parse(h).ok()))
+        .collect()
+}
+
+impl GameState {
+    /// Whether `hex` is `side`'s pipeline: unlimited water (52.21).
+    pub(crate) fn on_pipeline(&self, data: &Data, side: Side, hex: &HexId) -> bool {
+        // A scenario that names each side's railroad sources (63.73).
+        let sources = data
+            .scenario
+            .construction
+            .as_ref()
+            .and_then(|c| c.get("railroad_pipeline_sources"));
+        let rail = match sources {
+            Some(s) => {
+                let side_name = match side {
+                    Side::Axis => "axis",
+                    Side::Cw => "cw",
+                };
+                s.get(side_name)
+                    .is_some_and(|s| self.rail_joined(data, &hexes(s), hex))
+            }
+            // 52.22: every working railroad hex is Commonwealth pipeline.
+            None => side == Side::Cw && self.railway(data).contains(hex),
+        };
+        rail || side == Side::Cw
+            && laid(data)
+                .iter()
+                .take_while(|h| !self.logistics.pipeline_destroyed.contains(*h))
+                .any(|h| h == hex)
+    }
+
+    /// Whether a run of working railroad joins `to` to one of `sources`.
+    fn rail_joined(&self, data: &Data, sources: &[HexId], to: &HexId) -> bool {
+        let cut = &data.built.railroad_destroyed;
+        let mut queue: VecDeque<HexId> = sources.iter().cloned().collect();
+        let mut seen: BTreeSet<HexId> = queue.iter().cloned().collect();
+        while let Some(at) = queue.pop_front() {
+            if at == *to {
+                return true;
+            }
+            for n in data.map.neighbours(&at) {
+                let rail = !seen.contains(&n)
+                    && !cut.contains(&n)
+                    && self
+                        .hexside(data, &at, &n)
+                        .is_some_and(|hs| hs.has(HexsideFeature::Railroad));
+                if rail {
+                    seen.insert(n.clone());
+                    queue.push_back(n);
+                }
+            }
+        }
+        false
+    }
+
+    /// 52.25: laid pipeline an Axis combat unit stands on is destroyed.
+    pub(crate) fn cut_pipelines(&mut self, data: &Data) {
+        if !self.modules.logistics_game {
+            return;
+        }
+        for hex in laid(data) {
+            let stood_on = self.pieces.values().any(|p| {
+                p.side == Side::Axis && p.kind == PieceKind::Combat && p.hex() == Some(&hex)
+            });
+            if stood_on {
+                self.logistics.pipeline_destroyed.insert(hex);
+            }
+        }
+    }
+}
