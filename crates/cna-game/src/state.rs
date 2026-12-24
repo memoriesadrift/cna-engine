@@ -1373,8 +1373,19 @@ pub(crate) mod test_support {
     /// the OpStage changes; the events of every order, in order.
     pub fn pass_stage(data: &Data, state: &mut GameState) -> Vec<Event> {
         let (gt, stage) = (state.clock.game_turn, state.clock.stage);
+        pass_until(data, state, |s| {
+            (s.clock.game_turn, s.clock.stage) != (gt, stage)
+        })
+    }
+
+    /// Plays on as [`pass_stage`] does until `stop` holds or the game ends.
+    pub fn pass_until(
+        data: &Data,
+        state: &mut GameState,
+        stop: impl Fn(&GameState) -> bool,
+    ) -> Vec<Event> {
         let mut events = Vec::new();
-        while !state.is_over() && (state.clock.game_turn, state.clock.stage) == (gt, stage) {
+        while !state.is_over() && !stop(state) {
             let player = state.to_act().unwrap();
             if state.clock.phase == crate::clock::Phase::MovementCombat
                 && state.clock.segment == Some(crate::clock::Segment::Movement)

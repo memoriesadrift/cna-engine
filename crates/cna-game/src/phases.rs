@@ -424,6 +424,7 @@ impl GameState {
                 sheets: sheets(self, events),
             },
         };
+        self.logistics.water.unrolled = false;
         events.push(Event::WeatherSet {
             weather: self.weather.clone(),
         });

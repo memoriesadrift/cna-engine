@@ -13,6 +13,8 @@ mod ports;
 mod ports_tests;
 mod railway;
 #[cfg(test)]
+mod review_tests;
+#[cfg(test)]
 mod scenario_tests;
 mod setup;
 mod shipping;

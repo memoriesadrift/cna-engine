@@ -1096,6 +1096,8 @@ fn a_dry_battalion_may_not_exceed_its_cpa_and_water_ends_that_52_52() {
     let data = data();
     let mut state = placed(&data);
     let id = walker(&data, &mut state, Side::Axis);
+    // After the stage's weather roll: until then nobody is short (29.35).
+    state.logistics.water.unrolled = false;
     assert!(state.parched(&data, &id));
     assert!(state.without_water(&data, &id));
     let (cap, case, _) = state.voluntary_cap(&data, &id).unwrap();

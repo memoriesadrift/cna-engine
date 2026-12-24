@@ -11,7 +11,7 @@ use crate::clock::{Phase, Segment};
 use crate::data::Data;
 use crate::event::{Event, Illegal};
 use crate::piece::{Location, Piece, PieceId, PieceKind};
-use crate::state::{GameState, Weather};
+use crate::state::{GameState, Pending, Weather};
 use cna_data::cp::Cp;
 use cna_data::map::{HexId, Settlement};
 use cna_data::scenario::{OffMapBox, Side};
@@ -56,6 +56,10 @@ pub struct Water {
     /// Whether a stage has been counted, so that its end may be.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub open: bool,
+    /// Whether this stage's weather is still to be rolled: nothing is
+    /// drunk until it is, hot weather doubling the need (29.35, 52.43).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unrolled: bool,
 }
 
 /// The kind of well a hex has, if it is one to be drawn (52.11).
@@ -176,6 +180,9 @@ impl GameState {
     /// After each order: every unit on foot that has not drunk this
     /// stage and now can, does (R-062).
     pub(crate) fn settle_water(&mut self, data: &Data) {
+        if self.logistics.water.unrolled || matches!(self.pending, Some(Pending::SetUp { .. })) {
+            return;
+        }
         let due: Vec<(PieceId, u32)> = self
             .pieces
             .values()
@@ -195,6 +202,7 @@ impl GameState {
     /// Whether a unit on foot has had no water this stage (52.52).
     pub(crate) fn parched(&self, data: &Data, id: &PieceId) -> bool {
         self.modules.logistics_game
+            && !self.logistics.water.unrolled
             && self.pieces.get(id).is_some_and(|p| {
                 on_map(p)
                     && self.foot_water(data, p) > 0
@@ -306,6 +314,7 @@ impl GameState {
         }
         let w = &mut self.logistics.water;
         w.open = true;
+        w.unrolled = true;
         w.drunk.clear();
         w.wheels.clear();
         for well in w.wells.values_mut() {
