@@ -321,7 +321,7 @@ Not played, though the rules ask for it:
   50.16) and stores (half, 51.16) are cut.
 
 Not played of water: pipelines other than the Commonwealth's working
-railway (52.2x); water evaporation; vehicles that only fire (barrage,
+railway (52.2x); vehicles that only fire (barrage,
 anti-armour) are not charged their point, those that move or are in a
 close assault are; a well's poisoned or depleted state is found out only by
 drawing; water is drawn to units, the hex's dump and the drawer's side's
