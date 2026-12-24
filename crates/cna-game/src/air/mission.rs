@@ -649,9 +649,28 @@ impl GameState {
         }
     }
 
+    /// The usable field of `side` nearest the one `plane` flew from.
+    fn air_crash_field(&self, data: &Data, side: Side, plane: u32) -> Option<String> {
+        let air = self.air_ref();
+        let a = &air.aircraft[&plane];
+        let boat = super::setup::is_flying_boat(&data.air.types[&a.type_id].name);
+        let from = &air.facilities[&a.facility].at;
+        air.facilities
+            .iter()
+            .filter(|(id, f)| {
+                **id != a.facility
+                    && f.side == side
+                    && f.level > 0
+                    && f.kind.takes_flying_boats() == boat
+            })
+            .filter_map(|(id, f)| Some((super::flight::distance(data, from, &f.at)?, id)))
+            .min()
+            .map(|(_, id)| id.clone())
+    }
+
     /// 37.23's crash landing: on 1-3 the plane and pilot survive, on 4-6
     /// the plane is lost and a second die of 1-2 saves the pilot.
-    fn air_crash_land(
+    pub(super) fn air_crash_land(
         &mut self,
         data: &Data,
         side: Side,
@@ -660,15 +679,21 @@ impl GameState {
         events: &mut Vec<Event>,
     ) {
         let (mut saved, mut lost, mut pilots) = (0, 0, 0);
-        let turn = self.clock.game_turn;
+        // 37.23: back to a pilot a Game-Turn after the crash.
+        let until = self.air_now_stage() + 3;
         for id in planes {
             let piloted = self.air_type(data, *id).class == AircraftClass::Fighter;
             let intact = self.rng.d6() <= 3;
             let survives = intact || self.rng.d6() <= 2;
+            // It comes down as close to another field as it can get.
+            let near = self.air_crash_field(data, side, *id);
             let air = self.air_mut();
             let a = air.aircraft.get_mut(id).expect("picked");
             if intact {
                 a.condition = Condition::Down;
+                if let Some(field) = near {
+                    a.facility = field;
+                }
                 saved += 1;
             } else {
                 a.condition = Condition::Destroyed;
@@ -687,7 +712,7 @@ impl GameState {
                         air.recovering.push(Recovering {
                             squadron: squadron.to_owned(),
                             rating,
-                            until: u32::from(turn) * 3 + 1,
+                            until,
                         });
                     } else {
                         *air.pilots_lost.entry(side).or_default() += 1;

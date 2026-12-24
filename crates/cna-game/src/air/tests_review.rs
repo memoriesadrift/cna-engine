@@ -160,3 +160,57 @@ fn a_full_field_scrambles_no_other_squadron_37_24() {
     f.busy = (0..f.level).map(|n| format!("other-{n}")).collect();
     assert_eq!(refused(&state, side, &s), "37.24");
 }
+
+/// 37.23: a plane that survives a crash landing is brought in to the
+/// nearest field; the pilot of one that does not is out a Game-Turn.
+#[test]
+fn a_crash_landed_plane_ends_at_another_field_37_23() {
+    let mut state = game(1);
+    let (squadron, from) = squadron_of(&state, "aircraft:cw:gladiator-mk-ii");
+    let planes: Vec<u32> = state
+        .air_ref()
+        .aircraft
+        .iter()
+        .filter(|(_, a)| a.squadron == squadron)
+        .map(|(id, _)| *id)
+        .collect();
+    state.air_mut().facilities.get_mut(&from).unwrap().level = 0;
+    let now = state.air_now_stage();
+    let mut events = Vec::new();
+    state.air_crash_land(data(), Side::Cw, &squadron, &planes, &mut events);
+    let air = state.air_ref();
+    let down: Vec<_> = planes
+        .iter()
+        .map(|id| &air.aircraft[id])
+        .filter(|a| a.condition == Condition::Down)
+        .collect();
+    assert!(!down.is_empty());
+    assert!(down.iter().all(|a| a.facility != from));
+    assert!(air.recovering.iter().all(|r| r.until == now + 3));
+}
+
+/// 38.45: a bomb load is gone after an emergency flight.
+#[test]
+fn an_emergency_flight_drops_its_bombs_38_45() {
+    let (squadron, from) = squadron_of(&game(1), "aircraft:it:s-m-79-sparviero");
+    let dropped = (0..20).any(|seed| {
+        let mut state = game(seed);
+        for a in state.air_mut().aircraft.values_mut() {
+            if a.squadron == squadron {
+                a.facility.clone_from(&from);
+                (a.fuelled, a.armed, a.refitted) = (true, true, true);
+            }
+        }
+        let mut events = Vec::new();
+        state.air_emergency_flight(data(), &from, Side::Axis, &mut events);
+        let escaped: Vec<_> = state
+            .air_ref()
+            .aircraft
+            .values()
+            .filter(|a| a.squadron == squadron && a.facility != from)
+            .collect();
+        assert!(escaped.iter().all(|a| !a.armed));
+        !escaped.is_empty()
+    });
+    assert!(dropped);
+}

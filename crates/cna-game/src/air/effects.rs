@@ -549,7 +549,7 @@ impl GameState {
     /// 37.31–37.35: each fuelled plane rolls to get away (fighters and
     /// fighter-bombers on 1–3, others 1–2), up to double range, to the
     /// nearest friendly facility; the rest stay.
-    fn air_emergency_flight(
+    pub(super) fn air_emergency_flight(
         &mut self,
         data: &Data,
         facility: &str,
@@ -601,6 +601,11 @@ impl GameState {
                     a.facility = to;
                     a.fuelled = false;
                     a.refitted = false;
+                    // 38.45: the bombs went on the way.
+                    let t = &data.air.types[&a.type_id];
+                    if t.class == cna_data::air::AircraftClass::Bomber {
+                        a.armed = false;
+                    }
                     escaped += 1;
                 }
                 _ => caught += 1,
