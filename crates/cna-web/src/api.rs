@@ -186,6 +186,10 @@ impl Game {
             ),
         }?;
         self.logistics_offers(&mut view);
+        // The sheets the scenario limits play to, for the map to open on.
+        if !self.data.scenario.playable_sheets.is_empty() {
+            view["playable_sheets"] = json!(self.data.scenario.playable_sheets);
+        }
         Ok(view)
     }
 
@@ -1966,6 +1970,14 @@ mod tests {
             json!({ "hidden": "dice" })
         );
         assert_eq!(game.save().unwrap(), saved, "a preview changes nothing");
+    }
+
+    #[test]
+    fn the_view_names_the_sheets_a_scenario_limits_play_to() {
+        let brevity = Game::new("operation-brevity", 7).unwrap().view().unwrap();
+        assert_eq!(brevity["playable_sheets"], json!(["C"]));
+        let whole = Game::new("grazianis-offensive", 7).unwrap().view().unwrap();
+        assert!(whole.get("playable_sheets").is_none());
     }
 
     #[test]
