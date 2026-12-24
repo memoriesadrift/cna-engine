@@ -180,6 +180,7 @@ const STATE_FILTERS: &[&str] = &[
     "guards",
     "motorisation",
     "repaired",
+    "production",
     "pending_motorisation",
     "motorisation_to_place",
     "works_to_place",
@@ -333,6 +334,20 @@ pub fn view_for(
     if !voluntary.is_empty() {
         obj.insert("voluntary_options".into(), json!(voluntary));
     }
+    // What the viewer may plan from its production charts now (20.6,
+    // 20.7).
+    let moves = viewer
+        .map(|side| state.replacement_moves(data, side))
+        .unwrap_or_default();
+    if !moves.is_empty() {
+        obj.insert("replacement_moves".into(), json!(moves));
+    }
+    let plans = viewer
+        .map(|side| state.production_options(data, side))
+        .unwrap_or_default();
+    if !plans.is_empty() {
+        obj.insert("production_options".into(), json!(plans));
+    }
     // The Commonwealth viewer's withdrawal picks it may make now, among
     // its own units (20.82, R-154).
     let picks = viewer
@@ -442,6 +457,19 @@ pub fn view_for(
             .and_then(Value::as_str)
             .is_some_and(|s| names.iter().any(|n| n == s))
     };
+    // Replacement planning is its owner's business (20.21); only the
+    // Commonwealth is sent trucks by dice.
+    if let Some(m) = v.get_mut("production").and_then(Value::as_object_mut) {
+        for key in ["lots", "training"] {
+            if let Some(list) = m.get_mut(key).and_then(Value::as_array_mut) {
+                list.retain(|e| !e.as_object().is_some_and(&side_is_enemy));
+            }
+        }
+        m.remove("moved");
+        if enemies.contains(&Side::Cw) {
+            m.remove("trucks");
+        }
+    }
     if let Some(m) = v.get_mut("minefields").and_then(Value::as_object_mut) {
         for field in m.values_mut().filter_map(Value::as_object_mut) {
             let revealed = field.get("revealed").and_then(Value::as_bool) == Some(true);

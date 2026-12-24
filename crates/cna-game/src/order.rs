@@ -353,6 +353,23 @@ pub enum Order {
         path: Vec<HexId>,
         points: u32,
     },
+    /// Phase C of OpStage 1: `points` of a production chart's row to
+    /// arrive two (Axis) or four (Commonwealth) Game-Turns on, at
+    /// `port` (20.63, 20.72).
+    PlanReplacements {
+        nation: String,
+        item: String,
+        points: u32,
+        stage: u8,
+        port: String,
+    },
+    /// Truck convoy phase: waiting replacement points move (20.46).
+    MoveReplacements {
+        from: HexId,
+        path: Vec<HexId>,
+        name: String,
+        points: u32,
+    },
     /// Phase C: `builders` in `hex` begin building `item` (24.1x).
     Build {
         item: crate::construction::Item,

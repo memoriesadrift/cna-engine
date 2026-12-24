@@ -1012,6 +1012,48 @@ pub enum Event {
         points: u32,
         cp: Cp,
     },
+    /// Replacement points planned (20.63, 20.72).
+    ReplacementsPlanned {
+        side: Side,
+        name: String,
+        points: u32,
+        turn: u8,
+        port: String,
+    },
+    /// Planned points ashore, with OpStages still to train (20.43).
+    ReplacementsArrived {
+        side: Side,
+        hex: HexId,
+        name: String,
+        points: u32,
+        training: u8,
+    },
+    /// Points that have finished training (20.43).
+    ReplacementsTrained {
+        side: Side,
+        hex: HexId,
+        name: String,
+        points: u32,
+    },
+    ReplacementsMoved {
+        side: Side,
+        path: Vec<HexId>,
+        name: String,
+        points: u32,
+    },
+    /// The Commonwealth's production dice (20.73, 20.78).
+    ProductionRolled {
+        side: Side,
+        turn: u8,
+        trucks: crate::logistics::TruckPoints,
+        infantry: u32,
+    },
+    /// Produced trucks reach Cairo (20.76, 58.43).
+    ProductionTrucks {
+        side: Side,
+        hex: HexId,
+        trucks: crate::logistics::TruckPoints,
+    },
     /// The scenario's last OpStage is over (60.22): each side's level
     /// and what was checked (60.8).
     GameOver {

@@ -162,6 +162,7 @@ impl GameState {
                     self.count_construction(data, events);
                     self.clear_blockship(data, events);
                     self.train(data, events);
+                    self.train_replacements(events);
                     self.water_new_stage(data, events);
                     self.start_stage();
                     self.feed_prisoners(data, events);
@@ -200,7 +201,10 @@ impl GameState {
                 }
                 Phase::Arrival => {
                     self.air_reinforce(data, events);
-                    if !self.arrive(data, events) {
+                    let before = events.len();
+                    self.production_arrive(data, events);
+                    let produced = events.len() > before;
+                    if !self.arrive(data, events) && !produced {
                         events.push(Event::PhaseSkipped { clock });
                     }
                     if self.await_arrivals(data, events) {
@@ -213,6 +217,7 @@ impl GameState {
                     if self.modules.abstract_supply
                         || self.modules.logistics_game
                         || self.modules.construction
+                        || self.modules.production
                         || !self.repaired.is_empty() =>
                 {
                     events.push(Event::PhaseStarted { clock });
@@ -229,6 +234,7 @@ impl GameState {
                             || self.convoys_to_move()
                             || self.ships_to_move()
                             || self.prisoners_to_handle()
+                            || self.replacements_to_move()
                     } =>
                 {
                     events.push(Event::PhaseStarted { clock });
@@ -273,12 +279,14 @@ impl GameState {
         match self.clock.phase {
             Phase::InitiativeDeclaration => {
                 self.train(data, events);
+                self.train_replacements(events);
                 self.start_stage();
                 self.initiative = Some(data.scenario.initiative.map_or(seq.player_a, |i| i.side));
                 self.player_a = Some(seq.player_a);
             }
             Phase::Arrival => {
                 self.air_reinforce(data, events);
+                self.production_arrive(data, events);
                 self.arrive(data, events);
                 self.await_arrivals(data, events);
             }
@@ -317,6 +325,7 @@ impl GameState {
             railed.clear();
         }
         self.logistics.new_stage();
+        self.production.moved.clear();
         self.field_rolled.clear();
         self.destroyed_rolled.clear();
         for w in self.broken_down.values_mut().flatten() {

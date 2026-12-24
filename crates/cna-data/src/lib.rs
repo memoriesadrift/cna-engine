@@ -24,6 +24,7 @@ pub mod off_map;
 pub mod organisation;
 pub mod patrol;
 pub mod prisoners;
+pub mod production;
 pub mod raid;
 pub mod repair;
 pub mod scenario;

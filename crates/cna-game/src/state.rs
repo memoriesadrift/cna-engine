@@ -326,6 +326,10 @@ pub struct Modules {
     /// A player may surrender a hex's units to an adjacent enemy (17.5).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub voluntary_surrender: bool,
+    /// Replacement points planned from the Axis pool and the
+    /// Commonwealth production tables (20.6, 20.7), and 64.74.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub production: bool,
     /// The Logistics Game (48.0): supply points held by units, trucks and
     /// dumps in place of §32's supply units. Never with
     /// `abstract_supply`, and not in [`Modules::ALL`]: it is unfinished.
@@ -385,6 +389,7 @@ impl Modules {
         land_gaps: true,
         training: true,
         voluntary_surrender: true,
+        production: true,
         logistics_game: false,
         // Unfinished: a game opts in (`--air`).
         air_game: false,
@@ -572,6 +577,12 @@ pub struct GameState {
         deserialize_with = "repaired_by_hex"
     )]
     pub repaired: Repaired,
+    /// Planned replacement points and those in training (20.6, 20.7).
+    #[serde(
+        default,
+        skip_serializing_if = "crate::production::Production::is_empty"
+    )]
+    pub production: crate::production::Production,
     /// Pieces that rode the railway this OpStage: once each (8.7x), and
     /// two supply units at most (32.3x).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
@@ -842,6 +853,7 @@ impl GameState {
             destroyed_tanks: BTreeMap::new(),
             destroyed_rolled: BTreeSet::new(),
             repaired: BTreeMap::new(),
+            production: Default::default(),
             railed: BTreeSet::new(),
             training: BTreeMap::new(),
             prisoners: BTreeMap::new(),
@@ -1150,6 +1162,25 @@ impl GameState {
             (Some(Pending::Air { .. }), _) => Err(self.pending_refusal().expect("pending")),
             (None, Order::Air(a)) => self.air_now(data, player, a),
             (_, Order::Air(_)) => Err(Illegal::new("33.0", "no air step is pending")),
+            (
+                None,
+                Order::PlanReplacements {
+                    nation,
+                    item,
+                    points,
+                    stage,
+                    port,
+                },
+            ) => self.plan_replacements(data, player, nation, item, *points, *stage, port),
+            (
+                None,
+                Order::MoveReplacements {
+                    from,
+                    path,
+                    name,
+                    points,
+                },
+            ) => self.move_replacements(data, player, from, path, name, *points),
             (Some(Pending::DeclareZoc { .. }), Order::DeclareZoc { exerting }) => {
                 self.declare_zoc(data, player, exerting)
             }

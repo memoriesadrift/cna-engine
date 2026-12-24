@@ -48,6 +48,7 @@ pub mod piece;
 mod place;
 pub mod placed_works;
 mod prisoners;
+pub mod production;
 mod raider_forming;
 mod raiders;
 mod rail;

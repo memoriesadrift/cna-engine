@@ -402,6 +402,8 @@ impl GameState {
             let Some(tons) = data.shipping.tonnage_for(week.year, week.month, die) else {
                 continue;
             };
+            // 20.64: replacement points take their space first.
+            let tons = tons.saturating_sub(self.replacement_tons(data, arrives));
             self.logistics
                 .sea
                 .open
@@ -969,7 +971,7 @@ impl GameState {
 
     /// `side`'s convoy at `at`, formed if there is none, with `trucks`
     /// added to it.
-    fn join_convoy(
+    pub(crate) fn join_convoy(
         &mut self,
         data: &Data,
         side: Side,
