@@ -58,7 +58,9 @@
     "production": true,
     "tank_delivery": true,
     "works_in_play": true,
-    "small_units": true
+    "small_units": true,
+    "prisoner_rules": true,
+    "air_extras": true
   },
   "clock": {
     "game_turn": 1,

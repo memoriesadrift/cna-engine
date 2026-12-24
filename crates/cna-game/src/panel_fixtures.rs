@@ -115,8 +115,20 @@ fn write_panel_fixtures() {
     let convoy = state.pieces.get_mut(&lot).unwrap();
     convoy.kind = PieceKind::Convoy;
     convoy.location = Location::Hex(hex.clone());
+    // The raid needs a convoy without an escort (27.57).
+    let inland = HexId::parse("C3511").unwrap();
+    for p in state.pieces.values_mut() {
+        if p.side == Side::Axis && p.id != lot && p.hex() == Some(&hex) {
+            p.location = Location::Hex(inland.clone());
+        }
+    }
     crate::raiders::tests::raider(&mut state, &hex);
-    assert!(!state.raid_options(&data, Side::Cw).is_empty());
+    assert!(
+        state
+            .raid_options(&data, Side::Cw)
+            .iter()
+            .any(|(_, h, k)| *h == hex && *k == crate::raids::RaidKind::Convoy)
+    );
     write("panel-raid", &state);
 
     // Prisoners just taken: 55 in one hex, so some must move on.
