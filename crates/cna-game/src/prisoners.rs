@@ -136,9 +136,19 @@ impl GameState {
             points,
         });
         self.add_prisoners(data, captor, hex, points, events);
+        if self.modules.prisoner_rules && held(&self.prisoners, captor, hex) > 0 {
+            match self
+                .fresh_prisoners
+                .iter_mut()
+                .find(|(s, h, _)| *s == captor && h == hex)
+            {
+                Some(f) => f.2 += points,
+                None => self.fresh_prisoners.push((captor, hex.clone(), points)),
+            }
+        }
     }
 
-    fn add_prisoners(
+    pub(crate) fn add_prisoners(
         &mut self,
         data: &Data,
         captor: Side,

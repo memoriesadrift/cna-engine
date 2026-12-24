@@ -57,7 +57,8 @@
     "tank_delivery": true,
     "works_in_play": true,
     "small_units": true,
-    "logistics_game": true
+    "logistics_game": true,
+    "prisoner_rules": true
   },
   "seed": 7,
   "orders": [

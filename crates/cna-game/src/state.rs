@@ -62,6 +62,8 @@ pub enum Pending {
     /// The Logistics Game: the Axis plans the cargo of the Game-Turn's
     /// convoys (56.2), or passes and ships nothing.
     ConvoyPlan { side: Side },
+    /// The captor may move prisoners it has just taken (28.12).
+    ShiftPrisoners { side: Side, hex: HexId, points: u32 },
     /// A step of the Land Support Air Phase (33.0, `air_game`): the sides
     /// still to answer, in order.
     Air {
@@ -94,6 +96,7 @@ impl Pending {
             | Pending::Reaction { side, .. }
             | Pending::RetreatBeforeAssault { side }
             | Pending::ConvoyPlan { side }
+            | Pending::ShiftPrisoners { side, .. }
             | Pending::ForcedRetreat { side, .. } => *side,
             Pending::Sealed { waiting, .. } | Pending::Air { waiting, .. } => waiting[0],
         }
@@ -348,6 +351,10 @@ pub struct Modules {
     /// `abstract_supply`, and not in [`Modules::ALL`]: it is unfinished.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub logistics_game: bool,
+    /// The captor's three-hex shift, 40 prisoners to a hex and escapees
+    /// walking home (28.12, 28.14, 28.24).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub prisoner_rules: bool,
     /// The Air Game (§33–47) with abstract logistics: aircraft,
     /// squadrons and air facilities; unfinished, so not in `ALL`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -406,6 +413,7 @@ impl Modules {
         works_in_play: true,
         small_units: true,
         tank_delivery: true,
+        prisoner_rules: true,
         logistics_game: false,
         // Unfinished: a game opts in (`--air`).
         air_game: false,
@@ -670,6 +678,9 @@ pub struct GameState {
     /// (28.13).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub marched: BTreeSet<HexId>,
+    /// Prisoners just taken, still to be placed by their captor (28.12).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fresh_prisoners: Vec<(Side, HexId, u32)>,
     /// Each warship's port record (30.1x), with the fleet module on.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fleet: BTreeMap<PieceId, crate::fleet::PortRecord>,
@@ -897,6 +908,7 @@ impl GameState {
             escapees: BTreeMap::new(),
             escaped: BTreeMap::new(),
             marched: BTreeSet::new(),
+            fresh_prisoners: Vec::new(),
             fleet: BTreeMap::new(),
             fleet_strikes: BTreeMap::new(),
             chariot_raid: BTreeMap::new(),
@@ -1009,6 +1021,7 @@ impl GameState {
         self.air_open_due(data, &mut events);
         self.record_control(&events);
         self.settle_logistics(data, &mut events);
+        self.raise_prisoner_shift(data);
         self.log.push(LoggedOrder { player, order });
         Ok(events)
     }
@@ -1023,6 +1036,10 @@ impl GameState {
             Pending::PlaceArrivals { side } => Illegal::new(
                 "20.1x",
                 format!("{side} must first place its arriving units"),
+            ),
+            Pending::ShiftPrisoners { side, hex, .. } => Illegal::new(
+                "28.12",
+                format!("{side} must first place the prisoners taken in {hex}"),
             ),
             Pending::DeclareZoc { side, hexes, .. } => Illegal::new(
                 "10.16",
@@ -1411,6 +1428,14 @@ impl GameState {
                     exclude,
                 },
             ) => self.patrol(data, player, sources, target, exclude),
+            (Some(Pending::ShiftPrisoners { .. }), Order::ShiftPrisoners { path, points }) => {
+                self.shift_prisoners(data, player, path, *points)
+            }
+            (Some(Pending::ShiftPrisoners { .. }), Order::Pass) => self.end_prisoner_shift(data),
+            (Some(Pending::ShiftPrisoners { .. }), _) => Err(self.pending_refusal().expect("pending")),
+            (_, Order::ShiftPrisoners { .. }) => {
+                Err(Illegal::new("28.12", "no prisoners wait to be moved"))
+            }
             (None, Order::MarchPrisoners { from, path, points }) => {
                 self.march_prisoners(data, player, from, path, *points)
             }

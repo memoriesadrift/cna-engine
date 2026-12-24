@@ -49,6 +49,7 @@ mod phases;
 pub mod piece;
 mod place;
 pub mod placed_works;
+mod prisoner_rules;
 mod prisoners;
 pub mod production;
 mod raider_forming;

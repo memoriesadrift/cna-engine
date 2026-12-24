@@ -104,6 +104,10 @@ mod tests {
             {
                 events.extend(state.apply(data, Side::Cw, Order::Pass).unwrap());
             }
+            // The script leaves prisoners where they are taken (28.12).
+            while let Some(crate::state::Pending::ShiftPrisoners { side, .. }) = state.pending {
+                events.extend(state.apply(data, side, Order::Pass).unwrap());
+            }
             assert_eq!(state.to_act(), Some(side), "at {}: {order:?}", state.clock);
             let order = state.blindfold(side, order);
             let ev = state

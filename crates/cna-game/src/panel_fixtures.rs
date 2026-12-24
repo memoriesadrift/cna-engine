@@ -114,4 +114,14 @@ fn write_panel_fixtures() {
     crate::raiders::tests::raider(&mut state, &hex);
     assert!(!state.raid_options(&data, Side::Cw).is_empty());
     write("panel-raid", &state);
+
+    // Prisoners just taken: 55 in one hex, so some must move on.
+    let (data, mut state) = placed("grazianis-offensive", Modules::ALL);
+    turn_of(&mut state, Side::Cw, Phase::MovementCombat);
+    state.clock.segment = Some(Segment::Movement);
+    let hex = HexId::parse("C3511").unwrap();
+    state.capture_prisoners(&data, Side::Cw, &hex, 55, &mut Vec::new());
+    state.raise_prisoner_shift(&data);
+    assert!(!state.shift_options(&data, Side::Cw).is_empty());
+    write("panel-shift", &state);
 }

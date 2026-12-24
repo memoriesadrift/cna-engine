@@ -72,6 +72,39 @@ mod tests {
             .collect()
     }
 
+    /// An answer to a prisoner shift (28.12): at random, and always one
+    /// that serves where a hex is over 40 (28.14).
+    fn shift_answer(
+        data: &Data,
+        state: &GameState,
+        side: Side,
+        points: u32,
+        rng: &mut ChaCha8Rng,
+    ) -> Order {
+        let serves = |o: &Order| state.clone().apply(data, side, o.clone()).is_ok();
+        let paths = state.shift_options(data, side);
+        let shift = pick(rng, &paths)
+            .filter(|_| rng.next_u32() & 1 == 0)
+            .map(|path| Order::ShiftPrisoners {
+                path,
+                points: 1 + rng.next_u32() % points,
+            });
+        match shift {
+            Some(o) if serves(&o) => o,
+            _ if serves(&Order::Pass) => Order::Pass,
+            _ => paths
+                .into_iter()
+                .flat_map(|path| {
+                    (1..=points).rev().map(move |points| Order::ShiftPrisoners {
+                        path: path.clone(),
+                        points,
+                    })
+                })
+                .find(serves)
+                .expect("some shift serves"),
+        }
+    }
+
     /// Answers what the non-phasing player owes mid-move: ZOC at random
     /// (10.16); a reaction (8.5x), half the time, by one eligible unit
     /// to a hex `reachable` offers it, else declined. A reaction `apply`
@@ -87,6 +120,9 @@ mod tests {
         while let Some(p) = state.pending.clone() {
             let side = p.side();
             let order = match p {
+                Pending::ShiftPrisoners { points, .. } => {
+                    shift_answer(data, state, side, points, rng)
+                }
                 Pending::ConvoyPlan { .. } => {
                     let turn = *state.logistics.sea.open.keys().next().expect("open");
                     let shipments = state.suggested_convoys(data, turn);
@@ -239,6 +275,12 @@ mod tests {
                         }
                     }
                     if try_order(data, state, side, order, &what, faults) {
+                        continue;
+                    }
+                }
+                Some(Pending::ShiftPrisoners { side, points, .. }) => {
+                    let order = shift_answer(data, state, side, points, rng);
+                    if try_order(data, state, side, order, "a prisoner shift", faults) {
                         continue;
                     }
                 }
@@ -812,6 +854,9 @@ mod tests {
                 }
                 let order = match &state.pending {
                     Some(Pending::DeclareZoc { .. }) => Order::DeclareZoc { exerting: vec![] },
+                    Some(Pending::ShiftPrisoners { points, .. }) => {
+                        shift_answer(data, &state, player, *points, &mut rng)
+                    }
                     Some(Pending::PlaceArrivals { .. }) => first_arrival(data, &state),
                     Some(Pending::ConvoyPlan { .. }) => {
                         let turn = *state.logistics.sea.open.keys().next().expect("open");

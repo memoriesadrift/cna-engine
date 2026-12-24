@@ -231,6 +231,7 @@ impl GameState {
                         self.sail_on(events);
                         if let Some(side) = self.phasing() {
                             self.prisoners_off_map_on(data, side, events);
+                            self.walk_escapees(data, side, events);
                         }
                         self.trucks_to_move()
                             || self.convoys_to_move()

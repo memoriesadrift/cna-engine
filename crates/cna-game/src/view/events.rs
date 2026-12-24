@@ -327,6 +327,8 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         | E::MinefieldRemoved { .. }
         | E::SetUpWorkVoided { .. }
         | E::PrisonersEscaped { .. }
+        | E::PrisonersShifted { .. }
+        | E::EscapeesWalked { .. }
         | E::PrisonersFreed { .. }
         | E::BizertaOpened
         // 16.5x: what a patrol learns is its sanctioned breach of 3.61.

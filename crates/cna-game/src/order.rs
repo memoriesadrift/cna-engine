@@ -346,6 +346,9 @@ pub enum Order {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         exclude: Vec<PieceId>,
     },
+    /// The captor moves `points` of the prisoners it has just taken
+    /// along `path`, up to three hexes (28.12); Pass leaves the rest.
+    ShiftPrisoners { path: Vec<HexId>, points: u32 },
     /// Phase H: `points` of the player's prisoners in `from` walk `path`
     /// (28.13).
     MarchPrisoners {

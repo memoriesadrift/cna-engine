@@ -352,6 +352,13 @@ pub fn view_for(
     if !building.is_empty() {
         obj.insert("building_options".into(), json!(building));
     }
+    // Where the viewer may move the prisoners it has just taken (28.12).
+    let shifts = viewer
+        .map(|side| state.shift_options(data, side))
+        .unwrap_or_default();
+    if !shifts.is_empty() {
+        obj.insert("shift_options".into(), json!(shifts));
+    }
     let squadron_moves = viewer
         .map(|side| state.squadron_moves(data, side))
         .unwrap_or_default();

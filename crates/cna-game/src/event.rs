@@ -997,6 +997,23 @@ pub enum Event {
         rejoined: u32,
         escapees: u32,
     },
+    /// The captor moved prisoners it had just taken (28.12).
+    PrisonersShifted {
+        side: Side,
+        from: HexId,
+        to: HexId,
+        points: u32,
+    },
+    /// `side`'s escapees walked toward friends (28.24): `points` are
+    /// left of them, `lost` died of thirst.
+    EscapeesWalked {
+        side: Side,
+        from: HexId,
+        to: HexId,
+        points: u32,
+        lost: u32,
+        rejoined: bool,
+    },
     /// `side`'s units entered `hex` and freed `points` of their own men
     /// held prisoner there (28.24, 28.26).
     PrisonersFreed {
