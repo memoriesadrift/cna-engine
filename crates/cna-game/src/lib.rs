@@ -12,6 +12,7 @@ pub mod breakdown;
 #[cfg(test)]
 mod brevity_tests;
 mod built;
+mod calendar_run;
 mod campaign;
 mod captured;
 pub mod chariot_raid;
