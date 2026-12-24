@@ -48,7 +48,10 @@
     "blind_barrage": true,
     "setup_stacking": true,
     "land_combat": true,
-    "zoc_terrain_cost": true
+    "zoc_terrain_cost": true,
+    "land_gaps": true,
+    "training": true,
+    "voluntary_surrender": true
   },
   "clock": {
     "game_turn": 1,
@@ -1795,7 +1798,7 @@
       "attached_to": "unit:cw:11-in-hq",
       "toe": 6,
       "cpa": "10",
-      "morale": 1,
+      "morale": 0,
       "status": null,
       "equivalent": "battalion",
       "location": {
@@ -1894,7 +1897,7 @@
       "attached_to": "unit:cw:4-in-hq",
       "toe": 8,
       "cpa": "45",
-      "morale": 1,
+      "morale": 0,
       "status": null,
       "equivalent": "battalion",
       "location": {
@@ -2040,7 +2043,7 @@
       "attached_to": "unit:cw:5-in-hq",
       "toe": 6,
       "cpa": "10",
-      "morale": 1,
+      "morale": 0,
       "status": null,
       "equivalent": "battalion",
       "location": {
@@ -2192,7 +2195,7 @@
       "attached_to": "unit:cw:4-in-hq",
       "toe": 0,
       "cpa": "30",
-      "morale": 1,
+      "morale": 0,
       "status": null,
       "equivalent": "hq",
       "location": {
@@ -2247,7 +2250,7 @@
       "attached_to": "unit:cw:6-aus-hq",
       "toe": 1,
       "cpa": "20",
-      "morale": 1,
+      "morale": -3,
       "status": "in-training",
       "equivalent": "hq",
       "location": {
@@ -2302,7 +2305,7 @@
       "attached_to": "unit:cw:6-aus-hq",
       "toe": 1,
       "cpa": "20",
-      "morale": 1,
+      "morale": -3,
       "status": "in-training",
       "equivalent": "hq",
       "location": {
@@ -2377,7 +2380,7 @@
       "attached_to": "unit:cw:16-aus-hq",
       "toe": 6,
       "cpa": "10",
-      "morale": 1,
+      "morale": -3,
       "status": "in-training",
       "equivalent": "battalion",
       "location": {
@@ -2402,7 +2405,7 @@
       "attached_to": "unit:cw:16-aus-hq",
       "toe": 6,
       "cpa": "10",
-      "morale": 1,
+      "morale": -3,
       "status": "in-training",
       "equivalent": "battalion",
       "location": {
@@ -2427,7 +2430,7 @@
       "attached_to": "unit:cw:16-aus-hq",
       "toe": 6,
       "cpa": "10",
-      "morale": 1,
+      "morale": -3,
       "status": "in-training",
       "equivalent": "battalion",
       "location": {
@@ -2452,7 +2455,7 @@
       "attached_to": "unit:cw:17-aus-hq",
       "toe": 6,
       "cpa": "10",
-      "morale": 1,
+      "morale": -3,
       "status": "in-training",
       "equivalent": "battalion",
       "location": {
@@ -2477,7 +2480,7 @@
       "attached_to": "unit:cw:17-aus-hq",
       "toe": 6,
       "cpa": "10",
-      "morale": 1,
+      "morale": -3,
       "status": "in-training",
       "equivalent": "battalion",
       "location": {
@@ -2502,7 +2505,7 @@
       "attached_to": "unit:cw:17-aus-hq",
       "toe": 6,
       "cpa": "10",
-      "morale": 1,
+      "morale": -3,
       "status": "in-training",
       "equivalent": "battalion",
       "location": {
@@ -2527,7 +2530,7 @@
       "attached_to": "unit:cw:11-in-hq",
       "toe": 6,
       "cpa": "10",
-      "morale": 1,
+      "morale": 0,
       "status": null,
       "equivalent": "battalion",
       "location": {
@@ -2754,7 +2757,7 @@
         }
       ],
       "cpa": "20",
-      "morale": 1,
+      "morale": 0,
       "status": null,
       "equivalent": "battalion",
       "location": {
@@ -2804,7 +2807,7 @@
       "attached_to": "unit:cw:5-in-hq",
       "toe": 6,
       "cpa": "10",
-      "morale": 1,
+      "morale": 0,
       "status": null,
       "equivalent": "battalion",
       "location": {
@@ -2886,7 +2889,7 @@
         }
       ],
       "cpa": "20",
-      "morale": 1,
+      "morale": 0,
       "status": null,
       "equivalent": "battalion",
       "location": {
@@ -2911,7 +2914,7 @@
       "attached_to": "unit:cw:5-in-hq",
       "toe": 6,
       "cpa": "10",
-      "morale": 1,
+      "morale": 0,
       "status": null,
       "equivalent": "battalion",
       "location": {
@@ -2936,7 +2939,7 @@
       "attached_to": "unit:cw:11-in-hq",
       "toe": 6,
       "cpa": "10",
-      "morale": 1,
+      "morale": 0,
       "status": null,
       "equivalent": "battalion",
       "location": {
@@ -2960,7 +2963,7 @@
       "parent": null,
       "toe": 0,
       "cpa": "30",
-      "morale": 1,
+      "morale": 0,
       "status": null,
       "equivalent": "hq",
       "location": {
@@ -3100,7 +3103,7 @@
       "attached_to": "unit:cw:4-in-hq",
       "toe": 0,
       "cpa": "30",
-      "morale": 1,
+      "morale": 0,
       "status": null,
       "equivalent": "hq",
       "location": {
@@ -3124,7 +3127,7 @@
       "parent": null,
       "toe": 0,
       "cpa": "30",
-      "morale": 1,
+      "morale": -3,
       "status": "in-training",
       "equivalent": "hq",
       "location": {
@@ -3149,7 +3152,7 @@
       "attached_to": "unit:cw:6-aus-hq",
       "toe": 8,
       "cpa": "45",
-      "morale": 1,
+      "morale": -3,
       "status": "in-training",
       "equivalent": "battalion",
       "location": {

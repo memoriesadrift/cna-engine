@@ -490,6 +490,7 @@ mod tests {
                     item: cna_game::construction::Item::Fortification,
                     builders: vec![],
                     stages: 1,
+                    halted: false,
                 },
             );
         }

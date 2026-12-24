@@ -48,7 +48,10 @@
     "blind_barrage": true,
     "setup_stacking": true,
     "land_combat": true,
-    "zoc_terrain_cost": true
+    "zoc_terrain_cost": true,
+    "land_gaps": true,
+    "training": true,
+    "voluntary_surrender": true
   },
   "clock": {
     "game_turn": 26,
