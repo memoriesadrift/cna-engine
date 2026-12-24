@@ -221,7 +221,14 @@ impl GameState {
         let friends: BTreeSet<&HexId> = self
             .pieces
             .values()
-            .filter(|p| p.side == side && p.kind == PieceKind::Combat)
+            // 28.24 says any friendly unit; before `land_gaps` only
+            // combat units took escapers in.
+            .filter(|p| {
+                p.side == side
+                    && (p.kind == PieceKind::Combat
+                        || (self.modules.land_gaps
+                            && matches!(p.kind, PieceKind::Hq | PieceKind::SupplyUnit)))
+            })
             .filter_map(|p| p.hex())
             .collect();
         if friends.is_empty() {

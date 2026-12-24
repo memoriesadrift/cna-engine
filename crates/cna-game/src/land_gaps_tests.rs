@@ -6,6 +6,7 @@ use crate::event::Event;
 use crate::movement::test_support::{hex, moving, pid};
 use crate::order::Order;
 use crate::piece::Location;
+use crate::piece::PieceKind;
 use crate::state::GameState;
 use cna_data::cp::Cp;
 use cna_data::off_map::OffMapPlace;
@@ -272,4 +273,30 @@ fn engineers_alone_exert_no_zoc_23_11() {
     state.modules.land_gaps = true;
     assert!(!state.could_exert(&data, &at));
     assert!(before, "a brigade's points would exert without the rule");
+}
+
+// 28.24: escaped prisoners near any friendly unit are home, an HQ too.
+#[test]
+fn an_hq_takes_in_escaped_prisoners_28_24() {
+    let data = graziani();
+    for on in [true, false] {
+        let mut state = moving(&data, 3, Side::Axis);
+        state.modules.land_gaps = on;
+        let at = hex("C3019");
+        for p in state.pieces.values_mut() {
+            if p.side == Side::Cw {
+                p.location = Location::Eliminated;
+            }
+        }
+        let hq = state
+            .pieces
+            .values()
+            .find(|p| p.side == Side::Cw && p.kind == PieceKind::Hq)
+            .map(|p| p.id.clone())
+            .unwrap();
+        state.put(&hq, Location::Hex(at.clone()));
+        state.prisoners.entry(Side::Axis).or_default().insert(at, 3);
+        state.escape_unguarded(&data, &mut Vec::new());
+        assert_eq!(state.escaped.get(&Side::Cw).copied(), on.then_some(3));
+    }
 }
