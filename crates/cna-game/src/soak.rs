@@ -512,6 +512,12 @@ mod tests {
         let supply = pick(rng, &carried).or_else(|| pick(rng, &crate::logistics::SUPPLIES))?;
         let n = |rng: &mut ChaCha8Rng, most: u32| (rng.next_u64() % u64::from(most + 1)) as u32;
         let lot = &state.logistics.lots[&first];
+        if rng.next_u32() & 15 == 0 {
+            return Some(Order::SetRations {
+                pieces: vec![first.clone()],
+                half: rng.next_u32() & 1 == 0,
+            });
+        }
         if rng.next_u32() & 7 == 0 {
             let piece = first.clone();
             return Some(match rng.next_u32() % 3 {

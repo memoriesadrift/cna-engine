@@ -639,7 +639,11 @@ impl GameState {
     /// formation, as in stacking (9.2x), so a brigade is part of a
     /// division only through its attached HQ (15.55); a shell counts one
     /// size smaller (9.28).
-    fn largest(&self, data: &Data, ids: impl Iterator<Item = PieceId>) -> Option<&'static str> {
+    pub(crate) fn largest(
+        &self,
+        data: &Data,
+        ids: impl Iterator<Item = PieceId>,
+    ) -> Option<&'static str> {
         const NAMES: [&str; 5] = ["company", "battalion", "brigade-2", "brigade-3", "division"];
         let mut best: Option<usize> = None;
         for id in ids {

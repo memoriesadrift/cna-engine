@@ -1009,6 +1009,7 @@ impl GameState {
                 "54.14",
                 "a dump is blown this way only in a retreat before assault",
             )),
+            (None, Order::SetRations { pieces, half }) => self.set_rations(player, pieces, *half),
             (None, Order::DrawWater { piece }) => self.draw_water(data, player, piece),
             (None, Order::PoisonWell { piece }) => self.poison_well(data, player, piece),
             (None, Order::SweetenWell { piece }) => self.sweeten_well(data, player, piece),

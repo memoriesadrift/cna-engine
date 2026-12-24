@@ -168,11 +168,17 @@ impl GameState {
 
     /// The limit want of water puts on a unit (52.52).
     fn supply_cap(&self, data: &Data, id: &PieceId) -> Option<(Cp, &'static str, &'static str)> {
-        if !self.parched(data, id) {
+        let (case, why) = if self.parched(data, id) {
+            ("52.52", "without water it may not exceed its CPA")
+        } else if self.hungry_stack(std::slice::from_ref(id)) {
+            ("51.23", "on half rations it may not exceed its CPA")
+        } else if self.logistics.rations.no_pasta.contains(id) {
+            ("52.6", "without its pasta it may not exceed its CPA")
+        } else {
             return None;
-        }
+        };
         let cpa = Cp::whole(self.cpa(&self.pieces[id])?);
-        Some((cpa, "52.52", "without water it may not exceed its CPA"))
+        Some((cpa, case, why))
     }
 
     fn organic_cap(&self, id: &PieceId) -> Option<(Cp, &'static str, &'static str)> {

@@ -594,6 +594,15 @@ impl GameState {
         } else {
             self.zoc_at(data, to, mover.side)
         };
+        if zoc != Zoc::Clear && self.hungry_stack(&mover.pieces) {
+            return Err(Illegal::new(
+                "51.23",
+                format!(
+                    "{} is on half rations and may not enter an enemy ZOC",
+                    mover.pieces[0]
+                ),
+            ));
+        }
         if zoc != Zoc::Clear
             && self.dry_stack(data, &mover.pieces)
             && !self.ammunition_awaits(data, mover.side, to, &mover.pieces)

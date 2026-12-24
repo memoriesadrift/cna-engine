@@ -71,6 +71,9 @@ pub enum Order {
         blower: PieceId,
         dump: PieceId,
     },
+    /// Logistics Game, phase C: whether these units take half rations
+    /// when short (51.23).
+    SetRations { pieces: Vec<PieceId>, half: bool },
     /// Logistics Game: `piece` draws the well in its hex (52.13).
     DrawWater { piece: PieceId },
     /// Logistics Game: `piece` tries to poison it (52.16).

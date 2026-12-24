@@ -162,7 +162,9 @@ impl GameState {
                     self.train(data, events);
                     self.water_new_stage(data, events);
                     self.start_stage();
+                    self.feed_prisoners(data, events);
                     if clock.stage == 1 {
+                        self.stores_stage(data, events);
                         self.roll_rommel_recall(data, events);
                         self.naval_convoy_stage(data, events);
                     }
@@ -422,5 +424,8 @@ impl GameState {
             weather: self.weather.clone(),
         });
         self.rain_on_wells(data);
+        if matches!(self.weather, Weather::Hot) {
+            self.hot_weather_evaporation(data, events);
+        }
     }
 }

@@ -20,15 +20,15 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-030 | Logistics Game (§48–58): not in the engine yet |
 | R-031 | Air Game: not in the engine yet |
 | R-032 | Air Game and Logistics Game: not in the engine yet |
-| R-040 | Logistics Game (§48–58): not in the engine yet |
+| R-040 | as decided, with `logistics_game` on: the per-turn loss takes its share of fuel in tanks too, the hot-weather loss does not (`cna-game::logistics::stores`) |
 | R-041 | as decided, with `logistics_game` on: each segment's movement is priced on its own, a part block of five CP rounded up once (`cna-game::logistics::fuel`) |
-| R-042 | Logistics Game (§48–58): not in the engine yet |
+| R-042 | as decided, with `logistics_game` on: 9% for the Commonwealth from September 1940 to August 1941 in place of 6%, rounded down holder by holder, the hot-weather 5% on top for both sides; nothing is at sea to exempt |
 | R-043 | as decided, with `logistics_game` on: tank capacity is the CPA in whole blocks of five times the consumption rate (`cna-game::logistics::fuel::vehicle_tanks`) |
 | R-050 | superseded by R-191 |
 | R-051 | as decided for a captured dump's stores, with `logistics_game` on (`cna-game::logistics::capture_dump`); captured stores in other places are not built |
-| R-052 | Logistics Game (§48–58): not in the engine yet |
-| R-053 | Logistics Game (§48–58): not in the engine yet |
-| R-060 | Logistics Game (§48–58): not in the engine yet |
+| R-052 | as decided, with `logistics_game` on: hunger losses fall on units on foot after the second, fourth, sixth unfed turns |
+| R-053 | as decided, with `logistics_game` on: prisoners eat at the start of each OpStage, part of five rounded up; prisoners in off-map boxes are not fed |
+| R-060 | as decided, with `logistics_game` on: once a Game-Turn; the CPA limit lasts the turn and the cohesion effect ends when water comes |
 | R-061 | Logistics Game (§48–58): not in the engine yet |
 | R-062 | as decided, with `logistics_game` on: water is deducted as soon as the unit has it in its hex in the stage |
 | R-070 | Logistics Game (§48–58): not in the engine yet |
@@ -267,7 +267,18 @@ Offensive alone; other scenarios, and the modules `pre_play_convoys`,
 `campaign_victory`, `unattached_motorisation`, `returning_transport` and
 `scenario_arrivals`, are refused with it.
 
-Played: fuel for vehicles and gun-class units and for first-line trucks as
+Played: stores (51), eaten at the start of each Game-Turn from the hex,
+the longest unfed first: 4 a TOE point, 1 for HQs and engineers, half
+rations when ordered and short (51.23), oases free; prisoners and guards
+(51.12, 51.17); a Disorganisation Point an unfed turn and hunger losses
+(51.2x); the Italian pasta point (52.6); evaporation and hot-weather losses
+(49.3, 29.34). Readings (not rulings in cna): the first Game-Turn is an
+ordinary one, so units set up with no stores in their hex or trucks start
+unfed; prisoners and guards are fed from the captor's nearest dumps;
+unfed prisoners and guards suffer nothing further; units in off-map boxes
+neither eat nor drink.
+
+Played also: fuel for vehicles and gun-class units and for first-line trucks as
 they move (49.1x); ammunition for barrage, anti-armour and close assault
 (50.1x, 50.2); no-ammunition and no-fuel effects (49.4, 50.12); the
 scenario's dumps and truck points at set-up (59.4, 59.5, R-194); second-
@@ -286,12 +297,9 @@ sweetening (R-020, R-021, R-022, R-062).
 
 Not played, though the rules ask for it:
 
-- stores (51): carried, held and spent only on building a dump; units
-  never need them;
 - anti-aircraft ammunition (no Air Game);
 - naval convoys, ports, production and replenishment (55-58): nothing new
   arrives;
-- fuel evaporation (49.3) and hot-weather losses (29.34);
 - siphoning (49.17); motorised infantry and their dismounting (49.4);
 - repair and construction supply costs (22, 24); rail and air carriage of
   supplies;

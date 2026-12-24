@@ -347,6 +347,10 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         | E::TrucksAbandoned { piece, .. }
         | E::TrucksRecovered { piece, .. }
         | E::Thirst { piece }
+        | E::Unfed { piece }
+        | E::Starved { piece, .. }
+        | E::NoPasta { piece }
+        | E::RationsSet { piece, .. }
         | E::WellDrawn { piece, .. }
         | E::WellPoisoned { piece, .. }
         | E::WellSweetened { piece, .. }
@@ -370,7 +374,9 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         E::DumpBlown { piece, .. } => Reduced(of(piece), &["lost"]),
         E::SupplyTransferred { to, .. } => Own(of(to)),
         E::TrucksMoved { to, .. } => Own(of(to)),
-        E::TrucksRepaired { side, .. } => Own(Some(*side)),
+        E::TrucksRepaired { side, .. }
+        | E::CampUnfed { side, .. }
+        | E::Evaporated { side, .. } => Own(Some(*side)),
         // Both learn of a capture; the numbers are the captor's.
         E::TrucksCaptured { by, .. } => Reduced(of(by), &["trucks"]),
         E::TruckWrecksCaptured { side, .. } => Reduced(Some(*side), &["trucks"]),

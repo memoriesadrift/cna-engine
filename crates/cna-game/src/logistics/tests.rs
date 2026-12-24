@@ -640,7 +640,10 @@ fn what_a_convoy_carried_takes_its_cp_with_it_53_25() {
             Order::DetachTrucks {
                 piece: unit,
                 trucks: one_of(trucks),
-                cargo: Stock::default(),
+                cargo: Stock {
+                    ammo: 1,
+                    ..Stock::default()
+                },
             },
         )
         .unwrap();
@@ -1234,4 +1237,135 @@ fn a_poisoned_well_is_found_out_by_drawing_it_52_14() {
     );
     state.apply(&data, side, sweeten).unwrap();
     assert_eq!(state.pieces[&id].cp_spent, Cp::whole(6));
+}
+
+/// Every Store Point the two sides could draw, poured away, books kept.
+fn no_stores(state: &mut GameState) {
+    let mut gone: std::collections::BTreeMap<Side, u32> = Default::default();
+    for (id, d) in &mut state.logistics.dumps {
+        *gone.entry(state.pieces[id].side).or_default() += std::mem::take(&mut d.stores);
+    }
+    for (id, l) in &mut state.logistics.lots {
+        *gone.entry(state.pieces[id].side).or_default() += std::mem::take(&mut l.cargo.stores);
+    }
+    for (side, n) in gone {
+        state.ledger_mut(side).lost.stores += n;
+    }
+}
+
+#[test]
+fn an_unfed_unit_earns_a_point_and_starves_every_second_turn_51_22() {
+    let data = data();
+    let mut state = placed(&data);
+    let id = walker(&data, &mut state, Side::Axis);
+    state.pieces.get_mut(&id).unwrap().toe = 50;
+    no_stores(&mut state);
+    state.logistics.rations.unfed.clear();
+    let dp = state.pieces[&id].cohesion.dp_tally;
+    let mut events = Vec::new();
+    state.stores_stage(&data, &mut events);
+    assert_eq!(state.logistics.rations.unfed[&id], 1);
+    assert_eq!(state.pieces[&id].cohesion.dp_tally, dp + 1);
+    state.stores_stage(&data, &mut events);
+    assert_eq!(state.pieces[&id].toe, 50, "the loss falls at its end");
+    state.stores_stage(&data, &mut events);
+    assert_eq!(state.pieces[&id].toe, 49, "2% of 50");
+    state.check_logistics(&data).unwrap();
+}
+
+#[test]
+fn half_rations_are_eaten_only_when_full_are_not_there_51_23() {
+    let data = data();
+    let mut state = placed(&data);
+    let id = walker(&data, &mut state, Side::Axis);
+    state.pieces.get_mut(&id).unwrap().toe = 6;
+    no_stores(&mut state);
+    state.logistics.rations.half.insert(id.clone());
+    state
+        .logistics
+        .lots
+        .entry(id.clone())
+        .or_default()
+        .cargo
+        .stores = 12;
+    state.ledger_mut(Side::Axis).received.stores += 12;
+    let mut events = Vec::new();
+    state.stores_stage(&data, &mut events);
+    assert!(state.logistics.rations.on_half.contains(&id));
+    assert!(state.hungry_stack(std::slice::from_ref(&id)));
+    assert!(!state.logistics.rations.unfed.contains_key(&id));
+    let (_, case, _) = state.voluntary_cap(&data, &id).unwrap();
+    assert!(case == "51.23" || case == "52.52", "{case}");
+    // With enough for full rations it takes them.
+    state.logistics.lots.get_mut(&id).unwrap().cargo.stores = 24;
+    state.ledger_mut(Side::Axis).received.stores += 24;
+    state.stores_stage(&data, &mut events);
+    assert!(!state.logistics.rations.on_half.contains(&id));
+}
+
+#[test]
+fn an_italian_battalion_without_its_pasta_is_held_to_its_cpa_52_6() {
+    let data = data();
+    let mut state = placed(&data);
+    let id = state
+        .pieces
+        .values()
+        .find(|p| {
+            p.nation == Some(cna_data::oa::Nation::It)
+                && p.kind == PieceKind::Combat
+                && p.hex().is_some()
+                && state.foot_water(&data, p) > 0
+                && !state.unlimited_water(&data, p.side, &p.location)
+                && state.largest(&data, std::iter::once(p.id.clone())) == Some("battalion")
+        })
+        .expect("an Italian battalion in the open")
+        .id
+        .clone();
+    pour_away(&mut state, &id);
+    no_stores(&mut state);
+    state.pieces.get_mut(&id).unwrap().cohesion.level = -11;
+    let need = state.rations_of(&data, &state.pieces[&id]).0;
+    state
+        .logistics
+        .lots
+        .entry(id.clone())
+        .or_default()
+        .cargo
+        .stores = need;
+    state.ledger_mut(Side::Axis).received.stores += need;
+    let mut events = Vec::new();
+    state.stores_stage(&data, &mut events);
+    assert!(state.logistics.rations.no_pasta.contains(&id));
+    assert_eq!(state.pieces[&id].cohesion.level, -26);
+    state.logistics.lots.get_mut(&id).unwrap().cargo.water = 1;
+    state.ledger_mut(Side::Axis).received.water += 1;
+    state.settle_pasta(&data);
+    assert_eq!(state.pieces[&id].cohesion.level, -11);
+    assert!(state.logistics.rations.no_pasta.contains(&id), "R-060");
+}
+
+#[test]
+fn fuel_and_water_evaporate_holder_by_holder_49_3() {
+    let data = data();
+    let mut state = placed(&data);
+    let dump = state
+        .logistics
+        .dumps
+        .keys()
+        .find(|id| state.pieces[*id].side == Side::Cw)
+        .unwrap()
+        .clone();
+    let old = state.logistics.dumps[&dump].fuel;
+    state.logistics.dumps.get_mut(&dump).unwrap().fuel = 1000;
+    let ledger = state.ledger_mut(Side::Cw);
+    ledger.received.fuel += 1000;
+    ledger.lost.fuel += old;
+    let mut events = Vec::new();
+    // Game-Turn 1 is September 1940: the Commonwealth's 9%.
+    state.stores_stage(&data, &mut events);
+    assert!(state.logistics.dumps[&dump].fuel <= 910);
+    let before = state.logistics.dumps[&dump].fuel;
+    state.hot_weather_evaporation(&data, &mut events);
+    assert_eq!(state.logistics.dumps[&dump].fuel, before - before * 5 / 100);
+    state.check_logistics(&data).unwrap();
 }

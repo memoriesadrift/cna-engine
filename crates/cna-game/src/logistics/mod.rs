@@ -7,6 +7,7 @@ mod ammo;
 mod dumps;
 mod fuel;
 mod setup;
+mod stores;
 #[cfg(test)]
 mod tests;
 mod trucks;
@@ -16,6 +17,7 @@ mod wrecks;
 pub(crate) use ammo::Action;
 pub(crate) use fuel::FuelDraw;
 pub(crate) use setup::refusals;
+pub use stores::Rations;
 pub use water::{Water, Well};
 pub use wrecks::TruckWreck;
 
@@ -196,6 +198,13 @@ pub struct Logistics {
     /// Water drunk, thirst, and the wells (52.x).
     #[serde(default, skip_serializing_if = "water_is_empty")]
     pub water: Water,
+    /// Stores, hunger and pasta (51.x, 52.6).
+    #[serde(default, skip_serializing_if = "rations_is_empty")]
+    pub rations: Rations,
+}
+
+fn rations_is_empty(r: &Rations) -> bool {
+    *r == Rations::default()
 }
 
 fn water_is_empty(w: &Water) -> bool {
@@ -258,6 +267,9 @@ pub(crate) fn redact(
     }
     if let Some(w) = l.get_mut("water") {
         water::redact(w, enemy_piece, enemies);
+    }
+    if let Some(r) = l.get_mut("rations") {
+        stores::redact(r, enemy_piece);
     }
     // Markers show where trucks stand, not what they are or carry.
     if let Some(w) = l.get_mut("wrecks").and_then(|w| w.as_object_mut()) {
@@ -416,6 +428,7 @@ impl GameState {
         let mut out = Vec::new();
         if self.is_base(data, p.side, &at)
             || what == Supply::Water && self.unlimited_water(data, p.side, &at)
+            || what == Supply::Stores && self.at_oasis(data, &at)
         {
             out.push(Source::Base);
         }
@@ -514,6 +527,7 @@ impl GameState {
             self.fill(data, &id);
         }
         self.settle_water(data);
+        self.settle_pasta(data);
     }
 
     /// Whether an armoured or reconnaissance unit has no fuel in its

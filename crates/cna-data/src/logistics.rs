@@ -89,6 +89,21 @@ pub struct LogisticsTables {
     pub dumps: DumpCapacity,
     pub demolition: Demolition,
     pub wells: Wells,
+    pub evaporation: Evaporation,
+}
+
+/// Per cents of fuel and water lost (49.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Evaporation {
+    pub standard: u32,
+    pub hot: u32,
+    pub commonwealth: u32,
+}
+
+#[derive(Deserialize)]
+struct RawRate {
+    id: String,
+    percent: u32,
 }
 
 /// What one draw of a village or bir well gives for each die (52.7), and
@@ -248,6 +263,14 @@ impl LogisticsTables {
                 success_up_to: a.success_on.iter().copied().max().unwrap_or(0),
             })
         };
+        let rates: Vec<RawRate> = rows(src, "fuel-evaporation")?;
+        let rate_of = |id: &str| -> Result<u32> {
+            rates
+                .iter()
+                .find(|r| r.id == id)
+                .map(|r| r.percent)
+                .with_context(|| format!("fuel-evaporation: no {id} row"))
+        };
         Ok(LogisticsTables {
             ammo: AmmoRates {
                 barrage: rate("barrage", None)?,
@@ -268,6 +291,11 @@ impl LogisticsTables {
                 non_dump: dump("non-dump")?,
             },
             demolition: Demolition(demolition),
+            evaporation: Evaporation {
+                standard: rate_of("standard")?,
+                hot: rate_of("hot-weather")?,
+                commonwealth: rate_of("commonwealth-1940-41")?,
+            },
             wells: Wells {
                 village: well("town")?,
                 bir: well("bir")?,

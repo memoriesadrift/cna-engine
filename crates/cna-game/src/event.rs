@@ -371,6 +371,35 @@ pub enum Event {
         hex: cna_data::map::HexId,
         trucks: crate::logistics::TruckPoints,
     },
+    /// Logistics Game: a unit had no stores this Game-Turn (51.21).
+    Unfed {
+        piece: PieceId,
+    },
+    /// Logistics Game: `points` of a unit lost to hunger (51.22).
+    Starved {
+        piece: PieceId,
+        points: u32,
+    },
+    /// Logistics Game: an Italian battalion without its pasta (52.6).
+    NoPasta {
+        piece: PieceId,
+    },
+    /// Logistics Game: rations ordered (51.23).
+    RationsSet {
+        piece: PieceId,
+        half: bool,
+    },
+    /// Logistics Game: prisoners or guards short of stores (51.12, 51.17).
+    CampUnfed {
+        side: Side,
+        hex: cna_data::map::HexId,
+        short: u32,
+    },
+    /// Logistics Game: a side's fuel and water lost to the sun (49.3).
+    Evaporated {
+        side: Side,
+        stock: crate::logistics::Stock,
+    },
     /// Logistics Game: a unit on foot loses a TOE point to thirst (52.53).
     Thirst {
         piece: PieceId,

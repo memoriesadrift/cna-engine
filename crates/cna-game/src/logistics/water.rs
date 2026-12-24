@@ -91,6 +91,12 @@ impl GameState {
         }
     }
 
+    /// An oasis feeds those who sit in it (52.3).
+    pub(crate) fn at_oasis(&self, data: &Data, at: &Location) -> bool {
+        matches!(at, Location::Hex(h)
+            if data.map.hex(h).and_then(|h| h.settlement) == Some(Settlement::Oasis))
+    }
+
     /// Water doubled in hot weather (29.35, 52.43).
     fn thirst_factor(&self) -> u32 {
         if matches!(self.weather, Weather::Hot) {
