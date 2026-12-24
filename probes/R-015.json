@@ -2,7 +2,7 @@
   "id": "R-015",
   "kind": "line",
   "question": "Defensive anti-armour fire at armour assaulting out of rough ground, up a slope",
-  "rules_commit": "6b147188817c2961f3394c19d537d67f4d5081d4",
+  "rules_commit": "4e03ff22bb0b29b5eb4792e4bdf553d9466e4cb2",
   "engine_commit": "see git log",
   "x": {
     "label": "Actual anti-armour points (non-phasing)",

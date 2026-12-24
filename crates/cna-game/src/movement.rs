@@ -368,7 +368,7 @@ impl GameState {
 
     /// Prices a path for a stack: the hexes entered and what each step
     /// costs the stack (the dearest piece's price, R-004), with the ZOC
-    /// rules of 10.2x: entering an enemy ZOC is free and ends the move,
+    /// rules of 10.2x: entering an enemy ZOC ends the move,
     /// never straight from one ZOC into another, and a non-combat stack
     /// never into one unoccupied (10.29). The plan stops short of a hex
     /// next to enemy units that have not said whether they exert a ZOC
@@ -424,8 +424,7 @@ impl GameState {
                     return Ok(plan);
                 }
                 Zoc::Exerts => {
-                    // Following into a vacated hex is paid for (10.24).
-                    let paid = if at_in_zoc { cost } else { Cp::ZERO };
+                    let paid = self.zoc_step_cost(cost, at_in_zoc);
                     plan.steps.push((to.clone(), paid));
                     plan.ends_in_zoc = true;
                     if path.last() != Some(to) {
@@ -443,6 +442,18 @@ impl GameState {
             at = to.clone();
         }
         Ok(plan)
+    }
+
+    /// What a step into an enemy ZOC costs: the terrain and hexside as
+    /// any other (8.31), the ZOC adding nothing (10.22). Without
+    /// `zoc_terrain_cost` it is free, save a follow from one ZOC into
+    /// another (10.24).
+    pub(crate) fn zoc_step_cost(&self, terrain: Cp, at_in_zoc: bool) -> Cp {
+        if self.modules.zoc_terrain_cost || at_in_zoc {
+            terrain
+        } else {
+            Cp::ZERO
+        }
     }
 
     /// The fixed facts about a stack a plan for `purpose` prices.
@@ -519,8 +530,8 @@ impl GameState {
     /// dearest piece's price, R-004) and the enemy ZOC it finds there,
     /// with the refusals of 8.1x, the chart, and 10.2x: never straight
     /// from one ZOC into another, and a non-combat stack never into one
-    /// unoccupied (10.29). Entering a ZOC is free (10.2x): the cost is
-    /// returned for the caller to drop.
+    /// unoccupied (10.29). The cost is the terrain's; the caller prices a
+    /// step into a ZOC with `zoc_step_cost`.
     pub(crate) fn step_into(
         &self,
         data: &Data,

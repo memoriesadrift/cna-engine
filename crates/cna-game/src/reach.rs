@@ -312,12 +312,7 @@ impl GameState {
                             continue;
                         }
                         in_zoc = true;
-                        // Following into a vacated hex is paid for (10.24).
-                        if at_start && start_in_zoc {
-                            step
-                        } else {
-                            Cp::ZERO
-                        }
+                        self.zoc_step_cost(step, at_start && start_in_zoc)
                     }
                     Zoc::Undeclared(_) => {
                         if purpose != Purpose::Move {
@@ -826,6 +821,53 @@ mod tests {
                     .all(|x| !x.path[..x.path.len() - 1].contains(&s.hex)),
                 "{s:?}"
             );
+        }
+    }
+
+    #[test]
+    fn entering_a_zoc_still_pays_the_terrain_8_31_10_22() {
+        let data = graziani();
+        let tanks = pid("unit:it:lxiil-tank-bn");
+        for on in [false, true] {
+            let mut state = moving(&data, 3, Side::Axis);
+            state.modules.zoc_terrain_cost = on;
+            state.put(&tanks, Location::Hex(hex("C3924")));
+            state.zoc.insert(hex("C3922"), true);
+            let r = by_hex(
+                &state
+                    .reachable(
+                        &data,
+                        Side::Axis,
+                        std::slice::from_ref(&tanks),
+                        Purpose::Move,
+                    )
+                    .unwrap(),
+            );
+            let stops: Vec<&Reach> = r
+                .values()
+                .filter(|x| x.ends_in_zoc && !x.may_be_interrupted)
+                .collect();
+            assert!(!stops.is_empty());
+            for s in stops {
+                let before = s.path.iter().rev().nth(1).cloned().unwrap_or(hex("C3924"));
+                let so_far = r.get(before.as_str()).map_or(Cp::ZERO, |b| b.cp);
+                assert_eq!(s.cp > so_far, on, "{s:?}");
+                // What the overlay quotes is what `apply` charges.
+                let mut probe = state.clone();
+                let events = probe
+                    .apply(
+                        &data,
+                        Side::Axis,
+                        Order::Move {
+                            pieces: vec![tanks.clone()],
+                            path: s.path.clone(),
+                            assault: false,
+                            fuel_from: None,
+                        },
+                    )
+                    .unwrap();
+                assert_eq!(charged(&events), (s.cp, false), "{s:?}");
+            }
         }
     }
 

@@ -279,6 +279,10 @@ pub struct Modules {
     /// probes (15.95).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub land_combat: bool,
+    /// A step into an enemy ZOC pays its terrain and hexside (8.31): the
+    /// ZOC itself adds nothing (10.22). Off, such a step costs no CP.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub zoc_terrain_cost: bool,
 }
 
 impl Modules {
@@ -322,6 +326,7 @@ impl Modules {
         blind_barrage: true,
         setup_stacking: true,
         land_combat: true,
+        zoc_terrain_cost: true,
     };
 
     pub(crate) fn is_default(&self) -> bool {

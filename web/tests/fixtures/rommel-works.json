@@ -1,6 +1,6 @@
 {
   "scenario": "rommels-arrival",
-  "rules_commit": "6b147188817c2961f3394c19d537d67f4d5081d4",
+  "rules_commit": "4e03ff22bb0b29b5eb4792e4bdf553d9466e4cb2",
   "ruleset": {
     "R-001": 1,
     "R-009": 1,
@@ -47,7 +47,8 @@
     "captured_wrecks": true,
     "blind_barrage": true,
     "setup_stacking": true,
-    "land_combat": true
+    "land_combat": true,
+    "zoc_terrain_cost": true
   },
   "clock": {
     "game_turn": 26,
