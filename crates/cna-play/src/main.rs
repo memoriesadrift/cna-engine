@@ -33,9 +33,13 @@ enum Cmd {
         #[arg(long, value_delimiter = ',', value_name = "MODULE")]
         without: Vec<String>,
         /// Play the Logistics Game (48.0) in place of abstract supply.
-        /// Unfinished, and built for `grazianis-offensive` alone.
+        /// Unfinished, and not built for Operation Brevity.
         #[arg(long)]
         logistics: bool,
+        /// Play with the Air Game (unfinished; not built for Operation
+        /// Brevity). Not with `--logistics`.
+        #[arg(long)]
+        air: bool,
         #[arg(short, long, default_value = "state.json")]
         output: PathBuf,
     },
@@ -183,14 +187,16 @@ fn main() -> Result<()> {
             seed,
             without,
             logistics,
+            air,
             output,
         } => {
             let data = Data::load(&scenario)?;
-            let modules = if logistics {
+            let mut modules = if logistics {
                 modules_less(Modules::LOGISTICS, &without)?
             } else {
                 modules_without(&without)?
             };
+            modules.air_game = air;
             let state = GameState::with_modules(&data, seed, modules)?;
             write_state(&output, &state)?;
             println!("{}", show(&state));

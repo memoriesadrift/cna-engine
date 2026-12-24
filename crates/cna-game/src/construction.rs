@@ -30,6 +30,10 @@ pub enum Item {
     DummyMinefield,
     /// Clearing the minefield in the hex, friendly or enemy (26.11).
     ClearMinefield,
+    /// Rebuilding a bombed road hex (24.5x, Air Game).
+    RepairRoad,
+    /// Rebuilding destroyed railway (24.6x, Air Game).
+    RepairRailway,
 }
 
 impl Item {
@@ -41,7 +45,11 @@ impl Item {
     pub fn stages(self) -> u8 {
         match self {
             Item::Fortification => 3,
-            Item::RealMinefield | Item::DummyMinefield | Item::ClearMinefield => 1,
+            Item::RealMinefield
+            | Item::DummyMinefield
+            | Item::ClearMinefield
+            | Item::RepairRoad
+            | Item::RepairRailway => 1,
         }
     }
 }
@@ -95,7 +103,7 @@ impl GameState {
     }
 
     /// A combat unit with at least three infantry TOE points (24.41).
-    fn infantry_battalion(&self, data: &Data, piece: &Piece) -> bool {
+    pub(crate) fn infantry_battalion(&self, data: &Data, piece: &Piece) -> bool {
         piece.kind == PieceKind::Combat
             && self
                 .parts(data, piece)
@@ -154,6 +162,9 @@ impl GameState {
                 self.minefield_site(data, player, hex, builders)?
             }
             Item::ClearMinefield => self.clearance_site(data, player, hex, builders)?,
+            Item::RepairRoad | Item::RepairRailway => {
+                self.repair_site(data, player, item, hex, builders)?
+            }
         }
         let mut events = Vec::new();
         self.projects.insert(
@@ -500,6 +511,14 @@ impl GameState {
                         hex,
                         level,
                     });
+                }
+                Item::RepairRoad | Item::RepairRailway => {
+                    self.repair_line(data, project.side, project.item, &project.builders, &hex);
+                    events.push(Event::Air(crate::air::AirEvent::Repaired {
+                        side: project.side,
+                        hex,
+                        railway: project.item == Item::RepairRailway,
+                    }));
                 }
                 Item::ClearMinefield => {
                     if self.minefields.remove(&hex).is_some() {

@@ -400,6 +400,12 @@ impl GameState {
         let (Some(a), Some(b)) = (self.pieces[from].load, self.pieces[to].load) else {
             return Err(Illegal::new("32.1x", "a dummy carries no supply"));
         };
+        if self.is_depot(from) || self.is_depot(to) {
+            return Err(Illegal::new(
+                "47.14",
+                "a depot absorbs nothing and passes nothing on",
+            ));
+        }
         if from == to || at != there {
             return Err(Illegal::new(
                 "32.1x",

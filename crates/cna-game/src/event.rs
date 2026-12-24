@@ -19,6 +19,8 @@ use std::fmt;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Event {
+    /// Something the Air Game did (`air_game`).
+    Air(crate::air::AirEvent),
     /// The clock reached a phase that waits for a player.
     PhaseStarted {
         clock: Clock,

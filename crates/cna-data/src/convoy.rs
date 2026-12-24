@@ -226,6 +226,9 @@ pub struct Lane {
     pub first_game_turn: Option<u8>,
     /// Whether opening it also needs the Axis's activation roll (55.17).
     pub activation_roll: bool,
+    /// Hexes to the lane from Sicily, Italy, Crete, Malta and the rally
+    /// points (56.18); none is the chart's dash.
+    pub distances: std::collections::BTreeMap<String, Option<u32>>,
 }
 
 /// The Axis convoy lanes (`convoy-lanes.json`, 56.1).

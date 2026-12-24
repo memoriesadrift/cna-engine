@@ -114,7 +114,7 @@ impl GameState {
                 );
                 // The motorisation points come once, with the first unit.
                 let mut points = if self.modules.abstract_supply {
-                    setup::motorising_points(&data.scenario, a.trucks)
+                    setup::motorising_points(&data.scenario, a.trucks, self.modules.air_game)
                 } else {
                     0
                 };

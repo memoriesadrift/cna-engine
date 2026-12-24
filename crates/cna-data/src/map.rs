@@ -720,6 +720,34 @@ impl Map {
         }
         None
     }
+
+    /// Hexes from the nearest of `sources` to every hex within `limit`,
+    /// in one search: what many `distance` calls with a common end cost
+    /// each time.
+    pub fn distance_field(&self, sources: &[HexId], limit: u32) -> BTreeMap<HexId, u32> {
+        let mut field: BTreeMap<HexId, u32> = sources
+            .iter()
+            .filter(|h| self.hexes.contains_key(*h))
+            .map(|h| (h.clone(), 0))
+            .collect();
+        let mut frontier: Vec<HexId> = field.keys().cloned().collect();
+        for n in 1..=limit {
+            if frontier.is_empty() {
+                break;
+            }
+            let mut next = Vec::new();
+            for h in &frontier {
+                for nb in self.neighbours(h) {
+                    if let std::collections::btree_map::Entry::Vacant(e) = field.entry(nb.clone()) {
+                        e.insert(n);
+                        next.push(nb);
+                    }
+                }
+            }
+            frontier = next;
+        }
+        field
+    }
 }
 
 #[cfg(test)]
@@ -732,6 +760,25 @@ mod tests {
 
     fn ids(v: &[&str]) -> Vec<HexId> {
         v.iter().map(|s| HexId::parse(s).unwrap()).collect()
+    }
+
+    #[test]
+    fn a_distance_field_agrees_with_distance_both_ways() {
+        let m = map();
+        let all: Vec<HexId> = m.hexes().map(|h| h.id.clone()).collect();
+        let ends = ids(&["C4021", "A4829", "E3613", "B0707", "M0505"]);
+        for end in &ends {
+            let field = m.distance_field(std::slice::from_ref(end), 600);
+            for h in all.iter().step_by(701) {
+                assert_eq!(field.get(h).copied(), m.distance(h, end, 600), "{h} {end}");
+                assert_eq!(field.get(h).copied(), m.distance(end, h, 600), "{end} {h}");
+            }
+        }
+        let nearest = m.distance_field(&ends, 600);
+        for h in all.iter().step_by(701) {
+            let want = ends.iter().filter_map(|e| m.distance(h, e, 600)).min();
+            assert_eq!(nearest.get(h).copied(), want, "{h}");
+        }
     }
 
     #[test]

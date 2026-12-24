@@ -188,6 +188,13 @@ impl GameState {
         if p.kind == crate::piece::PieceKind::Convoy {
             return Some((Cp::whole(cpa), "53.22", "a convoy never exceeds its CPA"));
         }
+        if self.air_pin(id).is_some() {
+            return Some((
+                Cp::whole(cpa / 2),
+                "41.91",
+                "pinned by bombing: it may use half its CPA this stage",
+            ));
+        }
         match p.released {
             Some(Reserve::I) => Some((
                 Cp::whole(cpa),

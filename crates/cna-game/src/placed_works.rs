@@ -108,7 +108,7 @@ impl WorkQuota {
         !self.full(works) && !(self.optional(works) && self.closed)
     }
 
-    fn required_open(&self, works: &Works) -> bool {
+    pub(crate) fn required_open(&self, works: &Works) -> bool {
         !self.full(works) && !self.optional(works)
     }
 

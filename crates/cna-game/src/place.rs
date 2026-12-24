@@ -424,7 +424,12 @@ impl GameState {
         if !self.modules.abstract_supply || !kind.is_supply() {
             return None;
         }
-        let n = adding + self.supply_units_at(hex);
+        // 47.82: one depot stacks over the limit.
+        let depot = self
+            .pieces
+            .values()
+            .any(|p| p.hex() == Some(hex) && self.is_depot(&p.id));
+        let n = adding + self.supply_units_at(hex) - usize::from(depot);
         let terrain = data.map.hex(hex)?.terrain;
         let cap = if terrain.name() == "major-city" { 5 } else { 3 };
         (n > cap).then(|| {
@@ -457,6 +462,7 @@ impl GameState {
                     .any(|p| p.side == side && p.is_pending())
                     || self.works_open(data, side)
                     || self.motorisation_to_place.contains_key(&side)
+                    || self.air_unconfirmed(side)
             })
             .map(|side| Pending::SetUp { side })
     }

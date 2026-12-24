@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Order {
+    /// An Air Game order (`air_game`).
+    Air(crate::air::AirOrder),
     /// Set-up: put a pending piece on a hex (59.2).
     Place { piece: PieceId, hex: HexId },
     /// Set-up: take back a piece this side placed, to wait again (59.2).

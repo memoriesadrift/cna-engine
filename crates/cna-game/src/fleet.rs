@@ -344,7 +344,11 @@ impl GameState {
     /// The first phase E with the fleet in play: the Axis rolls one die,
     /// +2 in a campaign game, for its strikes on the fleet (32.72).
     fn roll_for_strikes(&mut self, data: &Data, events: &mut Vec<Event>) {
-        if self.fleet_strikes.contains_key(&Side::Axis) || self.fleet.is_empty() {
+        // 47.7: with the Air Game the fleet is bombed by missions.
+        if self.modules.air_game
+            || self.fleet_strikes.contains_key(&Side::Axis)
+            || self.fleet.is_empty()
+        {
             return;
         }
         let mut dice = fleet_dice(self.rng.seed(), self.clock.game_turn, self.clock.stage, 1);

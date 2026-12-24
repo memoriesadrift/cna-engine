@@ -73,8 +73,12 @@ pub struct Data {
     pub fleet: cna_data::fleet::FleetSchedule,
     /// Ports, convoys, coastal ships and weights (54.5, 55.3, 56.x).
     pub shipping: cna_data::shipping::ShippingTables,
+    /// The Air Game's charts and set-up (`air_game`).
+    pub air: cna_data::air::AirData,
     /// The scenario's roads and railroads built at set-up.
     pub built: crate::built::Built,
+    /// Air distances already measured: a cache, no part of the data.
+    pub(crate) air_fields: crate::air::flight::Fields,
 }
 
 impl Data {
@@ -133,6 +137,8 @@ impl Data {
             logistics: cna_data::logistics::LogisticsTables::load_from(src)?,
             fleet: cna_data::fleet::FleetSchedule::load_from(src)?,
             shipping: cna_data::shipping::ShippingTables::load_from(src)?,
+            air: cna_data::air::AirData::load_from(src, slug)?,
+            air_fields: Default::default(),
         };
         data.built = crate::built::Built::load(&data.scenario, &data.map)?;
         Ok(data)

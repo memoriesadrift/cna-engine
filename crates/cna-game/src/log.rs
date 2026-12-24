@@ -122,11 +122,21 @@ impl GameState {
                 &p.load,
                 self.modules.abstract_supply && p.kind == PieceKind::SupplyUnit,
             ) {
-                (Some(l), true) if l.ammo > MAX_AMMO || l.fuel > MAX_FUEL => bail!(
-                    "{key}: a load of {} ammunition and {} fuel is over {MAX_AMMO}/{MAX_FUEL}",
-                    l.ammo,
-                    l.fuel
-                ),
+                (Some(l), true)
+                    if l.ammo > MAX_AMMO
+                        || l.fuel
+                            > if self.air.as_ref().is_some_and(|a| a.depots.contains(&p.id)) {
+                                crate::air::DEPOT_FUEL
+                            } else {
+                                MAX_FUEL
+                            } =>
+                {
+                    bail!(
+                        "{key}: a load of {} ammunition and {} fuel is over {MAX_AMMO}/{MAX_FUEL}",
+                        l.ammo,
+                        l.fuel
+                    )
+                }
                 (Some(_), true) | (None, false) => {}
                 (Some(_), false) => bail!("{key} has a load but is not a supply unit with one"),
                 (None, true) => bail!("the supply unit {key} has no load"),
@@ -177,6 +187,12 @@ impl GameState {
             ids.piece("a barrage plot", &fire.piece)?;
             // A blind target (R-182) names its hex, not a piece.
             match crate::blind::parse_blind(&fire.target) {
+                _ if fire.target.to_string().starts_with("facility:") => {}
+                // 12.5: a fortification names its hex.
+                _ if fire.target.as_str().starts_with("fort:") => {
+                    let hex = &fire.target.as_str()["fort:".len()..];
+                    ids.hex("a barrage plot", &HexId::parse(hex)?)?
+                }
                 Some((h, _, _)) => ids.hex("a barrage plot", &h)?,
                 None => ids.piece("a barrage plot", &fire.target)?,
             }
@@ -204,6 +220,11 @@ impl GameState {
             | Some(Pending::PlaceArrivals { .. })
             | Some(Pending::RetreatBeforeAssault { .. })
             | Some(Pending::ConvoyPlan { .. }) => {}
+            Some(Pending::Air { waiting, .. }) => {
+                if waiting.is_empty() || self.air.is_none() {
+                    bail!("an air step is pending with nobody to answer it");
+                }
+            }
             Some(Pending::Sealed { waiting, .. }) => {
                 if waiting.is_empty() {
                     bail!("a sealed step is pending with nobody waiting to answer it");
@@ -465,6 +486,32 @@ mod tests {
             Modules::ALL,
         );
         assert!(GameState::from_json(&json, &data).is_err());
+    }
+
+    /// 12.5: a fortification target (`fort:<hex>`) names a hex, not a
+    /// piece, so a save taken while barrage plots are sealed must load.
+    #[test]
+    fn a_sealed_barrage_plot_on_a_fortification_loads_12_5() {
+        let data = graziani();
+        let fire = |target: &str| {
+            let target = PieceId::from(target.to_owned());
+            malformed(&data, move |s| {
+                let piece = s.pieces.keys().next().unwrap().clone();
+                s.combat.plots.insert(
+                    Side::Axis,
+                    vec![crate::order::Fire {
+                        piece,
+                        target,
+                        points: 1,
+                    }],
+                );
+            })
+        };
+        let mut placed = GameState::new(&data, 1).unwrap();
+        test_support::auto_place(&data, &mut placed);
+        let hex = placed.pieces.values().find_map(|p| p.hex()).unwrap();
+        GameState::from_json(&fire(&format!("fort:{hex}")), &data).unwrap();
+        assert!(GameState::from_json(&fire("fort:Z9999"), &data).is_err());
     }
 
     #[test]

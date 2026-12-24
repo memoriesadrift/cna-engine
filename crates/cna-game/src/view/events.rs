@@ -188,6 +188,7 @@ pub fn events_for(
                     | Event::RaiderFormed { .. }
                     | Event::DumpRaided { .. }
                     | Event::SpotTried { .. }
+                    | Event::Air(crate::air::AirEvent::Raided { .. })
             );
             if !reveals && super::state::names_any(&v, &raiders) {
                 return None;
@@ -272,6 +273,8 @@ fn seen(state: &GameState, event: &Event) -> Seen {
     use Seen::{Assault, Own, Public, Reduced};
     let of = |id: &PieceId| side_of(state, id);
     match event {
+        E::Air(a) if a.is_public() => Public,
+        E::Air(a) => Own(Some(a.side())),
         E::PhaseStarted { .. }
         | E::PhaseSkipped { .. }
         | E::InitiativeDetermined { .. }

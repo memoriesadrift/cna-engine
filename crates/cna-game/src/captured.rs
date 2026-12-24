@@ -222,7 +222,8 @@ impl GameState {
             if points == 0
                 || (key == Spoil::AntiAir.key()
                     && captor == Side::Cw
-                    && self.modules.abstract_supply)
+                    && self.modules.abstract_supply
+                    && !self.modules.air_game)
             {
                 continue;
             }

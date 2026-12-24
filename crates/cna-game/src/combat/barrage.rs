@@ -106,6 +106,10 @@ impl GameState {
                 // R-182: a number stands for the unit behind it, or for a
                 // dummy tank formation, which is rolled for and loses
                 // nothing; the event keeps the name fired at.
+                if let Some(field) = target.to_string().strip_prefix("facility:") {
+                    self.air_shell(data, field, side, pool.raw, events);
+                    continue;
+                }
                 let (unit, hex) = match self.named(side, &target) {
                     Named::Unit(id) => (Some(id), None),
                     Named::Blind { unit: Some(u), .. } => (Some(u), None),

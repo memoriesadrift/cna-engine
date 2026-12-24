@@ -172,10 +172,17 @@ impl GameState {
                     self.mark_rommel_escort(data);
                     self.determine_initiative(data, events);
                     events.push(Event::PhaseStarted { clock });
+                    if clock.stage == 1 {
+                        self.open_strategic(data, events);
+                    }
                     return;
                 }
                 Phase::Weather => self.roll_weather(data, events),
                 Phase::ReserveDesignation => {
+                    // 33.0: the Land Support Air Phase comes first.
+                    if self.open_air_phase() {
+                        return;
+                    }
                     events.push(Event::PhaseStarted { clock });
                     return;
                 }
@@ -185,6 +192,7 @@ impl GameState {
                     return;
                 }
                 Phase::Arrival => {
+                    self.air_reinforce(data, events);
                     if !self.arrive(data, events) {
                         events.push(Event::PhaseSkipped { clock });
                     }
@@ -263,6 +271,7 @@ impl GameState {
                 self.player_a = Some(seq.player_a);
             }
             Phase::Arrival => {
+                self.air_reinforce(data, events);
                 self.arrive(data, events);
                 self.await_arrivals(data, events);
             }
@@ -308,6 +317,7 @@ impl GameState {
             w.towed = 0;
         }
         self.stage_record = Default::default();
+        self.air_start_stage();
         self.rail_runs.clear();
         self.rail_supply_way = None;
         self.blockship_fired = false;

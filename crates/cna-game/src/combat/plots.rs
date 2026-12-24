@@ -101,6 +101,9 @@ impl GameState {
         id: &PieceId,
     ) -> Result<&Piece, Illegal> {
         let p = self.own_piece(player, id, "12.2x")?;
+        if self.air_pin(id).is_some() {
+            return Err(Illegal::new("41.91", format!("{id} is pinned by bombing")));
+        }
         if self.raw_of(data, p, Kind::Barrage) == 0 {
             return Err(Illegal::new("12.0", format!("{id} has no barrage rating")));
         }
@@ -162,8 +165,14 @@ impl GameState {
             {
                 return Err(Illegal::new("12.51", "no such fortification"));
             }
+            // 12.54: an enemy air facility is named `facility:<hex>`.
+            let field = self.air_shell_target(player, &f.target);
             let blind = match self.named(player, &f.target) {
                 _ if facility.is_some() => false,
+                _ if field.is_some() => {
+                    self.check_shell(data, p, field.as_deref().expect("just seen"))?;
+                    true
+                }
                 Named::Unit(id) => {
                     if self.pieces.get(&id).is_some_and(|t| t.side != player)
                         && !self.may_name(player, &id)
@@ -502,6 +511,9 @@ impl GameState {
                 "15.1x",
                 format!("{id} has no TOE points to commit"),
             ));
+        }
+        if self.air_pin(id).is_some() {
+            return Err(Illegal::new("41.91", format!("{id} is pinned by bombing")));
         }
         if self.combat.pinned.contains(id) {
             return Err(Illegal::new(

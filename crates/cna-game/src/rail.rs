@@ -180,22 +180,30 @@ impl GameState {
 
     /// Where on the railway the Commonwealth may still run: the hexes
     /// east of the easternmost Axis combat unit on the line (8.7x).
-    fn open_line(&self, line: &[HexId]) -> usize {
+    pub(crate) fn open_line(&self, line: &[HexId]) -> usize {
         line.iter()
             .rposition(|h| {
-                self.pieces.values().any(|p| {
-                    p.side == Side::Axis && p.kind == PieceKind::Combat && p.hex() == Some(h)
-                })
+                // 24.66: nor past a railway hex bombed out.
+                self.air.as_ref().is_some_and(|a| a.rail_cut.contains(h))
+                    || self.pieces.values().any(|p| {
+                        p.side == Side::Axis && p.kind == PieceKind::Combat && p.hex() == Some(h)
+                    })
             })
             .map_or(0, |i| i + 1)
     }
 
+    /// How much of the railway's two supply units a stage `id` takes up: a
+    /// depot counts as two (47.33).
+    fn rail_weight(&self, id: &PieceId) -> usize {
+        match self.pieces.get(id) {
+            Some(p) if p.kind.is_supply_unit() => 1 + usize::from(self.is_depot(id)),
+            _ => 0,
+        }
+    }
+
     /// Supply units that have ridden the railway this stage.
     fn railed_supply(&self) -> usize {
-        self.railed
-            .iter()
-            .filter(|id| self.pieces[*id].kind.is_supply())
-            .count()
+        self.railed.iter().map(|id| self.rail_weight(id)).sum()
     }
 
     /// A Commonwealth combat unit, HQ or supply unit that may still ride
@@ -397,10 +405,7 @@ impl GameState {
             return Err(Illegal::new("8.7x", format!("{id} is listed twice")));
         }
         let pieces = &self.carried(pieces)?;
-        let supply = pieces
-            .iter()
-            .filter(|id| self.pieces.get(*id).is_some_and(|p| p.kind.is_supply()))
-            .count();
+        let supply: usize = pieces.iter().map(|id| self.rail_weight(id)).sum();
         if supply > 0 && self.railed_supply() + supply > RAIL_SUPPLY {
             return Err(Illegal::new(
                 "32.3x",
@@ -488,7 +493,7 @@ impl GameState {
             .collect();
         let mut rode: BTreeSet<PieceId> = stack.pieces.iter().cloned().collect();
         let mut legs: Vec<(Vec<PieceId>, HexId, HexId)> = Vec::new();
-        let mut supply = stack.pieces.iter().filter(|id| is_supply(id)).count();
+        let mut supply: usize = stack.pieces.iter().map(|id| self.rail_weight(id)).sum();
         let mut last = None;
         for stop in stops {
             let Some(i) = path.iter().position(|h| *h == stop.at) else {
@@ -532,9 +537,7 @@ impl GameState {
                 if line[self.may_rail(data, &line, &id)?] != stop.at {
                     return refuse("8.7x", format!("{id} does not stand at {}", stop.at));
                 }
-                if is_supply(&id) {
-                    supply += 1;
-                }
+                supply += self.rail_weight(&id);
                 aboard.push((id, stop.at.clone()));
             }
             // Supply getting on frees the room supply getting off takes.

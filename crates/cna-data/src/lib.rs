@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+pub mod air;
 pub mod anti_armour;
 pub mod assault_size;
 pub mod barrage;
