@@ -2,7 +2,7 @@
   "id": "chart-oddities",
   "kind": "bar",
   "question": "How often does a roll land on a printed oddity?",
-  "rules_commit": "58c3e56041c8107f9747046c85dca48dd99e6338",
+  "rules_commit": "bc640daa9bcbd6b214b3ba3a9b626e1a70fe23b2",
   "engine_commit": "see git log",
   "x": {
     "label": "Printed oddity (close assault, morale modifier)",

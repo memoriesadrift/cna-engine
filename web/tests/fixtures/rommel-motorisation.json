@@ -1,6 +1,6 @@
 {
   "scenario": "rommels-arrival",
-  "rules_commit": "58c3e56041c8107f9747046c85dca48dd99e6338",
+  "rules_commit": "bc640daa9bcbd6b214b3ba3a9b626e1a70fe23b2",
   "ruleset": {
     "R-001": 1,
     "R-009": 1,
@@ -45,6 +45,8 @@
     "substitute_arrival": true,
     "scenario_arrivals": true,
     "returning_transport": true,
+    "withdrawal_trucks": true,
+    "schedule_exceptions": true,
     "voluntary_withdrawals": true,
     "absorb_by_loss_order": true,
     "captured_wrecks": true,
