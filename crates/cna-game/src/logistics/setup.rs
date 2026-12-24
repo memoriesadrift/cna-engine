@@ -55,6 +55,10 @@ impl GameState {
         for (ids, trucks) in &setup.trucks {
             self.share_trucks(ids, *trucks);
         }
+        for (id, trucks) in &setup.convoys {
+            self.logistics.lots.entry(id.clone()).or_default().trucks = *trucks;
+            self.mark_convoy_cpa(data, id);
+        }
         let lots: Vec<PieceId> = self.logistics.lots.keys().cloned().collect();
         for id in lots {
             // 59.45: trucks may start loaded, free, with anything. Half
@@ -69,7 +73,7 @@ impl GameState {
         let units: Vec<PieceId> = self
             .pieces
             .values()
-            .filter(|p| Self::holds_supply(p))
+            .filter(|p| Self::has_tanks(p))
             .map(|p| p.id.clone())
             .collect();
         for id in units {

@@ -10,6 +10,7 @@ mod tests {
     use crate::combat::options::SealedOptions;
     use crate::data::Data;
     use crate::log::replay;
+    use crate::logistics::{Source, TruckPoints};
     use crate::order::{Allocation, Assignment, Fire, Order};
     use crate::piece::{PieceId, PieceKind};
     use crate::reach::Purpose;
@@ -479,6 +480,112 @@ mod tests {
         Ok(true)
     }
 
+    /// A random supply or truck order of the side to act: a transfer, a
+    /// detachment, an attachment, a dump built or blown.
+    fn random_logistics(state: &GameState, rng: &mut ChaCha8Rng) -> Option<Order> {
+        let side = state.to_act()?;
+        let own: Vec<_> = state
+            .pieces
+            .values()
+            .filter(|p| p.side == side && (p.hex().is_some()))
+            .collect();
+        let ids: Vec<PieceId> = own.iter().map(|p| p.id.clone()).collect();
+        let lots: Vec<PieceId> = ids
+            .iter()
+            .filter(|id| state.logistics.lots.contains_key(*id))
+            .cloned()
+            .collect();
+        let first = pick(rng, &lots)?;
+        let at = state.pieces[&first].location.clone();
+        let here: Vec<PieceId> = own
+            .iter()
+            .filter(|p| p.location == at)
+            .map(|p| p.id.clone())
+            .collect();
+        let other = pick(rng, &here)?;
+        let supply = pick(rng, &crate::logistics::SUPPLIES)?;
+        let n = |rng: &mut ChaCha8Rng, most: u32| (rng.next_u64() % u64::from(most + 1)) as u32;
+        let lot = &state.logistics.lots[&first];
+        Some(match rng.next_u64() % 6 {
+            0 => Order::TransferSupply {
+                from: Source::Trucks(first.clone()),
+                to: other,
+                supply,
+                points: 1 + n(rng, lot.cargo.get(supply).min(40)),
+            },
+            1 => {
+                let dumps: Vec<PieceId> = here
+                    .iter()
+                    .filter(|id| state.logistics.dumps.contains_key(*id))
+                    .cloned()
+                    .collect();
+                Order::TransferSupply {
+                    from: Source::Dump(pick(rng, &dumps).unwrap_or(other)),
+                    to: first,
+                    supply,
+                    points: 1 + n(rng, 30),
+                }
+            }
+            2 => Order::DetachTrucks {
+                piece: first.clone(),
+                trucks: TruckPoints {
+                    light: n(rng, lot.trucks.light),
+                    medium: n(rng, lot.trucks.medium),
+                    heavy: n(rng, lot.trucks.heavy),
+                },
+                cargo: Default::default(),
+            },
+            3 => Order::AttachTrucks {
+                convoy: first,
+                piece: other,
+            },
+            4 => Order::BuildDump {
+                piece: other,
+                dummy: rng.next_u32() & 1 == 0,
+            },
+            _ => Order::BlowDump {
+                piece: other,
+                dump: pick(rng, &here)?,
+                extra: (rng.next_u32() % 3) as u8,
+            },
+        })
+    }
+
+    /// Moves some of the phasing side's convoys where the overlay offers
+    /// (53.21, 53.22); a move it offers and `apply` refuses is a fault.
+    fn convoy_moves(data: &Data, state: &mut GameState, rng: &mut ChaCha8Rng) -> Vec<String> {
+        let mut faults = Vec::new();
+        for _ in 0..TRIES {
+            if state.pending.is_some() {
+                break;
+            }
+            let Some(side) = state.to_act() else { break };
+            let convoys: Vec<PieceId> = state
+                .pieces
+                .values()
+                .filter(|p| p.side == side && p.kind == PieceKind::Convoy && p.hex().is_some())
+                .map(|p| p.id.clone())
+                .collect();
+            let Some(id) = pick(rng, &convoys) else { break };
+            let pieces = vec![id];
+            let Ok(reaches) = state.reachable(data, side, &pieces, Purpose::Move) else {
+                continue;
+            };
+            let Some(reach) = pick(rng, &reaches) else {
+                continue;
+            };
+            let order = Order::Move {
+                pieces,
+                path: reach.path.clone(),
+                assault: false,
+                fuel_from: None,
+            };
+            let what = format!("a convoy move to {} by {:?}", reach.hex, reach.path);
+            try_order(data, state, side, order, &what, &mut faults);
+        }
+        faults
+    }
+
     /// Plays `STAGES` OpStages (`CNA_SOAK_STAGES` for more) from set-up: random moves in each
     /// movement segment, every other answer as `pass_stage` gives it.
     fn soak(data: &Data, seed: u64) -> (GameState, Vec<String>) {
@@ -518,6 +625,28 @@ mod tests {
                     state.apply(data, player, Order::EndSegment).unwrap();
                     through_combat(data, &mut state, &mut rng, &mut faults);
                     continue;
+                }
+                if modules.logistics_game
+                    && state.pending.is_none()
+                    && matches!(state.clock.phase, Phase::Organisation | Phase::TruckConvoy)
+                {
+                    for _ in 0..TRIES {
+                        // Refusals are expected: these are random.
+                        let order = random_logistics(&state, &mut rng);
+                        if let Some(order) = order {
+                            let before = state.clone();
+                            if state.apply(data, player, order.clone()).is_err() {
+                                assert_eq!(state, before, "{order:?} refused but changed");
+                            }
+                            state.check_logistics(data).unwrap();
+                        }
+                    }
+                    if state.clock.phase == Phase::TruckConvoy {
+                        for f in convoy_moves(data, &mut state, &mut rng) {
+                            faults.push(f);
+                        }
+                        answer_pending(data, &mut state, &mut rng, &mut faults);
+                    }
                 }
                 let order = match &state.pending {
                     Some(Pending::DeclareZoc { .. }) => Order::DeclareZoc { exerting: vec![] },
@@ -604,6 +733,7 @@ mod tests {
         let data = logistics_data();
         let stages = std::env::var("CNA_SOAK_STAGES").map_or(4, |s| s.parse().unwrap());
         let (mut moves, mut spent) = (0, 0);
+        let mut done: BTreeMap<&str, usize> = BTreeMap::new();
         for seed in [7, 11, 19] {
             let (live, faults) = soak_with(&data, seed, Modules::LOGISTICS, stages, |_| {});
             assert!(
@@ -620,6 +750,25 @@ mod tests {
                 .iter()
                 .filter(|o| matches!(o.order, Order::Move { .. }))
                 .count();
+            for o in &live.log {
+                let kind = match &o.order {
+                    Order::TransferSupply { .. } => "transfer",
+                    Order::DetachTrucks { .. } => "detach",
+                    Order::AttachTrucks { .. } => "attach",
+                    Order::BuildDump { .. } => "build",
+                    Order::BlowDump { .. } => "blow",
+                    Order::Move { pieces, .. }
+                        if live
+                            .pieces
+                            .get(&pieces[0])
+                            .is_some_and(|p| p.kind == PieceKind::Convoy) =>
+                    {
+                        "convoy move"
+                    }
+                    _ => continue,
+                };
+                *done.entry(kind).or_default() += 1;
+            }
             spent += live
                 .logistics
                 .ledger
@@ -628,6 +777,10 @@ mod tests {
                 .sum::<u32>();
         }
         assert!(moves > 0 && spent > 0, "{moves} moves, {spent} spent");
+        eprintln!("{done:?}");
+        for kind in ["transfer", "detach", "build", "convoy move"] {
+            assert!(done.contains_key(kind), "no {kind} was played: {done:?}");
+        }
     }
 
     /// With every tank, pouch, truck and dump empty, each player still

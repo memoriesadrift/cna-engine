@@ -89,6 +89,15 @@ impl GameState {
         if piece.kind == PieceKind::Raider {
             return Some(crate::raiders::RAIDER_CPA);
         }
+        // A convoy's is its trucks', set on the piece as they change
+        // (53.22).
+        if piece.kind == PieceKind::Convoy {
+            return piece
+                .cpa
+                .as_ref()?
+                .value
+                .and_then(|v| u32::try_from(v).ok());
+        }
         if piece.kind.is_supply() {
             return (self.modules.abstract_supply && piece.motorised > 0 && !piece.flown)
                 .then_some(15);
@@ -288,6 +297,13 @@ impl GameState {
                 return Err(Illegal::new(
                     "30.1x",
                     format!("{}: a ship does not move; it is placed in phase E", p.id),
+                ));
+            }
+            PieceKind::Convoy if self.clock.phase == Phase::TruckConvoy => {}
+            PieceKind::Convoy => {
+                return Err(Illegal::new(
+                    "53.21",
+                    format!("{}: a convoy moves only in the truck convoy phase", p.id),
                 ));
             }
             PieceKind::Dump | PieceKind::DummyDump => {
@@ -709,6 +725,21 @@ impl GameState {
         player: Side,
         pieces: &[PieceId],
     ) -> Result<(HexId, bool), Illegal> {
+        if self.clock.phase == Phase::TruckConvoy && self.modules.logistics_game {
+            // The truck convoy phase moves convoys alone (53.21).
+            if let Some(id) = pieces.iter().find(|id| {
+                self.pieces
+                    .get(*id)
+                    .is_none_or(|p| p.kind != PieceKind::Convoy)
+            }) {
+                return Err(Illegal::new(
+                    "53.21",
+                    format!("{id}: only convoys move in the truck convoy phase"),
+                ));
+            }
+            let from = self.moving_stack(player, pieces, false)?;
+            return Ok((from, false));
+        }
         if self.clock.phase == Phase::TruckConvoy && self.modules.abstract_supply {
             // The truck convoy phase moves supply units alone, and only
             // those that did not move in G (32.31).

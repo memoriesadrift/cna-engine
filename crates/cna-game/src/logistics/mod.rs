@@ -4,10 +4,12 @@
 //! the ledger keeps count. Nothing here runs with the module off.
 
 mod ammo;
+mod dumps;
 mod fuel;
 mod setup;
 #[cfg(test)]
 mod tests;
+mod trucks;
 
 pub(crate) use ammo::Action;
 pub(crate) use fuel::FuelDraw;
@@ -20,7 +22,7 @@ use crate::state::GameState;
 use cna_data::cp::Cp;
 use cna_data::scenario::Side;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A kind of supply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -162,11 +164,29 @@ pub struct Logistics {
     pub moved: BTreeMap<PieceId, SegmentCp>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ledger: BTreeMap<Side, Ledger>,
+    /// The CP used in carrying what reached each dump this OpStage
+    /// (53.25).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub freight: BTreeMap<PieceId, Cp>,
+    /// Dumps captured this OpStage (54.17).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub taken: BTreeSet<PieceId>,
+    /// The Player-Turn of the last attempt to blow each dump (54.14).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub blown: BTreeMap<PieceId, (u8, u8, Option<crate::clock::Half>)>,
 }
 
 impl Logistics {
     pub fn is_empty(&self) -> bool {
         *self == Logistics::default()
+    }
+
+    /// What lasts one OpStage is forgotten.
+    pub(crate) fn new_stage(&mut self) {
+        self.freight.clear();
+        self.taken.clear();
+        self.blown.clear();
+        self.moved.clear();
     }
 }
 
@@ -193,10 +213,28 @@ pub(crate) fn redact(
     let Some(l) = view.get_mut("logistics").and_then(|l| l.as_object_mut()) else {
         return;
     };
-    for key in ["held", "lots", "dumps", "moved"] {
+    for key in ["held", "lots", "dumps", "moved", "freight", "blown"] {
         if let Some(m) = l.get_mut(key).and_then(|m| m.as_object_mut()) {
             m.retain(|id, _| !enemy_piece(id));
         }
+    }
+    let _ = l;
+    // A convoy's CPA would tell what trucks it is made of.
+    for (id, p) in view
+        .get_mut("pieces")
+        .and_then(|p| p.as_object_mut())
+        .into_iter()
+        .flatten()
+    {
+        if p["kind"] == "convoy" && enemy_piece(id) {
+            p["cpa"] = serde_json::Value::Null;
+        }
+    }
+    let Some(l) = view.get_mut("logistics").and_then(|l| l.as_object_mut()) else {
+        return;
+    };
+    if let Some(a) = l.get_mut("taken").and_then(|a| a.as_array_mut()) {
+        a.retain(|id| !id.as_str().is_some_and(enemy_piece));
     }
     if let Some(m) = l.get_mut("ledger").and_then(|m| m.as_object_mut()) {
         m.retain(|side, _| !enemies.contains(side));
@@ -207,6 +245,11 @@ impl GameState {
     /// Whether `piece` holds supply of its own.
     pub(crate) fn holds_supply(piece: &Piece) -> bool {
         matches!(piece.kind, PieceKind::Combat | PieceKind::Hq)
+    }
+
+    /// Whether `piece` has tanks to fill: a unit, or a convoy's trucks.
+    pub(crate) fn has_tanks(piece: &Piece) -> bool {
+        Self::holds_supply(piece) || piece.kind == PieceKind::Convoy
     }
 
     /// Whether `hex` is one of the Commonwealth's unlimited sources
@@ -314,6 +357,17 @@ impl GameState {
         }
         out.extend(self.dumps_at(p.side, &at).into_iter().map(Source::Dump));
         let mut carriers = self.carriers_at(p.side, &at, what);
+        // A convoy burns what it carries (49.18), and no one else may
+        // until it is off-loaded (49.16).
+        if p.kind == PieceKind::Convoy
+            && self
+                .logistics
+                .lots
+                .get(by)
+                .is_some_and(|l| l.cargo.get(what) > 0)
+        {
+            carriers.push(by.clone());
+        }
         carriers.sort_by_key(|c| (c != by, c.clone()));
         out.extend(carriers.into_iter().map(Source::Trucks));
         out.push(Source::Own);
@@ -386,7 +440,7 @@ impl GameState {
             .pieces
             .values()
             .filter(|p| {
-                Self::holds_supply(p)
+                Self::has_tanks(p)
                     && p.location != Location::Eliminated
                     && !self.logistics.held.contains_key(&p.id)
             })
@@ -487,7 +541,11 @@ impl GameState {
     ) {
         let loser = self.pieces[id].side;
         let mut lost = Stock::default();
-        if self.pieces[id].kind == PieceKind::DummyDump {
+        if self.pieces[id].kind == PieceKind::Convoy {
+            // Its trucks and load go with it: `settle_logistics` enters
+            // them as lost.
+            self.pieces.get_mut(id).expect("listed").location = Location::Eliminated;
+        } else if self.pieces[id].kind == PieceKind::DummyDump {
             self.pieces.get_mut(id).expect("listed").location = Location::Eliminated;
             self.logistics.dumps.remove(id);
         } else {
@@ -500,6 +558,7 @@ impl GameState {
             };
             lost.ammo = held.ammo - kept.ammo;
             lost.stores = held.stores - kept.stores;
+            self.logistics.taken.insert(id.clone());
             self.ledger_mut(loser).surrendered.add(kept);
             self.ledger_mut(loser).lost.add(lost);
             self.ledger_mut(captor).captured.add(kept);
@@ -510,11 +569,13 @@ impl GameState {
             piece: id.clone(),
             hex: hex.clone(),
         });
-        events.push(Event::DumpCaptured {
-            piece: id.clone(),
-            hex: hex.clone(),
-            lost,
-        });
+        if self.logistics.dumps.contains_key(id) {
+            events.push(Event::DumpCaptured {
+                piece: id.clone(),
+                hex: hex.clone(),
+                lost,
+            });
+        }
     }
 
     /// Gives a unit full tanks and one fire of ammunition, free (R-194).

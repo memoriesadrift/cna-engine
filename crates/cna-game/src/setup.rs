@@ -44,6 +44,9 @@ pub struct Setup {
     /// Logistics Game: each deployment's first-line trucks and the pieces
     /// it lists (59.42).
     pub trucks: Vec<(Vec<PieceId>, crate::logistics::TruckPoints)>,
+    /// Logistics Game: each convoy of second- and third-line trucks
+    /// (59.44).
+    pub convoys: Vec<(PieceId, crate::logistics::TruckPoints)>,
 }
 
 /// A deployment's motorisation points. Where the deployment is still
@@ -89,6 +92,7 @@ pub fn expand(
         motorisation: Vec::new(),
         dumps: Vec::new(),
         trucks: Vec::new(),
+        convoys: Vec::new(),
     };
     let mut placed = BTreeSet::new();
     // `apart` blocks so far, numbering each one's entries (R-136).
@@ -220,6 +224,40 @@ pub fn expand(
                     .push(supply_piece(side, kind, id, location.clone(), load));
             }
             log_constraint(&mut setup, side, &b.placement, ids);
+        }
+        // Second- and third-line trucks (59.44), less the air facilities'
+        // (59.61). A block the owner places freely comes as up to four
+        // counters.
+        for b in set.trucks.iter().filter(|_| modules.logistics_game) {
+            if b.purpose == "air-facility" {
+                continue;
+            }
+            let location = resolve(&b.placement, map).context("a truck block")?;
+            let counters: u32 = match location {
+                Location::Pending(_) => 4,
+                _ => 1,
+            };
+            let part = |points: u32, i: u32| points / counters + u32::from(i < points % counters);
+            for i in 0..counters {
+                let trucks = crate::logistics::TruckPoints {
+                    light: part(b.trucks.light, i),
+                    medium: part(b.trucks.medium, i),
+                    heavy: part(b.trucks.heavy, i),
+                };
+                if trucks.total() == 0 {
+                    continue;
+                }
+                n += 1;
+                let id = PieceId::supply(side, n);
+                setup.convoys.push((id.clone(), trucks));
+                setup.pieces.push(supply_piece(
+                    side,
+                    PieceKind::Convoy,
+                    id,
+                    location.clone(),
+                    None,
+                ));
+            }
         }
     }
     reparent_replaced(&mut setup, oa);

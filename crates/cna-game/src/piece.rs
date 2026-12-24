@@ -75,6 +75,9 @@ pub enum PieceKind {
     Dump,
     /// A dummy dump, holding nothing (54.12).
     DummyDump,
+    /// A convoy of second- or third-line trucks (53.12, 53.13): no
+    /// fighting strength; moves in the truck convoy phase (53.21).
+    Convoy,
     /// A desert raider (27.1x): an LRDG or Sonderkommando Almasy. CPA 50,
     /// no ratings, no stacking points, no ZOC; never fights or breaks
     /// down.
@@ -122,6 +125,7 @@ impl PieceKind {
                 | PieceKind::DummySupplyUnit
                 | PieceKind::Dump
                 | PieceKind::DummyDump
+                | PieceKind::Convoy
         )
     }
 }

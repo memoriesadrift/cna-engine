@@ -312,6 +312,31 @@ pub enum Event {
         piece: PieceId,
         stock: crate::logistics::Stock,
     },
+    /// Logistics Game: supplies moved from one holder to another (53.24).
+    SupplyTransferred {
+        from: crate::logistics::Source,
+        to: PieceId,
+        supply: crate::logistics::Supply,
+        points: u32,
+    },
+    /// Logistics Game: trucks passed between a unit and a convoy (53.11).
+    TrucksMoved {
+        from: PieceId,
+        to: PieceId,
+        trucks: crate::logistics::TruckPoints,
+        cargo: crate::logistics::Stock,
+    },
+    /// Logistics Game: a dump, real or dummy, was laid out (54.11).
+    DumpBuilt {
+        piece: PieceId,
+        hex: cna_data::map::HexId,
+    },
+    /// Logistics Game: `percent` of a dump was blown up (54.17).
+    DumpBlown {
+        piece: PieceId,
+        percent: u32,
+        lost: crate::logistics::Stock,
+    },
     /// Logistics Game: a lot was loaded free at set-up (59.45).
     TrucksLoaded {
         piece: PieceId,

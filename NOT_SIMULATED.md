@@ -270,22 +270,37 @@ Offensive alone; other scenarios, and the modules `pre_play_convoys`,
 Played: fuel for vehicles and gun-class units and for first-line trucks as
 they move (49.1x); ammunition for barrage, anti-armour and close assault
 (50.1x, 50.2); no-ammunition and no-fuel effects (49.4, 50.12); the
-scenario's dumps and truck points at set-up (59.4, 59.5, R-194); capture of
-dumps.
+scenario's dumps and truck points at set-up (59.4, 59.5, R-194); second-
+and third-line trucks as convoys that move in the truck convoy phase
+(53.1x, 53.2x); detaching and attaching trucks; moving supplies in phase C
+and by convoy; building, capturing and blowing up dumps (54.1x, R-018).
 
 Not played, though the rules ask for it:
 
-- stores and water (51, 52): held in dumps, never charged or short;
+- stores and water (51, 52): carried, held and spent only on building a
+  dump; units never need them;
 - anti-aircraft ammunition (no Air Game);
-- convoys, ports, production and replenishment (55-58): nothing new arrives;
+- naval convoys, ports, production and replenishment (55-58): nothing new
+  arrives;
 - fuel evaporation (49.3) and hot-weather losses (29.34);
 - siphoning (49.17); motorised infantry and their dismounting (49.4);
 - repair and construction supply costs (22, 24); rail and air carriage of
-  supplies; truck breakdown, abandoned vehicles and their recovery;
+  supplies; truck breakdown, abandoned vehicles and their recovery (53.3x);
+- carrying troops in trucks; three-truck organisation and the second/third
+  line distinction (53.1x): every counter is a convoy;
 - truck points are lost with the unit or convoy that has them, whatever
   became of it (no truck capture);
+- where a convoy may set up (59.44) and dump capacity at set-up are not
+  checked; a free block of trucks comes as four counters;
+- loading and unloading cost only convoys, and only in the truck convoy
+  phase (53.24); leapfrogging (53.25) is checked for loads passing through
+  a convoy or a dump, not for loads passing through a unit's own trucks;
+- blowing a dump as part of a retreat before assault, and in segments other
+  than phase C and movement (54.14); the demolition table's "20 CP from the
+  enemy" is taken as 20 hexes;
 - a captured dump's fuel and water pass whole; only ammunition (a third,
   50.16) and stores (half, 51.16) are cut.
 
 The computer opponent plays legal games but does not manage supply: it moves
-and fires with whatever its units can pay for and never shifts supplies.
+and fires with whatever its units can pay for, leaves its convoys where they
+are and builds and blows nothing.

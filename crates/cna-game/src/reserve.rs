@@ -154,6 +154,9 @@ impl GameState {
         let p = &self.pieces[id];
         let cpa = self.cpa(p)?;
         let own = self.base_cpa(p)?;
+        if p.kind == crate::piece::PieceKind::Convoy {
+            return Some((Cp::whole(cpa), "53.22", "a convoy never exceeds its CPA"));
+        }
         match p.released {
             Some(Reserve::I) => Some((
                 Cp::whole(cpa),

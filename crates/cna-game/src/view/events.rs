@@ -343,6 +343,7 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         | E::SupplyDrawn { piece, .. }
         | E::SupplyLost { piece, .. }
         | E::TrucksLoaded { piece, .. }
+        | E::DumpBuilt { piece, .. }
         | E::BrokeDown { piece, .. }
         | E::TanksDestroyed { piece, .. }
         | E::Attached { piece, .. }
@@ -358,6 +359,10 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         | E::Trained { piece, .. } => Own(of(piece)),
         // The captor learns what it took and what was spoilt.
         E::DumpCaptured { piece, .. } => Reduced(of(piece), &["lost"]),
+        // The dice and that a dump went up are seen; what it held is not.
+        E::DumpBlown { piece, .. } => Reduced(of(piece), &["lost"]),
+        E::SupplyTransferred { to, .. } => Own(of(to)),
+        E::TrucksMoved { to, .. } => Own(of(to)),
         E::FuelSpent { from, .. }
         | E::AmmunitionSpent { from, .. }
         | E::LoadTransferred { from, .. } => Own(of(from)),

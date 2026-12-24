@@ -192,6 +192,7 @@ impl GameState {
                 // repaired points waiting to be absorbed (20.41).
                 Phase::Organisation
                     if self.modules.abstract_supply
+                        || self.modules.logistics_game
                         || self.modules.construction
                         || !self.repaired.is_empty() =>
                 {
@@ -204,7 +205,9 @@ impl GameState {
                         if let Some(side) = self.phasing() {
                             self.prisoners_off_map_on(data, side, events);
                         }
-                        self.trucks_to_move() || self.prisoners_to_handle()
+                        self.trucks_to_move()
+                            || self.convoys_to_move()
+                            || self.prisoners_to_handle()
                     } =>
                 {
                     events.push(Event::PhaseStarted { clock });
@@ -291,6 +294,7 @@ impl GameState {
         if !self.modules.land_gaps {
             railed.clear();
         }
+        self.logistics.new_stage();
         self.field_rolled.clear();
         self.destroyed_rolled.clear();
         for w in self.broken_down.values_mut().flatten() {

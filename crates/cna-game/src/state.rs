@@ -979,6 +979,32 @@ impl GameState {
             (Some(Pending::SetUp { .. }), Order::PlaceMotorisation { hex, points }) => {
                 self.place_motorisation(data, player, hex, *points)
             }
+            (
+                None,
+                Order::TransferSupply {
+                    from,
+                    to,
+                    supply,
+                    points,
+                },
+            ) => self.transfer_supply(data, player, from, to, *supply, *points),
+            (
+                None,
+                Order::DetachTrucks {
+                    piece,
+                    trucks,
+                    cargo,
+                },
+            ) => self.detach_trucks(data, player, piece, *trucks, *cargo),
+            (None, Order::AttachTrucks { convoy, piece }) => {
+                self.attach_trucks(data, player, convoy, piece)
+            }
+            (None, Order::BuildDump { piece, dummy }) => {
+                self.build_dump(data, player, piece, *dummy)
+            }
+            (None, Order::BlowDump { piece, dump, extra }) => {
+                self.blow_dump(data, player, piece, dump, *extra)
+            }
             (_, Order::LoadTrucks { piece, cargo }) => {
                 self.load_trucks(data, player, piece, *cargo)
             }

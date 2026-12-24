@@ -1,7 +1,9 @@
 //! Logistics Game tests, each citing its case.
 
-use super::{Stock, Supply};
+use super::{Source, Stock, Supply, TruckPoints};
 use crate::data::Data;
+use crate::event::Event;
+use crate::order::Order;
 use crate::piece::{PieceId, PieceKind};
 use crate::state::{GameState, Modules};
 use cna_data::cp::Cp;
@@ -310,4 +312,392 @@ fn a_tank_with_no_fuel_may_not_attack_49_4() {
         .check_fuelled_attackers(&data, std::iter::once(id))
         .unwrap_err();
     assert_eq!(err.case, "49.4");
+}
+
+/// The game at the Axis' phase C.
+fn organisation(data: &Data) -> GameState {
+    let mut state = game(data);
+    crate::state::test_support::auto_place(data, &mut state);
+    let player = state.to_act().unwrap();
+    state
+        .apply(data, player, Order::DeclareInitiative { player_a: player })
+        .unwrap();
+    assert_eq!(state.clock.phase, crate::clock::Phase::Organisation);
+    state
+}
+
+/// A unit of the side to act with two or more truck points of one class.
+fn trucker(state: &GameState) -> (PieceId, TruckPoints) {
+    let side = state.to_act().unwrap();
+    state
+        .logistics
+        .lots
+        .iter()
+        .find(|(id, l)| {
+            let p = &state.pieces[*id];
+            p.side == side
+                && p.kind == PieceKind::Combat
+                && p.hex().is_some()
+                && l.trucks.total() > 1
+        })
+        .map(|(id, l)| (id.clone(), l.trucks))
+        .expect("a unit with trucks on the map")
+}
+
+fn one_of(t: TruckPoints) -> TruckPoints {
+    TruckPoints {
+        light: u32::from(t.light > 0),
+        medium: u32::from(t.light == 0 && t.medium > 0),
+        heavy: u32::from(t.light == 0 && t.medium == 0),
+    }
+}
+
+#[test]
+fn second_line_trucks_set_up_as_convoys_59_44() {
+    let data = data();
+    let state = game(&data);
+    for side in [Side::Axis, Side::Cw] {
+        assert!(
+            state
+                .pieces
+                .values()
+                .any(|p| p.side == side && p.kind == PieceKind::Convoy),
+            "{side}"
+        );
+    }
+    state.check_invariants(&data).unwrap();
+}
+
+#[test]
+fn detached_trucks_are_a_convoy_that_may_rejoin_53_11() {
+    let data = data();
+    let mut state = organisation(&data);
+    let side = state.to_act().unwrap();
+    let (unit, trucks) = trucker(&state);
+    let held = state.supply_held(side);
+    let events = state
+        .apply(
+            &data,
+            side,
+            Order::DetachTrucks {
+                piece: unit.clone(),
+                trucks: one_of(trucks),
+                cargo: Stock::default(),
+            },
+        )
+        .unwrap();
+    let convoy = events
+        .iter()
+        .find_map(|e| match e {
+            Event::TrucksMoved { to, .. } => Some(to.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(state.pieces[&convoy].kind, PieceKind::Convoy);
+    assert!(state.pieces[&convoy].cpa.is_some(), "53.22");
+    assert_eq!(state.supply_held(side), held, "nothing made or lost");
+    state.check_invariants(&data).unwrap();
+    state
+        .apply(
+            &data,
+            side,
+            Order::AttachTrucks {
+                convoy,
+                piece: unit.clone(),
+            },
+        )
+        .unwrap();
+    assert_eq!(state.truck_points(&unit), trucks);
+    assert_eq!(state.supply_held(side), held);
+    state.check_invariants(&data).unwrap();
+}
+
+#[test]
+fn a_disorganised_unit_keeps_its_trucks_53_23() {
+    let data = data();
+    let mut state = organisation(&data);
+    let side = state.to_act().unwrap();
+    let (unit, trucks) = trucker(&state);
+    state.pieces.get_mut(&unit).unwrap().cohesion.level = -5;
+    let err = state
+        .apply(
+            &data,
+            side,
+            Order::DetachTrucks {
+                piece: unit,
+                trucks: one_of(trucks),
+                cargo: Stock::default(),
+            },
+        )
+        .unwrap_err();
+    assert_eq!(err.case, "53.23");
+}
+
+#[test]
+fn a_dump_costs_cp_and_stores_and_holds_to_capacity_54_13() {
+    let data = data();
+    let mut state = organisation(&data);
+    let side = state.to_act().unwrap();
+    let (unit, _) = trucker(&state);
+    let at = state.pieces[&unit].location.clone();
+    for d in state.dumps_at(side, &at) {
+        state.pieces.get_mut(&d).unwrap().location = crate::piece::Location::Eliminated;
+        let gone = state.logistics.dumps.remove(&d).unwrap();
+        state
+            .logistics
+            .ledger
+            .get_mut(&side)
+            .unwrap()
+            .lost
+            .add(gone);
+    }
+    let lot = state.logistics.lots.get_mut(&unit).unwrap();
+    let extra = 20u32.saturating_sub(lot.cargo.stores);
+    lot.cargo.stores += extra;
+    state
+        .logistics
+        .ledger
+        .get_mut(&side)
+        .unwrap()
+        .received
+        .stores += extra;
+    let events = state
+        .apply(
+            &data,
+            side,
+            Order::BuildDump {
+                piece: unit.clone(),
+                dummy: false,
+            },
+        )
+        .unwrap();
+    assert_eq!(state.pieces[&unit].cp_spent, Cp::whole(3));
+    let dump = events
+        .iter()
+        .find_map(|e| match e {
+            Event::DumpBuilt { piece, .. } => Some(piece.clone()),
+            _ => None,
+        })
+        .unwrap();
+    let ammo = state.logistics.lots[&unit].cargo.ammo;
+    assert!(ammo > 0);
+    state
+        .apply(
+            &data,
+            side,
+            Order::TransferSupply {
+                from: Source::Trucks(unit.clone()),
+                to: dump.clone(),
+                supply: Supply::Ammo,
+                points: ammo,
+            },
+        )
+        .unwrap();
+    assert_eq!(state.logistics.dumps[&dump].ammo, ammo);
+    state.check_invariants(&data).unwrap();
+    // A captured dump hex is never over its chart's figure from here.
+    let cap = state
+        .dump_capacity(&data, &at, Supply::Ammo)
+        .unwrap_or(u32::MAX);
+    assert!(cap >= 1500);
+
+    state
+        .apply(
+            &data,
+            side,
+            Order::BlowDump {
+                piece: unit,
+                dump: dump.clone(),
+                extra: 0,
+            },
+        )
+        .map_or_else(|e| assert_eq!(e.case, "54.14"), |_| ());
+    state.check_invariants(&data).unwrap();
+}
+
+#[test]
+fn blowing_a_dump_destroys_a_share_of_each_supply_54_14() {
+    let data = data();
+    let mut state = organisation(&data);
+    let side = state.to_act().unwrap();
+    let dump = state
+        .pieces
+        .values()
+        .find(|p| p.side == side && p.kind == PieceKind::Dump && p.hex().is_some())
+        .unwrap()
+        .id
+        .clone();
+    let at = state.pieces[&dump].location.clone();
+    let unit = state
+        .pieces
+        .values()
+        .find(|p| {
+            p.side == side
+                && p.kind == PieceKind::Combat
+                && p.toe > 0
+                && !state.is_gun_unit(&data, p)
+                && p.hex().is_some()
+                && state.base_cpa(p).is_some()
+        })
+        .unwrap()
+        .id
+        .clone();
+    state.pieces.get_mut(&unit).unwrap().location = at;
+    let cpa = state.base_cpa(&state.pieces[&unit]).unwrap();
+    let before = state.logistics.dumps[&dump];
+    let order = Order::BlowDump {
+        piece: unit.clone(),
+        dump: dump.clone(),
+        extra: 1,
+    };
+    let events = state.apply(&data, side, order.clone()).unwrap();
+    assert_eq!(state.pieces[&unit].cp_spent, Cp::whole(cpa.div_ceil(3) * 2));
+    let percent = events
+        .iter()
+        .find_map(|e| match e {
+            Event::DumpBlown { percent, .. } => Some(*percent),
+            _ => None,
+        })
+        .unwrap();
+    let after = state.logistics.dumps[&dump];
+    assert_eq!(after.ammo, before.ammo - before.ammo * percent / 100);
+    state.check_invariants(&data).unwrap();
+    // One attempt on a dump each Player-Turn.
+    let err = state.apply(&data, side, order).unwrap_err();
+    assert_eq!(err.case, "54.14");
+}
+
+#[test]
+fn a_captured_convoy_s_load_is_lost_53_11() {
+    let data = data();
+    let mut state = game(&data);
+    let convoy = state
+        .pieces
+        .values()
+        .find(|p| p.kind == PieceKind::Convoy && p.side == Side::Axis)
+        .unwrap()
+        .id
+        .clone();
+    // It goes over to the Commonwealth's mercy.
+    let hex = state
+        .pieces
+        .values()
+        .find_map(|p| p.hex().cloned())
+        .unwrap();
+    let load = state.logistics.lots[&convoy].cargo;
+    let lost = state.logistics.ledger[&Side::Axis].lost;
+    let mut events = Vec::new();
+    state.capture(&convoy, Side::Cw, &hex, &mut events);
+    state.settle_logistics(&data, &mut events);
+    assert!(!state.logistics.lots.contains_key(&convoy));
+    assert_eq!(
+        state.logistics.ledger[&Side::Axis].lost.ammo,
+        lost.ammo + load.ammo
+    );
+    state.check_logistics(&data).unwrap();
+}
+
+#[test]
+fn what_a_convoy_carried_takes_its_cp_with_it_53_25() {
+    let data = data();
+    let mut state = organisation(&data);
+    let side = state.to_act().unwrap();
+    let (unit, trucks) = trucker(&state);
+    let events = state
+        .apply(
+            &data,
+            side,
+            Order::DetachTrucks {
+                piece: unit,
+                trucks: one_of(trucks),
+                cargo: Stock::default(),
+            },
+        )
+        .unwrap();
+    let convoy = events
+        .iter()
+        .find_map(|e| match e {
+            Event::TrucksMoved { to, .. } => Some(to.clone()),
+            _ => None,
+        })
+        .unwrap();
+    let load = state.logistics.lots[&convoy].cargo;
+    let what = if load.fuel > 0 {
+        Supply::Fuel
+    } else {
+        Supply::Ammo
+    };
+    assert!(load.get(what) > 0, "{load:?}");
+    let hex = state.pieces[&convoy].hex().unwrap().clone();
+    state.pieces.get_mut(&convoy).unwrap().cp_spent = Cp::whole(20);
+    state.clock.phase = crate::clock::Phase::TruckConvoy;
+    state.clock.half = Some(crate::clock::Half::A);
+    let side_in_h = state.phasing().unwrap();
+    if side_in_h != side {
+        state.clock.half = Some(crate::clock::Half::B);
+    }
+    // A dump in the hex to unload into, laid out for the test.
+    let at = crate::piece::Location::Hex(hex);
+    let dump = state
+        .dumps_at(side, &at)
+        .first()
+        .cloned()
+        .unwrap_or_else(|| {
+            let id = PieceId::supply(side, 999);
+            state.pieces.insert(
+                id.clone(),
+                crate::setup::supply_piece(side, PieceKind::Dump, id.clone(), at.clone(), None),
+            );
+            state.logistics.dumps.insert(id.clone(), Stock::default());
+            id
+        });
+    state
+        .apply(
+            &data,
+            side,
+            Order::TransferSupply {
+                from: Source::Trucks(convoy.clone()),
+                to: dump.clone(),
+                supply: what,
+                points: 1,
+            },
+        )
+        .unwrap();
+    assert_eq!(state.pieces[&convoy].cp_spent, Cp::whole(22), "53.24");
+    assert_eq!(state.logistics.freight[&dump], Cp::whole(22));
+    state.check_logistics(&data).unwrap();
+}
+
+#[test]
+fn only_cairo_and_alexandria_supply_without_limit_r_190() {
+    let data = data();
+    let mut state = organisation(&data);
+    let axis = state.to_act().unwrap();
+    state.apply(&data, axis, Order::Pass).unwrap();
+    let side = state.to_act().unwrap();
+    assert_eq!(side, Side::Cw);
+    let (unit, _) = trucker(&state);
+    let order = Order::TransferSupply {
+        from: Source::Base,
+        to: unit.clone(),
+        supply: Supply::Stores,
+        points: 1,
+    };
+    let err = state.apply(&data, side, order.clone()).unwrap_err();
+    assert_eq!(err.case, "57.0");
+    let cairo = data.map.place("cairo").unwrap().hex.clone();
+    state.pieces.get_mut(&unit).unwrap().location = crate::piece::Location::Hex(cairo);
+    // Make room on its trucks.
+    let load = std::mem::take(&mut state.logistics.lots.get_mut(&unit).unwrap().cargo);
+    state
+        .logistics
+        .ledger
+        .get_mut(&side)
+        .unwrap()
+        .lost
+        .add(load);
+    let received = state.logistics.ledger[&side].received.stores;
+    state.apply(&data, side, order).unwrap();
+    assert_eq!(state.logistics.ledger[&side].received.stores, received + 1);
+    state.check_logistics(&data).unwrap();
 }

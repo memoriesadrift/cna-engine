@@ -392,6 +392,17 @@ impl TryFrom<UnitEntryRaw> for UnitEntry {
     }
 }
 
+/// A block of second- and third-line truck points and where it sets up.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TruckBlock {
+    pub placement: Placement,
+    #[serde(default)]
+    pub trucks: Trucks,
+    /// `any`, or what the points are for (59.61: `air-facility`).
+    #[serde(default, rename = "use")]
+    pub purpose: String,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Trucks {
     #[serde(default)]
@@ -468,6 +479,9 @@ pub struct SideSetup {
     pub deployments: Vec<Deployment>,
     #[serde(default)]
     pub supply: Vec<SupplyBlock>,
+    /// Second- and third-line truck points (59.44): the Logistics Game's.
+    #[serde(default)]
+    pub trucks: Vec<TruckBlock>,
     /// The repair facilities that exist at the start; none listed means
     /// 22.31's own list (R-099).
     #[serde(default)]
@@ -1118,6 +1132,7 @@ impl Scenario {
         static EMPTY: SideSetup = SideSetup {
             deployments: Vec::new(),
             supply: Vec::new(),
+            trucks: Vec::new(),
             repair: Vec::new(),
             reinforcements: Vec::new(),
             special: Vec::new(),

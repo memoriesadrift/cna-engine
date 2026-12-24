@@ -26,6 +26,37 @@ pub enum Order {
     /// Set-up: `points` of the side's unattached motorisation points go
     /// to `hex`, one the scenario lists for them (61.72, R-160).
     PlaceMotorisation { hex: HexId, points: u32 },
+    /// Logistics Game: move supplies between holders in one hex, in
+    /// phase C or by a convoy in phase H (53.24).
+    TransferSupply {
+        from: crate::logistics::Source,
+        to: PieceId,
+        supply: crate::logistics::Supply,
+        points: u32,
+    },
+    /// Logistics Game, phase C: trucks leave a unit or convoy as a convoy
+    /// of their own (53.11).
+    DetachTrucks {
+        piece: PieceId,
+        trucks: crate::logistics::TruckPoints,
+        #[serde(default)]
+        cargo: crate::logistics::Stock,
+    },
+    /// Logistics Game, phase C: a convoy joins a unit or another convoy.
+    AttachTrucks { convoy: PieceId, piece: PieceId },
+    /// Logistics Game, phase C: lay out a supply dump (54.11, R-018).
+    BuildDump {
+        piece: PieceId,
+        #[serde(default)]
+        dummy: bool,
+    },
+    /// Logistics Game: try to blow up a dump (54.14).
+    BlowDump {
+        piece: PieceId,
+        dump: PieceId,
+        #[serde(default)]
+        extra: u8,
+    },
     /// Set-up, Logistics Game: what `piece`'s first-line trucks start
     /// with, in place of what they hold (59.45).
     LoadTrucks {
