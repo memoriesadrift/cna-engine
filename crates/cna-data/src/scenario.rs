@@ -1048,7 +1048,7 @@ fn read_value(src: &dyn Source, slug: &str) -> Result<Value> {
 }
 
 /// The file as a JSON object with its parent's blocks filled in.
-fn read_merged(src: &dyn Source, slug: &str, depth: u8) -> Result<Value> {
+pub(crate) fn read_merged(src: &dyn Source, slug: &str, depth: u8) -> Result<Value> {
     if depth > 8 {
         bail!("scenario {slug}: extends chain too deep");
     }
@@ -1135,12 +1135,16 @@ impl Scenario {
     /// of the same name, and `adds` appends. Only `supply` is such a block
     /// today. A scenario with no such abstraction is returned unchanged.
     pub fn land_only(&self) -> Scenario {
+        self.abstracted(false)
+    }
+
+    /// `land_only` for the game played with the Air Game (`air_game`):
+    /// `abstractions.logistics` then, the Land and Air Games without the
+    /// Logistics Game (33.0, 47.0), in place of
+    /// `abstractions.air_and_logistics`.
+    pub fn abstracted(&self, air_game: bool) -> Scenario {
         let mut s = self.clone();
-        let Some(abs) = self
-            .abstractions
-            .as_ref()
-            .and_then(|a| a.air_and_logistics.as_ref())
-        else {
+        let Some(abs) = self.abstraction(air_game) else {
             return s;
         };
         for (side, over) in &abs.replaces {
@@ -1158,6 +1162,16 @@ impl Scenario {
             }
         }
         s
+    }
+
+    /// The abstraction block a game without the Logistics Game applies.
+    pub fn abstraction(&self, air_game: bool) -> Option<&Abstraction> {
+        let abs = self.abstractions.as_ref()?;
+        if air_game {
+            abs.logistics.as_ref()
+        } else {
+            abs.air_and_logistics.as_ref()
+        }
     }
 }
 
