@@ -413,7 +413,8 @@ fn control(data: &Data, state: &GameState, c: &Control, report: &mut VictoryRepo
             objective: name,
             hexes: vec![hex.clone()],
             holder: Some(holder),
-            points: i32::from(holder == c.counted),
+            // Each row is a hex for its holder, so the rows add up to the totals.
+            points: 1,
             unsupplied: Vec::new(),
         });
     }
