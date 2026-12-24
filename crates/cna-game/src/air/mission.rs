@@ -79,6 +79,7 @@ impl GameState {
         fuelled
             && match m {
                 Mission::Transfer { .. } => true,
+                Mission::Transport { .. } => refitted && t.lift > 0,
                 Mission::Bomb { .. } => refitted && armed && t.can.bomb,
                 Mission::Strafe { .. } => refitted && armed && t.can.strafe,
                 Mission::Recon { .. } => refitted && armed && t.can.recon,
@@ -141,7 +142,7 @@ impl GameState {
             Mission::Strafe {
                 target: StrafeTarget::Port { hex },
             } => self.air_ground_target(data, &BombTarget::Port { hex: hex.clone() }),
-            Mission::Transfer { to } => self
+            Mission::Transfer { to } | Mission::Transport { to, .. } => self
                 .air_ref()
                 .facilities
                 .get(to)
@@ -243,6 +244,7 @@ impl GameState {
         let mut sent: BTreeMap<&str, u32> = BTreeMap::new();
         let mut busy: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
         let mut bombed: BTreeSet<HexId> = BTreeSet::new();
+        let mut carried: BTreeSet<&PieceId> = BTreeSet::new();
         for s in sorties {
             if let Mission::Bomb { .. } = s.mission
                 && let Site::Hex(h) = self.air_target(data, side, &s.mission)?
@@ -287,6 +289,18 @@ impl GameState {
                 && bombed.contains(hex)
             {
                 return Err(refuse("42.25", "no reconnaissance over a hex being bombed"));
+            }
+            if let Mission::Transport { to, unit } = &s.mission {
+                self.air_cargo(data, side, unit, f.at.hex())?;
+                if to == &s.from || air.facilities[to].at.hex().is_none() {
+                    return Err(refuse(
+                        "42.32",
+                        "units are flown to another field on the map",
+                    ));
+                }
+                if !carried.insert(unit) {
+                    return Err(refuse("42.32", format!("{unit} flies once")));
+                }
             }
             if let Site::Hex(h) = &target
                 && self.air_storm(h)
@@ -341,6 +355,16 @@ impl GameState {
                     return Err(refuse(
                         "34.11",
                         format!("{distance} hexes is past the range of {}", t.name),
+                    ));
+                }
+            }
+            if let Mission::Transport { unit, .. } = &s.mission {
+                let lift: u32 = picks.iter().map(|id| self.air_type(data, *id).lift).sum();
+                let load = self.pieces[unit].toe * 4;
+                if lift < load {
+                    return Err(refuse(
+                        "42.31",
+                        format!("{unit} needs more than these {} planes", picks.len()),
                     ));
                 }
             }
@@ -445,6 +469,7 @@ impl GameState {
                 planes: f.planes.len() as u32,
             }));
         }
+        self.air_transport(&flights, events);
         self.air_reconnaissance(data, &flights, events);
         self.air_attacks(data, &flights, &airborne, events);
         self.air_return(data, &flights, events);

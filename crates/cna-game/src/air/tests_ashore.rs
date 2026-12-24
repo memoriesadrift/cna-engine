@@ -1,0 +1,273 @@
+//! SGSUs on the ground (35.12, 35.27), air transport (42.3), and barrage
+//! and raids against air facilities (12.54, 27.53, 27.54, 36.14).
+
+use super::tests::{data, game, hex};
+use super::tests_ground::reseeded;
+use super::*;
+use crate::order::Order;
+use crate::piece::{Location, PieceId, PieceKind};
+
+/// Moves every unit of `side` but `keep` away from the map, so a case
+/// sets its own ground.
+fn clear(state: &mut GameState, side: Side, keep: &PieceId) {
+    for p in state.pieces.values_mut() {
+        if p.side == side && &p.id != keep {
+            p.location = Location::Eliminated;
+        }
+    }
+}
+
+fn a_unit(state: &GameState, side: Side) -> PieceId {
+    state
+        .pieces
+        .values()
+        .find(|p| {
+            p.side == side
+                && p.kind == PieceKind::Combat
+                && p.toe > 0
+                && p.hex().is_some()
+                && state.infantry_battalion(data(), p)
+        })
+        .expect("a battalion")
+        .id
+        .clone()
+}
+
+fn put(state: &mut GameState, id: &PieceId, at: &HexId) {
+    state.pieces.get_mut(id).unwrap().location = Location::Hex(at.clone());
+}
+
+/// An SGSU of `side` with a squadron, at a map facility outside a city.
+fn an_sgsu(state: &GameState, side: Side) -> (String, String, HexId) {
+    let air = state.air_ref();
+    air.sgsus
+        .iter()
+        .filter(|(_, g)| g.side == side && g.squadron.is_some())
+        .find_map(|(id, g)| {
+            let at = air.facilities.get(&g.facility)?.at.hex()?;
+            let city = data().map.hex(at)?.terrain == cna_data::map::Terrain::MajorCity;
+            (!city).then(|| (id.clone(), g.facility.clone(), at.clone()))
+        })
+        .expect("an SGSU on the map")
+}
+
+#[test]
+fn an_sgsu_reacts_from_an_enemy_that_comes_next_to_it_35_12() {
+    let mut state = game(1);
+    state.air_mut().unconfirmed.clear();
+    let (sgsu, field, at) = an_sgsu(&state, Side::Axis);
+    let enemy = a_unit(&state, Side::Cw);
+    let next = data().map.neighbours(&at)[0].clone();
+    clear(&mut state, Side::Axis, &PieceId::from("none".to_owned()));
+    clear(&mut state, Side::Cw, &enemy);
+    put(&mut state, &enemy, &next);
+    let mut events = Vec::new();
+    state.air_after_order(data(), &mut events);
+    let g = &state.air_ref().sgsus[&sgsu];
+    assert_ne!(g.facility, field, "{events:?}");
+    let now = state.air_sgsu_hex(g).expect("on the map");
+    assert!(!data().map.adjacent(&now, &next) && now != next);
+    state.air_check().unwrap();
+}
+
+#[test]
+fn an_sgsu_with_nowhere_to_go_is_lost_and_its_planes_captured_35_27() {
+    let mut state = game(1);
+    state.air_mut().unconfirmed.clear();
+    let (sgsu, field, at) = an_sgsu(&state, Side::Axis);
+    let squadron = state.air_ref().sgsus[&sgsu].squadron.clone().unwrap();
+    let enemy = a_unit(&state, Side::Cw);
+    clear(&mut state, Side::Axis, &PieceId::from("none".to_owned()));
+    clear(&mut state, Side::Cw, &enemy);
+    put(&mut state, &enemy, &data().map.neighbours(&at)[0].clone());
+    // Hemmed in: it has moved as far as it may this stage.
+    state.air_mut().sgsus.get_mut(&sgsu).unwrap().moved = true;
+    // No plane gets away by emergency flight first.
+    for a in state.air_mut().aircraft.values_mut() {
+        if a.facility == field {
+            a.fuelled = false;
+        }
+    }
+    let mut events = Vec::new();
+    state.air_after_order(data(), &mut events);
+    let air = state.air_ref();
+    assert!(!air.sgsus.contains_key(&sgsu), "{events:?}");
+    assert!(
+        air.aircraft
+            .values()
+            .filter(|a| a.squadron == squadron && a.facility == field)
+            .all(|a| a.condition == Condition::Captured)
+    );
+}
+
+#[test]
+fn an_sgsu_moves_in_the_truck_convoy_phase_within_its_cpa_35_12() {
+    let mut state = game(1);
+    state.air_mut().unconfirmed.clear();
+    let (sgsu, _, at) = an_sgsu(&state, Side::Axis);
+    let near = data().map.neighbours(&at)[0].clone();
+    let order = AirOrder::MoveSgsu {
+        sgsu: sgsu.clone(),
+        to: near.clone(),
+    };
+    state.clock.phase = crate::clock::Phase::MovementCombat;
+    assert_eq!(
+        state
+            .air_move_sgsu(data(), Side::Axis, &sgsu, &near)
+            .unwrap_err()
+            .case,
+        "35.12"
+    );
+    state.clock.phase = crate::clock::Phase::TruckConvoy;
+    state.pending = None;
+    state.player_a = Some(Side::Axis);
+    state.clock.half = Some(crate::clock::Half::A);
+    state.apply(data(), Side::Axis, Order::Air(order)).unwrap();
+    assert_eq!(
+        state.air_sgsu_hex(&state.air_ref().sgsus[&sgsu]),
+        Some(near)
+    );
+    // Once a phase, and never across the desert.
+    let far = hex("E3613");
+    assert!(
+        state
+            .air_move_sgsu(data(), Side::Axis, &sgsu, &far)
+            .is_err()
+    );
+}
+
+#[test]
+fn transports_carry_infantry_between_facilities_42_3() {
+    let mut state = game(1);
+    state.air_mut().unconfirmed.clear();
+    let unit = a_unit(&state, Side::Axis);
+    // Every S.M.81 at one airfield, and the battalion with them.
+    let ids: Vec<u32> = state
+        .air_ref()
+        .aircraft
+        .iter()
+        .filter(|(_, a)| a.type_id == "aircraft:it:s-m-81-pipistrello")
+        .map(|(id, _)| *id)
+        .collect();
+    let squadron = state.air_ref().aircraft[&ids[0]].squadron.clone();
+    // They start off the map: brought up to El Adem, ready to go.
+    let from = "C4507".to_owned();
+    for a in state.air_mut().aircraft.values_mut() {
+        if a.squadron == squadron {
+            a.facility = from.clone();
+            a.fuelled = true;
+            a.refitted = true;
+        }
+    }
+    state.weather = crate::state::Weather::Normal;
+    let at = state.air_ref().facilities[&from].at.hex().unwrap().clone();
+    let count = 4;
+    let (to, there) = state
+        .air_ref()
+        .facilities
+        .iter()
+        .filter_map(|(id, f)| (f.side == Side::Axis).then_some((id.clone(), f.at.hex()?.clone())))
+        .find(|(id, h)| {
+            id != &from
+                && data()
+                    .map
+                    .distance(&at, h, 200)
+                    .is_some_and(|d| d > 2 && d <= 60)
+        })
+        .expect("another field in range");
+    put(&mut state, &unit, &at);
+    {
+        let p = state.pieces.get_mut(&unit).unwrap();
+        p.motorised = 0;
+        p.toe = 3;
+        p.weapons.clear();
+        p.cp_spent = cna_data::cp::Cp::ZERO;
+    }
+    let sortie = Sortie {
+        squadron,
+        from,
+        count,
+        mission: Mission::Transport {
+            to: to.clone(),
+            unit: unit.clone(),
+        },
+    };
+    // Two planes cannot lift three points.
+    let mut small = sortie.clone();
+    small.count = 2;
+    assert_eq!(
+        state
+            .plan_flights(data(), Side::Axis, &[small])
+            .map(|_| ())
+            .unwrap_err()
+            .case,
+        "42.31"
+    );
+    let flights = state
+        .plan_flights(data(), Side::Axis, std::slice::from_ref(&sortie))
+        .unwrap();
+    let mut events = Vec::new();
+    state.air_transport(&flights, &mut events);
+    assert_eq!(state.pieces[&unit].hex(), Some(&there));
+    // 42.34: no voluntary movement that stage.
+    assert_eq!(state.air_pin(&unit), Some(PinLevel::Frozen));
+    state.air_start_stage();
+    assert_eq!(state.air_pin(&unit), None);
+}
+
+#[test]
+fn a_barrage_on_an_airfield_uses_raw_points_on_its_rows_12_54() {
+    let base = game(1);
+    let field = "C4507".to_owned(); // El Adem
+    let mut lost = false;
+    for seed in 0..40 {
+        let mut state = reseeded(&base, seed);
+        let before = state.air_ref().facilities[&field].level;
+        let mut events = Vec::new();
+        state.air_shell(data(), &field, Side::Cw, 60, &mut events);
+        let after = state.air_ref().facilities[&field].level;
+        assert!(after <= before);
+        lost |= after < before;
+    }
+    assert!(lost);
+}
+
+#[test]
+fn a_raider_may_cripple_an_unguarded_airfield_once_a_turn_27_53() {
+    let mut crippled = false;
+    let base = game(1);
+    for seed in 0..20 {
+        let mut state = reseeded(&base, seed);
+        state.air_mut().unconfirmed.clear();
+        let field = "C4507".to_owned();
+        let at = hex("C4507");
+        let id = a_unit(&state, Side::Cw);
+        clear(&mut state, Side::Cw, &id);
+        clear(&mut state, Side::Axis, &PieceId::from("none".to_owned()));
+        put(&mut state, &id, &data().map.neighbours(&at)[0].clone());
+        {
+            let p = state.pieces.get_mut(&id).unwrap();
+            p.kind = PieceKind::Raider;
+            p.cp_spent = cna_data::cp::Cp::ZERO;
+        }
+        state.clock.phase = crate::clock::Phase::MovementCombat;
+        state.clock.segment = Some(crate::clock::Segment::Movement);
+        state.clock.half = Some(crate::clock::Half::A);
+        state.player_a = Some(Side::Cw);
+        state.pending = None;
+        let before = state.air_ref().facilities[&field].level;
+        let mut events = Vec::new();
+        state
+            .air_raid(data(), Side::Cw, &id, &field, false, &mut events)
+            .unwrap();
+        crippled |= state.air_ref().facilities[&field].level + 1 == before;
+        assert_eq!(
+            state
+                .air_raid(data(), Side::Cw, &id, &field, false, &mut events)
+                .unwrap_err()
+                .case,
+            "27.53"
+        );
+    }
+    assert!(crippled);
+}

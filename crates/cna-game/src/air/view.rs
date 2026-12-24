@@ -37,7 +37,16 @@ pub(crate) fn view(state: &GameState, data: &Data, viewer: Option<Side>, open: b
         .sgsus
         .iter()
         .filter(|(_, g)| mine(g.side))
-        .map(|(id, g)| json!({"id": id, "side": g.side, "facility": g.facility, "squadron": g.squadron}))
+        .map(|(id, g)| {
+            json!({
+                "id": id,
+                "side": g.side,
+                "facility": g.facility,
+                "squadron": g.squadron,
+                "hex": state.air_sgsu_hex(g),
+                "moved": g.moved,
+            })
+        })
         .collect();
     let committed: Map<String, Value> = air
         .committed

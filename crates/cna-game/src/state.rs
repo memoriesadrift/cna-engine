@@ -994,6 +994,7 @@ impl GameState {
             (Some(Pending::Air { .. }), Order::Air(a)) => self.air_order(data, player, Some(a)),
             (Some(Pending::Air { .. }), Order::Pass) => self.air_order(data, player, None),
             (Some(Pending::Air { .. }), _) => Err(self.pending_refusal().expect("pending")),
+            (None, Order::Air(a)) => self.air_now(data, player, a),
             (_, Order::Air(_)) => Err(Illegal::new("33.0", "no air step is pending")),
             (Some(Pending::DeclareZoc { .. }), Order::DeclareZoc { exerting }) => {
                 self.declare_zoc(data, player, exerting)

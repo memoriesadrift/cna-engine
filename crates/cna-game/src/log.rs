@@ -176,6 +176,7 @@ impl GameState {
             ids.piece("a barrage plot", &fire.piece)?;
             // A blind target (R-182) names its hex, not a piece.
             match crate::blind::parse_blind(&fire.target) {
+                _ if fire.target.to_string().starts_with("facility:") => {}
                 Some((h, _, _)) => ids.hex("a barrage plot", &h)?,
                 None => ids.piece("a barrage plot", &fire.target)?,
             }

@@ -267,10 +267,12 @@ it on does not do:
 | Engineers clearing harbour mines (55.27) | mines stay |
 | The water pipeline as a target (41.38) | none: this game has no water (32.11) and no pipeline but the railway's |
 | Strafing armour (40.5) | not offered |
-| Transport missions and airdrops (42.3–42.4) | not offered |
-| SGSUs moving on the ground and reacting (35.12) | an SGSU stays where set-up put it, and is eliminated when an enemy combat unit occupies its facility |
+| Airdrops (42.4) | none: no airborne unit is in this scenario |
+| Transports carrying anything but troops (42.31, 47.35) | only infantry without trucks, motorcycle and airborne units fly (slice 5 for supplies) |
+| An SGSU reacting to the enemy (35.12) | the engine drives it to the nearest friendly facility it can, else one hex clear, as soon as an enemy combat unit stands next to it; the owner does not choose. Its Capability Point Allowance is in no table: a medium truck's 30 stands in |
 | Captured aircraft used by the captor (35.27) | they are lost |
-| Barrage and desert raiders damaging facilities (36.14–36.15), building and repairing them | only bombing lowers a facility's level |
+| A barrage on a facility with no enemy unit beside it (12.54) | a barrage step only opens where units face each other, so it cannot be fired then. Roads, railways and fortifications are not barraged |
+| Building and repairing air facilities (§24, 36.2) | a damaged facility stays damaged |
 | Emergency flight's choices (37.3x) | taken by the engine as an enemy combat unit comes next to the facility: once a stage, to the nearest friendly facility within double range |
 | A reconnoitred player's licence to misstate TOE strength by two (42.24) | the true strength is reported |
 | The attacker's choice of which planes and pilots; mixed-type squadrons (35.2) | squadrons are formed one type each by the engine; the lowest-numbered fit planes fly |

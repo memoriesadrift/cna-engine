@@ -253,6 +253,8 @@ impl Builder<'_> {
                 squadron,
                 refuelled: 0,
                 armed: 0,
+                at: None,
+                moved: false,
                 refitted: 0,
             },
         );
@@ -370,6 +372,8 @@ pub(crate) fn build(data: &Data) -> Result<AirState> {
             recovering: Vec::new(),
             pilots_lost: BTreeMap::new(),
             malta_aa: 0,
+            flown_in: BTreeSet::new(),
+            raided: BTreeSet::new(),
             ports: BTreeMap::new(),
             roads_cut: BTreeSet::new(),
             rail_cut: BTreeSet::new(),

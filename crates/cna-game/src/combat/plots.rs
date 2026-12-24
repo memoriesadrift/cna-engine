@@ -157,7 +157,13 @@ impl GameState {
             let p = self.own_piece(player, &f.piece, "12.2x")?;
             // R-182: a numbered target is checked by its hex alone, and
             // every refusal names the number, never the unit behind it.
+            // 12.54: an enemy air facility is named `facility:<hex>`.
+            let field = self.air_shell_target(player, &f.target);
             let blind = match self.named(player, &f.target) {
+                _ if field.is_some() => {
+                    self.check_shell(data, p, field.as_deref().expect("just seen"))?;
+                    true
+                }
                 Named::Unit(id) => {
                     if self.pieces.get(&id).is_some_and(|t| t.side != player)
                         && !self.may_name(player, &id)

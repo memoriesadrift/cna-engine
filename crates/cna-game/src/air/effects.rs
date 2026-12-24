@@ -35,6 +35,10 @@ struct Raid {
 impl GameState {
     /// What bombing forbids `id` now, if anything.
     pub fn air_pin(&self, id: &PieceId) -> Option<PinLevel> {
+        // 42.34: a unit flown this stage may defend but moves no further.
+        if self.air.as_ref()?.flown_in.contains(id) {
+            return Some(PinLevel::Frozen);
+        }
         if !self.air.as_ref()?.pinned.contains(id) {
             return None;
         }
@@ -412,7 +416,12 @@ impl GameState {
     }
 
     /// Up to `planes` of those on the ground at `facility` destroyed.
-    fn air_destroy_grounded(&mut self, facility: &str, planes: u32, airborne: &BTreeSet<u32>) {
+    pub(super) fn air_destroy_grounded(
+        &mut self,
+        facility: &str,
+        planes: u32,
+        airborne: &BTreeSet<u32>,
+    ) {
         let hit: Vec<u32> = self
             .air_ref()
             .aircraft
@@ -431,7 +440,12 @@ impl GameState {
 
     /// 36.14, 41.36: the levels lost, and a tenth of the planes on the
     /// ground for each, rounded down: two levels take a fifth.
-    fn air_damage_facility(&mut self, facility: &str, levels: u32, airborne: &BTreeSet<u32>) {
+    pub(super) fn air_damage_facility(
+        &mut self,
+        facility: &str,
+        levels: u32,
+        airborne: &BTreeSet<u32>,
+    ) {
         let grounded = self
             .air_ref()
             .aircraft
@@ -481,6 +495,7 @@ impl GameState {
             .iter()
             .filter_map(|(id, f)| Some((id.clone(), f.side, f.at.hex()?.clone())))
             .collect();
+        self.air_sgsus_react(data, events);
         for (id, side, hex) in at_hex {
             let units = |s: Side| {
                 self.pieces

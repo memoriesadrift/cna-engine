@@ -5,6 +5,7 @@
 //! (38.x). Slices 1 and 2 of the Air Game: no air combat, no flak and no
 //! strategic air war yet (`NOT_SIMULATED.md`).
 
+mod ashore;
 mod effects;
 pub mod flight;
 mod ground;
@@ -15,6 +16,8 @@ pub(crate) mod view;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_ashore;
 #[cfg(test)]
 mod tests_ground;
 
@@ -120,6 +123,13 @@ pub struct Sgsu {
     pub armed: u32,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub refitted: u32,
+    /// Where it stands when it is at no facility (35.12); `facility` is
+    /// empty then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<HexId>,
+    /// Driven this OpStage.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub moved: bool,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -231,6 +241,11 @@ pub enum Mission {
     Recon {
         hex: HexId,
     },
+    /// Carry a unit to a friendly facility (42.3).
+    Transport {
+        to: String,
+        unit: PieceId,
+    },
 }
 
 /// `count` planes of one squadron from one facility on one mission.
@@ -278,6 +293,18 @@ pub enum AirOrder {
     },
     /// All the maintenance that can be done, squadron by squadron.
     MaintainAll,
+    /// An SGSU drives, in the truck convoy phase (35.12).
+    MoveSgsu {
+        sgsu: String,
+        to: HexId,
+    },
+    /// A raider attacks a facility, or its planes (27.53, 27.54).
+    Raid {
+        raider: PieceId,
+        facility: String,
+        #[serde(default)]
+        planes: bool,
+    },
 }
 
 /// The step of the air phase a side is asked for.
@@ -363,6 +390,34 @@ pub enum AirEvent {
         hex: HexId,
         railway: bool,
     },
+    /// An SGSU drove, or reacted away from the enemy (35.12).
+    SgsuMoved {
+        side: Side,
+        sgsu: String,
+        to: HexId,
+    },
+    /// An SGSU caught was eliminated, its planes captured (35.27).
+    SgsuLost {
+        side: Side,
+        sgsu: String,
+        planes: u32,
+    },
+    /// A unit flown to a facility (42.3).
+    Carried {
+        side: Side,
+        unit: PieceId,
+        to: HexId,
+    },
+    /// A desert raid on an air facility (27.53, 27.54).
+    Raided {
+        side: Side,
+        raider: PieceId,
+        facility: String,
+        die: u8,
+        levels: u32,
+        planes: u32,
+        raider_lost: bool,
+    },
     /// A facility has been occupied (36.15); `side` is who lost it.
     Overrun {
         side: Side,
@@ -384,7 +439,11 @@ impl AirEvent {
             | AirEvent::CrashLanded { side, .. }
             | AirEvent::EmergencyFlight { side, .. }
             | AirEvent::Overrun { side, .. }
-            | AirEvent::Repaired { side, .. } => *side,
+            | AirEvent::Repaired { side, .. }
+            | AirEvent::SgsuMoved { side, .. }
+            | AirEvent::SgsuLost { side, .. }
+            | AirEvent::Carried { side, .. }
+            | AirEvent::Raided { side, .. } => *side,
         }
     }
 
@@ -398,6 +457,8 @@ impl AirEvent {
                 | AirEvent::Strafed { .. }
                 | AirEvent::Overrun { .. }
                 | AirEvent::Repaired { .. }
+                | AirEvent::SgsuLost { .. }
+                | AirEvent::Raided { .. }
         )
     }
 }
@@ -433,6 +494,13 @@ pub struct AirState {
     pub recovering: Vec<Recovering>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub pilots_lost: BTreeMap<Side, u32>,
+    /// Units flown this OpStage, which move no further (42.34).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub flown_in: BTreeSet<PieceId>,
+    /// Facilities raided this Game-Turn, and whether for their planes
+    /// (27.53, 27.54).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub raided: BTreeSet<(String, bool)>,
     /// What bombing and mining have done to ports (41.39).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ports: BTreeMap<HexId, Port>,
@@ -579,6 +647,7 @@ impl GameState {
     /// The new OpStage's bookkeeping.
     pub(crate) fn air_start_stage(&mut self) {
         let turn = self.clock.game_turn;
+        let stage = self.clock.stage;
         let Some(air) = self.air.as_deref_mut() else {
             return;
         };
@@ -601,6 +670,13 @@ impl GameState {
             f.busy.clear();
         }
         air.recover_ports();
+        air.flown_in.clear();
+        if stage == 1 {
+            air.raided.clear();
+        }
+        for g in air.sgsus.values_mut() {
+            g.moved = false;
+        }
         air.pinned.clear();
         air.forts_hit.clear();
         air.scrambled_out.clear();
@@ -619,6 +695,31 @@ impl GameState {
     }
 
     /// Any air order, and `Pass` while an air step is pending.
+    /// The air orders given outside the air phase.
+    pub(crate) fn air_now(
+        &mut self,
+        data: &Data,
+        player: Side,
+        order: &AirOrder,
+    ) -> Result<Vec<Event>, Illegal> {
+        if self.air.is_none() {
+            return Err(Illegal::new("33.0", "this game has no Air Game"));
+        }
+        match order {
+            AirOrder::MoveSgsu { sgsu, to } => self.air_move_sgsu(data, player, sgsu, to),
+            AirOrder::Raid {
+                raider,
+                facility,
+                planes,
+            } => {
+                let mut events = Vec::new();
+                self.air_raid(data, player, raider, facility, *planes, &mut events)?;
+                Ok(events)
+            }
+            _ => Err(Illegal::new("33.0", "no air step is pending")),
+        }
+    }
+
     pub(crate) fn air_order(
         &mut self,
         data: &Data,
@@ -711,7 +812,12 @@ impl GameState {
             }
         }
         for (id, g) in &air.sgsus {
-            if !air.facilities.contains_key(&g.facility) {
+            let held = if g.facility.is_empty() {
+                g.at.is_some()
+            } else {
+                g.at.is_none() && air.facilities.contains_key(&g.facility)
+            };
+            if !held {
                 return Err(format!("{id}: no facility"));
             }
         }
