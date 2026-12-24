@@ -112,7 +112,7 @@ mod tests {
                                     *state = trial;
                                     continue;
                                 }
-                                Err(e) if e.case == "32.22" => Order::Pass,
+                                Err(e) if e.case == "32.22" || e.case == "49.15" => Order::Pass,
                                 Err(e) => {
                                     faults.push(format!(
                                         "{} {side}: reachable offers {id} a reaction to {} by {:?}, apply says {e:?}",
@@ -180,7 +180,7 @@ mod tests {
                                 *state = trial;
                                 continue;
                             }
-                            Err(e) if e.case == "32.22" => {}
+                            Err(e) if e.case == "32.22" || e.case == "49.15" => {}
                             Err(e) => faults.push(format!(
                                 "{} {side}: offered {pieces:?} a retreat before assault to {} by {:?}, apply says {e:?}",
                                 state.clock, r.hex, r.path
@@ -198,13 +198,30 @@ mod tests {
                     // a unit refused alone is a disagreement.
                     loop {
                         match state.clone().apply(data, side, order.clone()) {
-                            Err(e) if e.case == "32.21" => match without_named(&order, &e.reason) {
-                                Some(fewer) => {
-                                    what = format!("{fewer:?}");
-                                    order = fewer;
+                            // Logistics Game: one role may cost more
+                            // than another; withholding is always open.
+                            Err(e)
+                                if e.case == "50.15"
+                                    && without_named(&order, &e.reason).is_none() =>
+                            {
+                                order = match order {
+                                    Order::Barrage { .. } => Order::Barrage { fires: vec![] },
+                                    _ => Order::AssignForces {
+                                        assignments: vec![],
+                                    },
+                                };
+                                what = format!("{order:?}");
+                                break;
+                            }
+                            Err(e) if e.case == "32.21" || e.case == "50.15" => {
+                                match without_named(&order, &e.reason) {
+                                    Some(fewer) => {
+                                        what = format!("{fewer:?}");
+                                        order = fewer;
+                                    }
+                                    None => break,
                                 }
-                                None => break,
-                            },
+                            }
                             _ => break,
                         }
                     }
@@ -465,14 +482,28 @@ mod tests {
     /// Plays `STAGES` OpStages (`CNA_SOAK_STAGES` for more) from set-up: random moves in each
     /// movement segment, every other answer as `pass_stage` gives it.
     fn soak(data: &Data, seed: u64) -> (GameState, Vec<String>) {
-        let mut rng = ChaCha8Rng::seed_from_u64(seed);
-        let mut state = GameState::with_modules(data, seed, Modules::ALL).unwrap();
-        auto_place(data, &mut state);
-        let mut faults = Vec::new();
         let stages = std::env::var("CNA_SOAK_STAGES").map_or(STAGES, |s| s.parse().unwrap());
+        soak_with(data, seed, Modules::ALL, stages, |_| {})
+    }
+
+    /// `soak` with the modules given, `prepare` run once set-up is done,
+    /// and the books of any supplies kept checked after every answer.
+    fn soak_with(
+        data: &Data,
+        seed: u64,
+        modules: Modules,
+        stages: usize,
+        prepare: fn(&mut GameState),
+    ) -> (GameState, Vec<String>) {
+        let mut rng = ChaCha8Rng::seed_from_u64(seed);
+        let mut state = GameState::with_modules(data, seed, modules).unwrap();
+        auto_place(data, &mut state);
+        prepare(&mut state);
+        let mut faults = Vec::new();
         for _ in 0..stages {
             let (gt, stage) = (state.clock.game_turn, state.clock.stage);
             while !state.is_over() && (state.clock.game_turn, state.clock.stage) == (gt, stage) {
+                state.check_logistics(data).unwrap();
                 let player = state.to_act().unwrap();
                 if state.clock.phase == Phase::MovementCombat
                     && state.clock.segment == Some(Segment::Movement)
@@ -560,5 +591,72 @@ mod tests {
             }
         }
         assert!(failed.is_empty(), "{failed:?}");
+    }
+
+    fn logistics_data() -> Data {
+        Data::load("grazianis-offensive").unwrap()
+    }
+
+    /// Every point of supply is held, spent, lost or captured, and the
+    /// overlays agree with `apply`, over random play (49–51).
+    #[test]
+    fn the_logistics_game_keeps_its_books_and_replays() {
+        let data = logistics_data();
+        let stages = std::env::var("CNA_SOAK_STAGES").map_or(4, |s| s.parse().unwrap());
+        let (mut moves, mut spent) = (0, 0);
+        for seed in [7, 11, 19] {
+            let (live, faults) = soak_with(&data, seed, Modules::LOGISTICS, stages, |_| {});
+            assert!(
+                faults.is_empty(),
+                "seed {seed}: {:?}",
+                &faults[..faults.len().min(5)]
+            );
+            live.check_invariants(&data).unwrap();
+            let saved = GameState::from_json(&live.to_json().unwrap(), &data).unwrap();
+            assert_eq!(saved, live, "seed {seed}: the save does not round-trip");
+            assert_eq!(replay(&data, &live.to_log()).unwrap(), live, "seed {seed}");
+            moves += live
+                .log
+                .iter()
+                .filter(|o| matches!(o.order, Order::Move { .. }))
+                .count();
+            spent += live
+                .logistics
+                .ledger
+                .values()
+                .map(|l| l.spent.fuel + l.spent.ammo)
+                .sum::<u32>();
+        }
+        assert!(moves > 0 && spent > 0, "{moves} moves, {spent} spent");
+    }
+
+    /// With every tank, pouch, truck and dump empty, each player still
+    /// always has a legal order (49.15, 50.12).
+    #[test]
+    fn empty_stocks_never_lock_the_logistics_game() {
+        let data = logistics_data();
+        let (live, faults) = soak_with(&data, 7, Modules::LOGISTICS, 4, |state| {
+            for side in [Side::Axis, Side::Cw] {
+                let held = state.supply_held(side);
+                state
+                    .logistics
+                    .ledger
+                    .entry(side)
+                    .or_default()
+                    .lost
+                    .add(held);
+            }
+            for h in state.logistics.held.values_mut() {
+                *h = Default::default();
+            }
+            for l in state.logistics.lots.values_mut() {
+                l.cargo = Default::default();
+            }
+            for d in state.logistics.dumps.values_mut() {
+                *d = Default::default();
+            }
+        });
+        assert!(faults.is_empty(), "{:?}", &faults[..faults.len().min(5)]);
+        live.check_invariants(&data).unwrap();
     }
 }

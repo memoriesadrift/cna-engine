@@ -34,6 +34,7 @@ mod guards;
 mod land_gaps_tests;
 mod limits;
 pub mod log;
+pub mod logistics;
 pub mod movement;
 mod occupancy;
 mod off_map;

@@ -39,6 +39,11 @@ pub struct Setup {
     /// Motorisation points where each deployment's medium trucks start
     /// (32.5x, 60.92); empty with the module off.
     pub motorisation: Vec<Motorisation>,
+    /// Logistics Game: what each dump starts with (59.5).
+    pub dumps: Vec<(PieceId, crate::logistics::Stock)>,
+    /// Logistics Game: each deployment's first-line trucks and the pieces
+    /// it lists (59.42).
+    pub trucks: Vec<(Vec<PieceId>, crate::logistics::TruckPoints)>,
 }
 
 /// A deployment's motorisation points. Where the deployment is still
@@ -69,13 +74,21 @@ pub fn expand(
     map: &Map,
     modules: Modules,
 ) -> Result<Setup> {
-    let scenario = scenario.land_only();
+    // The Logistics Game plays the scenario's own dumps; else the Land
+    // Game's supply units (60.92).
+    let scenario = if modules.logistics_game {
+        scenario.clone()
+    } else {
+        scenario.land_only()
+    };
     // 32.5, 59.63: which truck classes give motorisation points, as the
     // scenario's abstraction types them; none named, none given.
     let mut setup = Setup {
         pieces: Vec::new(),
         unchecked: Vec::new(),
         motorisation: Vec::new(),
+        dumps: Vec::new(),
+        trucks: Vec::new(),
     };
     let mut placed = BTreeSet::new();
     // `apart` blocks so far, numbering each one's entries (R-136).
@@ -137,6 +150,16 @@ pub fn expand(
                     pieces: ids.clone(),
                 });
             }
+            if let Some(t) = d.trucks.filter(|_| modules.logistics_game) {
+                setup.trucks.push((
+                    ids.clone(),
+                    crate::logistics::TruckPoints {
+                        light: t.light,
+                        medium: t.medium,
+                        heavy: t.heavy,
+                    },
+                ));
+            }
             if d.placement.apart.is_some() {
                 blocks += 1;
             }
@@ -148,6 +171,10 @@ pub fn expand(
             let kind = match b.kind {
                 Some(SupplyKind::SupplyUnit) => PieceKind::SupplyUnit,
                 Some(SupplyKind::DummySupplyUnit) => PieceKind::DummySupplyUnit,
+                // 59.61: air facilities' supplies are left out, with the
+                // Air Game.
+                Some(SupplyKind::Dump) if modules.logistics_game => PieceKind::Dump,
+                Some(SupplyKind::DummyDump) if modules.logistics_game => PieceKind::DummyDump,
                 _ => continue,
             };
             let location = resolve(&b.placement, map)
@@ -164,7 +191,7 @@ pub fn expand(
             }
             let mut ids = Vec::new();
             for _ in 0..b.count {
-                let id = if kind == PieceKind::SupplyUnit {
+                let id = if matches!(kind, PieceKind::SupplyUnit | PieceKind::Dump) {
                     n += 1;
                     PieceId::supply(side, n)
                 } else {
@@ -177,6 +204,17 @@ pub fn expand(
                         ammo: b.ammo.unwrap_or(0),
                         fuel: b.fuel.unwrap_or(0),
                     });
+                if kind == PieceKind::Dump {
+                    setup.dumps.push((
+                        id.clone(),
+                        crate::logistics::Stock {
+                            fuel: b.fuel.unwrap_or(0),
+                            ammo: b.ammo.unwrap_or(0),
+                            stores: b.stores.unwrap_or(0),
+                            water: b.water.unwrap_or(0),
+                        },
+                    ));
+                }
                 setup
                     .pieces
                     .push(supply_piece(side, kind, id, location.clone(), load));

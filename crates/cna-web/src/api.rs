@@ -44,6 +44,11 @@ impl Game {
         Game::with_modules(slug, seed, Modules::ALL)
     }
 
+    /// A new game of the Logistics Game (48.0), which is unfinished.
+    pub fn logistics(slug: &str, seed: u64) -> Result<Game> {
+        Game::with_modules(slug, seed, Modules::LOGISTICS)
+    }
+
     /// `new` with the rules modules named.
     pub fn with_modules(slug: &str, seed: u64, modules: Modules) -> Result<Game> {
         let data = data(slug)?;

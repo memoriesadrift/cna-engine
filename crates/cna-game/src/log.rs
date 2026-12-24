@@ -82,6 +82,7 @@ impl GameState {
                 c.phase.letter()
             );
         }
+        self.check_logistics(data).map_err(anyhow::Error::msg)?;
         let ids = Ids { state: self, data };
         for (key, p) in &self.pieces {
             if *key != p.id {

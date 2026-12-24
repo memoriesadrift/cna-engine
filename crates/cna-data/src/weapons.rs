@@ -40,6 +40,9 @@ pub struct WeaponRow {
     pub armour_protection: Option<Rating>,
     pub close_assault_offence: Option<Rating>,
     pub close_assault_defence: Option<Rating>,
+    /// Fuel Points per five CP for one TOE point (49.13).
+    #[serde(default)]
+    pub fuel_rate: Option<u32>,
     pub before: Option<Before>,
     /// The breakdown adjustment rating (21.1x), columns right (positive)
     /// or left; none for what never breaks down (towed guns).

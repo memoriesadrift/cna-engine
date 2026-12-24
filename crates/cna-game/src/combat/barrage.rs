@@ -6,6 +6,7 @@ use super::strength::{Class, Kind};
 use crate::blind::Named;
 use crate::data::Data;
 use crate::event::Event;
+use crate::logistics::Action;
 use crate::piece::PieceId;
 use crate::state::GameState;
 use cna_data::map::HexId;
@@ -51,6 +52,23 @@ impl GameState {
             // refused any plot that could not be paid.
             let plan = self.plan_ammo(data, &firers, Role::Barrage, side == phasing);
             self.spend_ammo(plan.payments, events);
+            let mut plots = plots;
+            if self.modules.logistics_game {
+                // 50.14: each TOE point that fires pays; a firer the
+                // hex can no longer supply fires only what it paid for.
+                let fires: Vec<_> = plots
+                    .iter()
+                    .map(|f| (f.piece.clone(), Action::Barrage, f.points))
+                    .collect();
+                let mut short = self.fire_volley(data, &fires, events);
+                for f in &mut plots {
+                    if let Some(left) = short.get_mut(&f.piece) {
+                        f.points = f.points.min(*left);
+                        *left -= f.points;
+                    }
+                }
+                plots.retain(|f| f.points > 0);
+            }
             self.ships_fired(&firers);
             // A ship barrages alone (30.2x), keyed by its id.
             let mut pools: BTreeMap<(PieceId, Option<HexId>, Option<PieceId>), Pool> =

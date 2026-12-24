@@ -68,6 +68,8 @@ impl GameState {
             .filter(|p| !p.cohesion.collapsed(&self.ruleset))
             // 23.11: engineers are not combat units.
             .filter(|p| !(self.modules.land_gaps && self.engineer_capable(data, p)))
+            // 50.12: a unit with no ammunition exerts no ZOC.
+            .filter(|p| !self.without_ammunition(data, &p.id))
             .map(|p| cna_rules::stacking::points(&data.stacking, p.equivalent))
             .sum();
         cna_rules::zoc::exerts(sp, self.raw_defence(data, pieces))
@@ -423,6 +425,10 @@ impl GameState {
         hex: &HexId,
         events: &mut Vec<Event>,
     ) {
+        if self.modules.logistics_game && self.pieces[id].kind.is_supply() {
+            self.capture_dump(id, captor, hex, events);
+            return;
+        }
         let module = self.modules.abstract_supply;
         if self.pieces[id].kind == PieceKind::Combat {
             self.release_attached(id);

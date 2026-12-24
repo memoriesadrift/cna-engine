@@ -32,6 +32,10 @@ enum Cmd {
         /// `--without breakdown,fleet`. An unknown name lists them all.
         #[arg(long, value_delimiter = ',', value_name = "MODULE")]
         without: Vec<String>,
+        /// Play the Logistics Game (48.0) in place of abstract supply.
+        /// Unfinished, and built for `grazianis-offensive` alone.
+        #[arg(long)]
+        logistics: bool,
         #[arg(short, long, default_value = "state.json")]
         output: PathBuf,
     },
@@ -149,19 +153,25 @@ fn show(state: &GameState) -> String {
 /// Every module on but those `names` (serde's field names; `-` reads
 /// as `_`).
 fn modules_without(names: &[String]) -> Result<Modules> {
-    let mut map = match serde_json::to_value(Modules::ALL)? {
-        serde_json::Value::Object(map) => map,
+    modules_less(Modules::ALL, names)
+}
+
+/// `base` but for those `names`.
+fn modules_less(base: Modules, names: &[String]) -> Result<Modules> {
+    let object = |m: Modules| match serde_json::to_value(m) {
+        Ok(serde_json::Value::Object(map)) => map,
         _ => unreachable!("Modules is a struct"),
     };
+    // A module that is off may be left out of the value.
+    let known = object(Modules::ALL);
+    let mut map = object(base);
     for name in names {
         let key = name.replace('-', "_");
-        match map.get_mut(&key) {
-            Some(on) => *on = serde_json::Value::Bool(false),
-            None => {
-                let known: Vec<&str> = map.keys().map(String::as_str).collect();
-                bail!("no module {name:?}; modules: {}", known.join(", "));
-            }
+        if !known.contains_key(&key) && !map.contains_key(&key) {
+            let known: Vec<&str> = known.keys().map(String::as_str).collect();
+            bail!("no module {name:?}; modules: {}", known.join(", "));
         }
+        map.insert(key, serde_json::Value::Bool(false));
     }
     Ok(serde_json::from_value(serde_json::Value::Object(map))?)
 }
@@ -172,10 +182,15 @@ fn main() -> Result<()> {
             scenario,
             seed,
             without,
+            logistics,
             output,
         } => {
             let data = Data::load(&scenario)?;
-            let modules = modules_without(&without)?;
+            let modules = if logistics {
+                modules_less(Modules::LOGISTICS, &without)?
+            } else {
+                modules_without(&without)?
+            };
             let state = GameState::with_modules(&data, seed, modules)?;
             write_state(&output, &state)?;
             println!("{}", show(&state));

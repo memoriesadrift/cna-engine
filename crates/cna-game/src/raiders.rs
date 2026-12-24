@@ -254,7 +254,7 @@ impl GameState {
         let Some((hex, dummy, owner)) = self
             .pieces
             .get(target)
-            .filter(|t| t.side != player && t.kind.is_supply())
+            .filter(|t| t.side != player && t.kind.is_supply_unit())
             .and_then(|t| {
                 let dummy = t.kind == PieceKind::DummySupplyUnit;
                 Some((t.hex()?.clone(), dummy, t.side))

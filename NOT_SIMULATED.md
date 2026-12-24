@@ -21,11 +21,11 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-031 | Air Game: not in the engine yet |
 | R-032 | Air Game and Logistics Game: not in the engine yet |
 | R-040 | Logistics Game (§48–58): not in the engine yet |
-| R-041 | Logistics Game (§48–58): not in the engine yet |
+| R-041 | as decided, with `logistics_game` on: each segment's movement is priced on its own, a part block of five CP rounded up once (`cna-game::logistics::fuel`) |
 | R-042 | Logistics Game (§48–58): not in the engine yet |
-| R-043 | Logistics Game (§48–58): not in the engine yet |
-| R-050 | Logistics Game (§48–58): not in the engine yet |
-| R-051 | Logistics Game (§48–58): not in the engine yet |
+| R-043 | as decided, with `logistics_game` on: tank capacity is the CPA in whole blocks of five times the consumption rate (`cna-game::logistics::fuel::vehicle_tanks`) |
+| R-050 | superseded by R-191 |
+| R-051 | as decided for a captured dump's stores, with `logistics_game` on (`cna-game::logistics::capture_dump`); captured stores in other places are not built |
 | R-052 | Logistics Game (§48–58): not in the engine yet |
 | R-053 | Logistics Game (§48–58): not in the engine yet |
 | R-060 | Logistics Game (§48–58): not in the engine yet |
@@ -74,11 +74,11 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-186 | as decided, with the `abstract_supply` module on: a place of a points victory scores only if one of its holders passes the scenario's `points_supply` test at the end: `draw`, a loaded friendly supply unit in its hex or within 32.16's reach (the test 64.73 uses), or `trace`, R-110's route to the places named (`cna-game::victory`) |
 | R-187 | as decided: a hold with a `count` is met by that many places of its `place_kinds` in its region, each held in every hex, a `counted_once` group (Alexandria's two hexes) counting once (`cna-game::victory`) |
 | R-189 | as decided with the `setup_stacking` module on (new games): a placement is refused when the hex would go over its 9.14 ceiling as it would then stand, so an HQ placed on its own units counts the formation it completes; a group the scenario sets up in a place of several hexes (Cairo's five) is divided among them by the engine, each formation (an HQ with what is attached to it there) or other piece whole, in id order, into the first of the place's hexes it fits, the principal hex first (the owner's division is not offered); a hex still over its ceiling as play starts (Crusader's El Adem, seven Italian artillery units in one clear hex) holds an allowance of its stacking points then, which falls to what it holds as each movement segment opens and closes (so combat losses and retreats count) and goes once it is within the ceiling, so a stop that adds no stacking points (Rommel, a lone HQ) is no violation and a battalion that left cannot be replaced. With the module off (older saves), the set-up is placed as before and an overfilled hex binds only once the pieces moved into it in the segment raise its stacking points |
-| R-190 | supersedes R-026. Logistics Game (§48–58): not in the engine yet |
-| R-191 | supersedes R-050. Logistics Game (§48–58): not in the engine yet |
+| R-190 | supersedes R-026. As decided with `logistics_game` on, in the one scenario built for it (Graziani's Offensive): every hex of Cairo and Alexandria supplies the Commonwealth without limit |
+| R-191 | supersedes R-050. As decided with `logistics_game` on: without ammunition means none carried and none in the hex; such a unit exerts no ZOC, may not enter an enemy one, and surrenders when armour under anti-armour fire or assaulted |
 | R-192 | supersedes R-113. Air Game (§33–47): not in the engine yet |
 | R-193 | supersedes R-116. Air Game (§33–47): not in the engine yet |
-| R-194 | supersedes R-163. Logistics Game (§48–58): not in the engine yet; Mission 6 (spec PR #148) starts each unit with full tanks and one fire as R-194 decides |
+| R-194 | supersedes R-163. As decided with `logistics_game` on (`cna-game::logistics::setup`); without it, abstract supply as before |
 | R-195 | Air Game (§33–47): not in the engine yet |
 | R-196 | Air Game (§33–47): not in the engine yet |
 | R-197 | Air Game (§33–47): not in the engine yet |
@@ -145,7 +145,7 @@ rulings*). Each names where it is enforced.
 | R-160 | with the `unattached_motorisation` and `abstract_supply` modules on (new games): Rommel's Arrival's unattached motorisation points (61.72) wait at set-up until their owner has divided them, with `PlaceMotorisation` orders, among the hexes cna lists for each row (the Axis 290 on the twenty coast-road hexes, the Commonwealth's 150 in Alexandria's two hexes and Cairo's five, its 90 in Benghazi, Tobruk and the dump sites); a side's set-up does not end until they are placed (`cna-game::unattached`) |
 | R-161 | with the `placed_works` module on (new games): a fortification row marked `up_to` is a maximum, so Rommel's Arrival's four forts near Tobruk and The Last Chance's three at Bardia may be placed in any number from none up; with every piece and required work placed, `Pass` declines the rest (`cna-game::placed_works`) |
 | R-162 | with the `placed_works` module on (new games): a set-up work in a hex the scenario prints stands as printed; one whose hex the owner chooses (a fortification row with a side, a minefield set's fields beyond its list) must be in a hex where §24 would let it be started: terrain, never a major city, one minefield to a hex, and no enemy ZOC or enemy-held hex, the engine's construction check standing for 24.36's enemy-controlled hex too. A side places against the enemy units already set up; once both sides are done, a chosen work in an enemy ZOC comes off (`SetUpWorkVoided`) and its side's set-up reopens, for works only (its pieces stay put), to place it again or, where the row is a maximum, pass. A work is never chosen into an enemy-held hex. A fortification comes off whole: no printed row shares a hex with a chosen one (`cna-game::placed_works`) |
-| R-163 | Logistics Game (§48–58): not in the engine yet; Mission 6 (spec PR #148) starts each unit with full tanks and one fire as R-163 decides |
+| R-163 | superseded by R-194 |
 | R-164 | with the `zero_toe` module on (new games): a combat unit with no TOE points left (only 61.38's tanks broken down with their units, under `tanks_with_units`, leave one) is a non-combat unit until it absorbs one (`GameState::is_combatant`). Its stacking points do not count toward 10.11's ZOC test and its hex need not be held off (10.33). It may not enter an unoccupied enemy ZOC, does not react, escort supply (32.31) or capture supply it enters (32.1x), broken-down or destroyed vehicles (21.52, 14.52); it holds no victory or occupation hex (R-119, 64.7x), clears no assaulted hex (6.24), forces no surrender (6.26), and does not cancel an enemy ZOC for a friend (10.26), so its own broken-down tanks in an enemy ZOC cannot be towed. As an enemy it is no combat unit for 13.22's retreat limit or 8.2x's later segments. Alone in an enemy ZOC when the enemy's movement segment opens, it is captured (10.29: removed, no prisoner points), as any non-combat unit is, and with `capture_on_move` also at R-138's moments. It was already no barrage target and could not assault; an assault that leaves its side nothing with TOE in the hex still removes it (`eliminate_bare`), which R-164's Rationale reads as the same capture. It keeps its slot and CPA and absorbs replacements |
 | R-166 | Logistics Game (§48–58): not in the engine yet; Crusader's `pipeline_hexes_built` (and The Last Chance's `railroad_pipeline_sources`) are read by Mission 6's water slice |
 | R-165 | Air Game (§33–47): not in the engine yet; Mission 7 (spec PR #161) reads each scenario's Malta capacity as levels of 18 aircraft |
@@ -259,3 +259,33 @@ only that phase.
 | Clocks, teams, ratings, rematch, undo | none; a game with no order for 60 days is marked abandoned, and either player may leave one |
 | Simultaneous sealed answers | the phasing side's sealed answer is taken first; the other side's view never holds it |
 | More than one server process | the game registry lives in one process; a second would not see the first's live streams |
+
+## The Logistics Game (`logistics_game`, unfinished)
+
+Off by default and never with `abstract_supply` (48.0). Built for Graziani's
+Offensive alone; other scenarios, and the modules `pre_play_convoys`,
+`campaign_victory`, `unattached_motorisation`, `returning_transport` and
+`scenario_arrivals`, are refused with it.
+
+Played: fuel for vehicles and gun-class units and for first-line trucks as
+they move (49.1x); ammunition for barrage, anti-armour and close assault
+(50.1x, 50.2); no-ammunition and no-fuel effects (49.4, 50.12); the
+scenario's dumps and truck points at set-up (59.4, 59.5, R-194); capture of
+dumps.
+
+Not played, though the rules ask for it:
+
+- stores and water (51, 52): held in dumps, never charged or short;
+- anti-aircraft ammunition (no Air Game);
+- convoys, ports, production and replenishment (55-58): nothing new arrives;
+- fuel evaporation (49.3) and hot-weather losses (29.34);
+- siphoning (49.17); motorised infantry and their dismounting (49.4);
+- repair and construction supply costs (22, 24); rail and air carriage of
+  supplies; truck breakdown, abandoned vehicles and their recovery;
+- truck points are lost with the unit or convoy that has them, whatever
+  became of it (no truck capture);
+- a captured dump's fuel and water pass whole; only ammunition (a third,
+  50.16) and stores (half, 51.16) are cut.
+
+The computer opponent plays legal games but does not manage supply: it moves
+and fires with whatever its units can pay for and never shifts supplies.

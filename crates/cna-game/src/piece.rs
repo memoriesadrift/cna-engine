@@ -71,6 +71,10 @@ pub enum PieceKind {
     Commander,
     SupplyUnit,
     DummySupplyUnit,
+    /// A supply dump of the Logistics Game (54.1x): never moves or fights.
+    Dump,
+    /// A dummy dump, holding nothing (54.12).
+    DummyDump,
     /// A desert raider (27.1x): an LRDG or Sonderkommando Almasy. CPA 50,
     /// no ratings, no stacking points, no ZOC; never fights or breaks
     /// down.
@@ -103,9 +107,22 @@ impl PieceKind {
         matches!(self, PieceKind::Ship | PieceKind::Blockship)
     }
 
-    /// A supply unit, real or dummy (32.1x).
-    pub fn is_supply(self) -> bool {
+    /// A Land Game supply unit, real or dummy (32.1x): what the orders
+    /// for supply units act on. A dump is not one.
+    pub fn is_supply_unit(self) -> bool {
         matches!(self, PieceKind::SupplyUnit | PieceKind::DummySupplyUnit)
+    }
+
+    /// A supply unit (32.1x) or supply dump (54.1x), real or dummy:
+    /// no fighting strength, and taken by a combat unit that enters.
+    pub fn is_supply(self) -> bool {
+        matches!(
+            self,
+            PieceKind::SupplyUnit
+                | PieceKind::DummySupplyUnit
+                | PieceKind::Dump
+                | PieceKind::DummyDump
+        )
     }
 }
 

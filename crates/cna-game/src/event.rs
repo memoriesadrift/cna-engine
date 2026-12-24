@@ -299,6 +299,31 @@ pub enum Event {
     AmmunitionShort {
         piece: PieceId,
     },
+    /// Logistics Game: `piece` drew `points` of a supply (49.16, 50.15).
+    SupplyDrawn {
+        piece: PieceId,
+        from: crate::logistics::Source,
+        supply: crate::logistics::Supply,
+        points: u32,
+    },
+    /// Logistics Game: supplies that went with lost TOE points, units or
+    /// trucks.
+    SupplyLost {
+        piece: PieceId,
+        stock: crate::logistics::Stock,
+    },
+    /// Logistics Game: a lot was loaded free at set-up (59.45).
+    TrucksLoaded {
+        piece: PieceId,
+        cargo: crate::logistics::Stock,
+    },
+    /// Logistics Game: a dump was taken, `lost` of it unusable to the
+    /// captor (49.19, 50.16, 51.16).
+    DumpCaptured {
+        piece: PieceId,
+        hex: cna_data::map::HexId,
+        lost: crate::logistics::Stock,
+    },
     /// A supply unit with no ammunition and no fuel left was removed
     /// (32.1x).
     SupplyUnitSpent {

@@ -11,6 +11,7 @@ use crate::combat::SealedStep;
 use crate::combat::strength::Kind;
 use crate::data::Data;
 use crate::event::Illegal;
+use crate::logistics::Action;
 use crate::piece::PieceId;
 use crate::state::{GameState, Pending};
 use cna_data::map::HexId;
@@ -213,7 +214,9 @@ impl GameState {
                             self.ammo_quote(data, id, Role::Barrage, self.phasing() == Some(side));
                         Some(Firer {
                             piece: (*id).clone(),
-                            points: p.toe,
+                            // Logistics Game: no more than the hex can
+                            // pay for (50.15).
+                            points: self.affordable(data, p, &[Action::Barrage]),
                             forward: self.combat.forward.contains(id),
                             targets,
                             ammo,
@@ -232,7 +235,9 @@ impl GameState {
                         let from = p.hex().expect("on the map");
                         let anti_armour = self.raw_of(data, p, Kind::AntiArmour) > 0;
                         let around = data.map.neighbours(from);
-                        let (anti_armour_targets, close_assault_targets) = if phasing {
+                        let (anti_armour_targets, close_assault_targets) = if phasing
+                            && !self.stalled(data, id)
+                        {
                             (
                                 around
                                     .iter()
@@ -254,7 +259,13 @@ impl GameState {
                             ammo,
                             ammo_short,
                             piece: (*id).clone(),
-                            points: p.toe,
+                            points: {
+                                let mut roles = vec![Action::Assault];
+                                if anti_armour {
+                                    roles.push(Action::AntiArmour);
+                                }
+                                self.affordable(data, p, &roles)
+                            },
                             anti_armour,
                             anti_armour_targets,
                             close_assault_targets,

@@ -304,6 +304,11 @@ pub struct Modules {
     /// A player may surrender a hex's units to an adjacent enemy (17.5).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub voluntary_surrender: bool,
+    /// The Logistics Game (48.0): supply points held by units, trucks and
+    /// dumps in place of §32's supply units. Never with
+    /// `abstract_supply`, and not in [`Modules::ALL`]: it is unfinished.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub logistics_game: bool,
 }
 
 impl Modules {
@@ -351,6 +356,20 @@ impl Modules {
         land_gaps: true,
         training: true,
         voluntary_surrender: true,
+        logistics_game: false,
+    };
+
+    /// What a new game with the Logistics Game plays: every module built
+    /// for it, in place of abstract supply (48.0).
+    pub const LOGISTICS: Modules = Modules {
+        abstract_supply: false,
+        logistics_game: true,
+        pre_play_convoys: false,
+        campaign_victory: false,
+        unattached_motorisation: false,
+        returning_transport: false,
+        scenario_arrivals: false,
+        ..Modules::ALL
     };
 
     pub(crate) fn is_default(&self) -> bool {
@@ -626,6 +645,9 @@ pub struct GameState {
     /// before it reads its units stacked with their parent as attached.
     #[serde(default)]
     pub attachment_tracked: bool,
+    /// The Logistics Game's supplies and trucks (`logistics_game`).
+    #[serde(default, skip_serializing_if = "crate::logistics::Logistics::is_empty")]
+    pub logistics: crate::logistics::Logistics,
     pub weather: Weather,
     pub pieces: BTreeMap<PieceId, Piece>,
     /// A search's index of `pieces` by hex (`occupancy`); never saved.
@@ -692,13 +714,15 @@ impl GameState {
     /// `new` with the rules modules named.
     pub fn with_modules(data: &Data, seed: u64, modules: Modules) -> Result<GameState> {
         let modules = modules.without(&data.scenario.modules_off)?;
+        crate::logistics::refusals(data.slug(), modules)?;
         let mut setup = setup::expand(&data.scenario, &data.oa, &data.chars, &data.map, modules)?;
-        if modules.abstract_supply {
+        // 32.8x stands with the Logistics Game, the Air Game not played.
+        if modules.abstract_supply || modules.logistics_game {
             setup::thin_anti_air(&mut setup, &data.weapons)?;
         }
         let mut motorisation: BTreeMap<Side, BTreeMap<String, u32>> = BTreeMap::new();
         let mut pending_motorisation = BTreeMap::new();
-        for m in setup.motorisation {
+        for m in setup.motorisation.clone() {
             match (m.location.key(), m.pieces.into_iter().next()) {
                 (Some(key), _) => {
                     *motorisation
@@ -732,8 +756,8 @@ impl GameState {
         }
         let pieces = setup
             .pieces
-            .into_iter()
-            .map(|p| (p.id.clone(), p))
+            .iter()
+            .map(|p| (p.id.clone(), p.clone()))
             .collect();
         let mut state = GameState {
             scenario: data.slug().to_owned(),
@@ -797,6 +821,7 @@ impl GameState {
             bizerta_open: false,
             rail_runs: BTreeSet::new(),
             rail_supply_way: None,
+            logistics: Default::default(),
             weather: Weather::Normal,
             pieces,
             hex_index: Default::default(),
@@ -816,6 +841,9 @@ impl GameState {
             log: Vec::new(),
         };
         state.check_weapons(data)?;
+        if modules.logistics_game {
+            state.set_up_logistics(data, &setup);
+        }
         state.place_blockship(data)?;
         state.place_set_up_works(data);
         state.start_placed_works(data)?;
@@ -886,6 +914,7 @@ impl GameState {
         self.drop_orphan_dummy_tanks(&mut events);
         self.tighten_limits(data, turn, &mut events);
         self.record_control(&events);
+        self.settle_logistics(data, &mut events);
         self.log.push(LoggedOrder { player, order });
         Ok(events)
     }
@@ -949,6 +978,9 @@ impl GameState {
             }
             (Some(Pending::SetUp { .. }), Order::PlaceMotorisation { hex, points }) => {
                 self.place_motorisation(data, player, hex, *points)
+            }
+            (_, Order::LoadTrucks { piece, cargo }) => {
+                self.load_trucks(data, player, piece, *cargo)
             }
             (Some(Pending::SetUp { .. }), Order::Pass) => self.decline_works(data, player),
             (Some(Pending::SetUp { .. }), _) => Err(self.pending_refusal().expect("pending")),

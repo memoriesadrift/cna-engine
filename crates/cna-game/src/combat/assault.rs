@@ -10,6 +10,7 @@ use super::{AssaultRecord, RetreatReason};
 use crate::clock::Segment;
 use crate::data::Data;
 use crate::event::{AssaultRoll, Event, Illegal};
+use crate::logistics::Action;
 use crate::order::Allocation;
 use crate::piece::{Piece, PieceId, PieceKind};
 use crate::state::{GameState, Pending};
@@ -276,6 +277,29 @@ impl GameState {
             && !p.cohesion.collapsed(&self.ruleset)
     }
 
+    /// Logistics Game: each commit pays for the TOE points it fires
+    /// (50.14), and keeps only those it could pay for.
+    fn pay_commits(
+        &mut self,
+        data: &Data,
+        commits: &mut Vec<Commit>,
+        action: Action,
+        events: &mut Vec<Event>,
+    ) {
+        let fires: Vec<_> = commits
+            .iter()
+            .map(|c| (c.piece.clone(), action, c.points))
+            .collect();
+        let mut short = self.fire_volley(data, &fires, events);
+        for c in commits.iter_mut() {
+            if let Some(left) = short.get_mut(&c.piece) {
+                c.points = c.points.min(*left);
+                *left -= c.points;
+            }
+        }
+        commits.retain(|c| c.points > 0);
+    }
+
     fn raw_sum(&self, data: &Data, commits: &[Commit], kind: Kind) -> u32 {
         commits
             .iter()
@@ -301,7 +325,11 @@ impl GameState {
         for (c, t) in self.phasing_commits(phasing, false) {
             by_target.entry(t).or_default().push(c);
         }
-        for (target, firers) in by_target {
+        let mut taken: Vec<(PieceId, HexId)> = Vec::new();
+        for (target, mut firers) in by_target {
+            if self.modules.logistics_game {
+                self.pay_commits(data, &mut firers, Action::AntiArmour, events);
+            }
             let raw = self.raw_sum(data, &firers, Kind::AntiArmour);
             // A hexside 14.34 bans was refused at assignment.
             let hexside = firers
@@ -343,6 +371,24 @@ impl GameState {
                         points: p.toe,
                     });
                 }
+            }
+            // 50.12, R-191: anti-armour fire captures armour with no
+            // ammunition.
+            if self.modules.logistics_game && !firers.is_empty() {
+                let captor = firers[0].hex.clone();
+                let out: BTreeSet<PieceId> = shares
+                    .iter()
+                    .map(|s| s.piece.clone())
+                    .filter(|id| {
+                        self.without_ammunition(data, id)
+                            && self
+                                .parts(data, &self.pieces[id])
+                                .iter()
+                                .any(Part::armoured)
+                    })
+                    .collect();
+                shares.retain(|s| !out.contains(&s.piece));
+                taken.extend(out.into_iter().map(|id| (id, captor.clone())));
             }
             // 14.23: a hex that turns out to hold no armour frees half
             // the points aimed at it, rounded down, for close assault;
@@ -387,8 +433,8 @@ impl GameState {
             .chain(self.phasing_commits(phasing, true))
             .collect();
         for hex in defended {
-            let firers = self.defending_commits(data, other, &hex, false);
-            let raw = self.raw_sum(data, &firers, Kind::AntiArmour);
+            let mut firers = self.defending_commits(data, other, &hex, false);
+            let mut raw = self.raw_sum(data, &firers, Kind::AntiArmour);
             // Armour assaulting across a hexside 14.34 bans is out of
             // reach of return fire too.
             let armour: Vec<&Commit> = against
@@ -405,6 +451,10 @@ impl GameState {
                 .collect();
             if armour.is_empty() {
                 continue;
+            }
+            if self.modules.logistics_game {
+                self.pay_commits(data, &mut firers, Action::AntiArmour, events);
+                raw = self.raw_sum(data, &firers, Kind::AntiArmour);
             }
             let hex_of_armour = armour
                 .iter()
@@ -435,6 +485,17 @@ impl GameState {
                     })
                     .collect(),
             });
+        }
+        for (id, captor_hex) in taken {
+            if self.pieces[&id].hex().is_some() {
+                self.surrender(
+                    data,
+                    std::slice::from_ref(&id),
+                    phasing,
+                    &captor_hex,
+                    events,
+                );
+            }
         }
         // Every roll, then every loss.
         let mut rolled: Vec<(AntiArmourAttack, u32)> = Vec::new();
@@ -844,6 +905,16 @@ impl GameState {
         let from = self.pieces[piece].hex().cloned().expect("checked");
         self.assault_target(data, &self.pieces[piece], &from, target)?;
         self.release_unpaid(data, player, piece, target)?;
+        if self.modules.logistics_game {
+            let mut fires: Vec<_> = self
+                .phasing_commits(player, true)
+                .into_iter()
+                .map(|(c, _)| (c.piece, Action::Assault, c.points))
+                .collect();
+            fires.push((piece.clone(), Action::Assault, points));
+            self.check_volley(data, &fires)?;
+            self.check_fuelled_attackers(data, std::iter::once(piece.clone()))?;
+        }
         if self.modules.land_combat {
             let mut attackers: BTreeSet<PieceId> = self
                 .phasing_commits(player, true)
@@ -991,6 +1062,20 @@ impl GameState {
             );
             return Ok(events);
         }
+        if self.modules.logistics_game {
+            self.pay_commits(data, &mut attackers, Action::Assault, &mut events);
+            if attackers.is_empty() {
+                self.combat.assaults.insert(
+                    target.clone(),
+                    AssaultRecord {
+                        probe: true,
+                        basic: NOT_MADE,
+                        column: column_for(&data.close_assault, NOT_MADE).to_owned(),
+                    },
+                );
+                return Ok(events);
+            }
+        }
         let attacker_ids: Vec<PieceId> = attackers.iter().map(|c| c.piece.clone()).collect();
         // With `land_combat` the debit waits until an assault is certain.
         let mut owed = plan.payments;
@@ -1021,7 +1106,9 @@ impl GameState {
                 p.side == other
                     && p.hex() == Some(target)
                     && matches!(p.kind, PieceKind::Combat | PieceKind::Hq)
-                    && p.cohesion.level <= SURRENDER_LEVEL
+                    // 50.12, R-191: and whoever has no ammunition.
+                    && (p.cohesion.level <= SURRENDER_LEVEL
+                        || self.without_ammunition(data, &p.id))
             })
             .map(|p| p.id.clone())
             .collect();
@@ -1047,6 +1134,9 @@ impl GameState {
         }
 
         let mut defenders = self.defending_commits(data, other, target, true);
+        if self.modules.logistics_game {
+            self.pay_commits(data, &mut defenders, Action::Assault, &mut events);
+        }
         // Committed defenders pay one each if they can (32.21). One that
         // cannot is out of ammunition and does not defend; when every
         // committed defender that owes any is out, the hex surrenders,
@@ -1165,6 +1255,10 @@ impl GameState {
             .unwrap_or(0);
         let from: Vec<HexId> = attackers.iter().map(|c| c.hex.clone()).collect();
         shifts += self.minefield_shift(target, phasing.other(), &from, Kind::Defence);
+        // 49.4: defending tanks with no fuel give the attacker two columns.
+        if defenders.iter().any(|c| self.stalled(data, &c.piece)) {
+            shifts += 2;
+        }
         let hexsides: Vec<i32> = attackers
             .iter()
             .map(|c| c.hex.clone())

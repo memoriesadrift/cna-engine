@@ -14,6 +14,7 @@ pub mod cp;
 pub mod errata;
 pub mod fleet;
 pub mod initiative;
+pub mod logistics;
 pub mod map;
 pub mod max_attachments;
 pub mod morale;

@@ -60,7 +60,8 @@ impl GameState {
             .into_iter()
             .filter(|p| {
                 p.side == side
-                    && (matches!(p.kind, PieceKind::Combat | PieceKind::Hq) || p.kind.is_supply())
+                    && (matches!(p.kind, PieceKind::Combat | PieceKind::Hq)
+                        || p.kind.is_supply_unit())
             })
             .map(|p| p.id.clone())
             .collect()

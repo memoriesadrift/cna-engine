@@ -66,6 +66,8 @@ pub struct Data {
     pub fleet_bombardment: cna_data::convoy::BombardmentGroup,
     pub raid_on_rommel: cna_data::raid::RaidOnRommel,
     pub chariot_raid: cna_data::chariot::ChariotRaid,
+    /// The Logistics Game's charts (50.2, 54.x).
+    pub logistics: cna_data::logistics::LogisticsTables,
     pub fleet: cna_data::fleet::FleetSchedule,
     /// The scenario's roads and railroads built at set-up.
     pub built: crate::built::Built,
@@ -122,6 +124,7 @@ impl Data {
             fleet_bombardment: cna_data::convoy::BombardmentGroup::load_fleet(src)?,
             raid_on_rommel: cna_data::raid::RaidOnRommel::load_from(src)?,
             chariot_raid: cna_data::chariot::ChariotRaid::load_from(src)?,
+            logistics: cna_data::logistics::LogisticsTables::load_from(src)?,
             fleet: cna_data::fleet::FleetSchedule::load_from(src)?,
         };
         data.built = crate::built::Built::load(&data.scenario, &data.map)?;

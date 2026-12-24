@@ -32,6 +32,12 @@ impl Game {
         api::Game::new(scenario, seed).map(Game).map_err(js)
     }
 
+    /// A new game with the Logistics Game (48.0), unfinished.
+    #[wasm_bindgen(js_name = newLogisticsGame)]
+    pub fn new_logistics_game(scenario: &str, seed: u64) -> Result<Game, JsError> {
+        api::Game::logistics(scenario, seed).map(Game).map_err(js)
+    }
+
     /// The scenarios a new game can start, as `[{slug, name}]` JSON.
     pub fn scenarios() -> Result<String, JsError> {
         let v: Vec<_> = cna_embed::scenarios()

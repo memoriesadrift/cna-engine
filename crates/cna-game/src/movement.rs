@@ -290,6 +290,12 @@ impl GameState {
                     format!("{}: a ship does not move; it is placed in phase E", p.id),
                 ));
             }
+            PieceKind::Dump | PieceKind::DummyDump => {
+                return Err(Illegal::new(
+                    "54.11",
+                    format!("{}: a supply dump does not move", p.id),
+                ));
+            }
             PieceKind::Blockship => {
                 return Err(Illegal::new(
                     "30.17",
@@ -571,6 +577,18 @@ impl GameState {
         } else {
             self.zoc_at(data, to, mover.side)
         };
+        if zoc != Zoc::Clear
+            && self.dry_stack(data, &mover.pieces)
+            && !self.ammunition_awaits(data, mover.side, to, &mover.pieces)
+        {
+            return Err(Illegal::new(
+                "50.12",
+                format!(
+                    "{} has no ammunition and may not enter an enemy ZOC",
+                    mover.pieces[0]
+                ),
+            ));
+        }
         if zoc == Zoc::Exerts {
             // 10.24: a combat unit may follow into a hex the enemy has
             // just vacated, even from one controlled hex to another.

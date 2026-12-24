@@ -15,6 +15,8 @@ pub(crate) struct Payment {
     pub piece: PieceId,
     pub from: PieceId,
     pub fuel: u32,
+    /// Logistics Game: the draw, made when the move is walked (49.16).
+    pub draw: Option<crate::logistics::FuelDraw>,
 }
 
 impl GameState {
@@ -55,6 +57,9 @@ impl GameState {
     /// first spending past its CPA (32.22). Returns the sum and whether
     /// each kind falls due now.
     pub(crate) fn fuel_due(&self, data: &Data, piece: &Piece, total: Cp) -> (u32, bool, bool) {
+        if self.modules.logistics_game {
+            return (self.logistics_fuel_due(data, piece, total), false, false);
+        }
         // A brigade counter pays by its battalion components.
         let (eq, parts) = components(piece.equivalent.unwrap_or(Equivalent::Hq));
         let mut each = parts * fuel_owed(self.fuel_class(data, piece), eq, Carrying::Nothing);
@@ -76,7 +81,7 @@ impl GameState {
     /// What a move of `pieces` costing `total` CP owes in fuel, all
     /// told; 0 with the module off.
     pub(crate) fn fuel_owed(&self, data: &Data, pieces: &[PieceId], total: Cp) -> u32 {
-        if !self.modules.abstract_supply {
+        if !self.modules.abstract_supply && !self.modules.logistics_game {
             return 0;
         }
         pieces
@@ -90,6 +95,9 @@ impl GameState {
     /// move's `fuel_from`. Empty with the module off or when nothing in
     /// the stack burns fuel.
     pub fn fuel_sources(&self, data: &Data, pieces: &[PieceId]) -> Vec<PieceId> {
+        if self.modules.logistics_game {
+            return self.logistics_fuel_sources(data, pieces);
+        }
         if !self.modules.abstract_supply {
             return Vec::new();
         }
@@ -128,6 +136,9 @@ impl GameState {
         total: Cp,
         source: Option<&PieceId>,
     ) -> Result<Vec<Payment>, Illegal> {
+        if self.modules.logistics_game {
+            return self.plan_logistics_fuel(data, pieces, total, source);
+        }
         if !self.modules.abstract_supply {
             return Ok(Vec::new());
         }
@@ -177,6 +188,7 @@ impl GameState {
                 piece: id.clone(),
                 from,
                 fuel: owed,
+                draw: None,
             });
         }
         Ok(payments)
@@ -185,6 +197,12 @@ impl GameState {
     /// Whether `pieces` owe fuel to move at all and cannot pay it: such
     /// a stack makes no land move (R-120).
     pub(crate) fn unfuelled(&self, data: &Data, pieces: &[PieceId]) -> bool {
+        // Logistics Game: it cannot pay even for one hex (49.15).
+        if self.modules.logistics_game {
+            return self
+                .plan_logistics_fuel(data, pieces, Cp::HALF, None)
+                .is_err();
+        }
         self.modules.abstract_supply && self.plan_fuel(data, pieces, Cp::ZERO, None).is_err()
     }
 
@@ -196,6 +214,14 @@ impl GameState {
         payments: Vec<Payment>,
         events: &mut Vec<Event>,
     ) {
+        if self.modules.logistics_game {
+            let movers = payments
+                .into_iter()
+                .filter_map(|p| Some((p.piece, p.draw?)))
+                .collect::<Vec<_>>();
+            self.logistics_spend_fuel(data, &movers, events);
+            return;
+        }
         for pay in payments {
             let (_, first, over) = self.fuel_due(data, &self.pieces[&pay.piece], total);
             let p = self.pieces.get_mut(&pay.piece).expect("checked");
@@ -224,6 +250,21 @@ impl GameState {
         payments: Vec<Payment>,
         events: &mut Vec<Event>,
     ) {
+        if self.modules.logistics_game {
+            // What was walked, not what was declared: a move a reaction
+            // or a raider cuts short has not used the rest.
+            let movers = payments
+                .into_iter()
+                .filter_map(|p| {
+                    let mut draw = p.draw?;
+                    let spent = self.pieces.get(&p.piece)?.cp_spent;
+                    draw.total = spent.saturating_sub(draw.cp_before);
+                    Some((p.piece, draw))
+                })
+                .collect::<Vec<_>>();
+            self.logistics_spend_fuel(data, &movers, events);
+            return;
+        }
         let due: Vec<Payment> = payments
             .into_iter()
             .filter_map(|pay| {

@@ -42,6 +42,7 @@
 //! | `planned`, `broken_down`, `field_rolled`, `destroyed_tanks`, `destroyed_rolled` | own entries only: the enemy's plans, wrecks' and destroyed tanks' contents and repair rolls are its own |
 //! | `split` | own entries only: who detached from whom is composition |
 //! | `training` | own only: morale is secret (3.61) |
+//! | `logistics` | own entries only: supplies, trucks and their loads are secret (3.61) |
 //! | `scuttled`, `raided`, `spot_chances`, `spot_tried`, `railed`, `moved`, `continuing`, `vacated`, `advance_open`, `shifted`, `escorts` | as is, aliased: what moved where is on the board (a raid puts its raider on the map, 27.5x) |
 //! | `pieces` | `ENEMY_PIECE_KEEPS` only (the face, and the board's markers: `contact`, `engaged`, `reserve`, `garrison_of`); a dummy supply unit's `kind` is `supply-unit`; a piece still to be placed is `location: "pending"` without its placement |
 //! | `pending` | as is, aliased; `forced-retreat.raw` (a function of TOE) only for the side retreating |
@@ -184,6 +185,7 @@ const STATE_FILTERS: &[&str] = &[
     "works_to_place",
     "withdrawn",
     "withdrawal_picks",
+    "logistics",
     "planned",
     "broken_down",
     "field_rolled",
@@ -463,6 +465,9 @@ pub fn view_for(
             }
         }
     }
+    // Stocks, trucks and their loads, as loads are, even with open
+    // information.
+    crate::logistics::redact(&mut v, &enemy_piece, &names);
     // Hidden movement (27.31) is a rule, not limited intelligence: an
     // enemy piece off the map goes even with open information.
     let hidden = hidden_from(state, viewer);
@@ -484,6 +489,9 @@ pub fn view_for(
         o.retain(|k, _| ENEMY_PIECE_KEEPS.contains(&k.as_str()));
         if p.kind == PieceKind::DummySupplyUnit {
             o.insert("kind".into(), json!(PieceKind::SupplyUnit));
+        }
+        if p.kind == PieceKind::DummyDump {
+            o.insert("kind".into(), json!(PieceKind::Dump));
         }
         if o.get("location")
             .is_some_and(|l| l.get("pending").is_some())

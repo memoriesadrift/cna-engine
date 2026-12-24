@@ -26,6 +26,12 @@ pub enum Order {
     /// Set-up: `points` of the side's unattached motorisation points go
     /// to `hex`, one the scenario lists for them (61.72, R-160).
     PlaceMotorisation { hex: HexId, points: u32 },
+    /// Set-up, Logistics Game: what `piece`'s first-line trucks start
+    /// with, in place of what they hold (59.45).
+    LoadTrucks {
+        piece: PieceId,
+        cargo: crate::logistics::Stock,
+    },
     /// Phase A: the initiative holder names who acts first this OpStage
     /// (7.1x).
     DeclareInitiative { player_a: Side },

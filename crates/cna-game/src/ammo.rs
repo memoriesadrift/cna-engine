@@ -149,6 +149,20 @@ impl GameState {
         role: Role,
         phasing: bool,
     ) -> (u32, bool) {
+        // Logistics Game: the rate for one TOE point, and whether not
+        // even one can be paid (50.14).
+        if self.modules.logistics_game {
+            let action = match role {
+                Role::Barrage => crate::logistics::Action::Barrage,
+                _ => crate::logistics::Action::Assault,
+            };
+            let rate = self.ammo_rate(data, &self.pieces[id], action);
+            let short = !self
+                .volley(data, &[(id.clone(), action, 1)])
+                .short
+                .is_empty();
+            return (rate, short);
+        }
         let plan = self.plan_ammo(data, std::slice::from_ref(id), role, phasing);
         let paid: u32 = plan.payments.iter().map(|p| p.ammo).sum();
         let short: u32 = plan.short.iter().map(|(_, owed)| owed).sum();

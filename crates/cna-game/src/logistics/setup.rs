@@ -1,0 +1,207 @@
+//! Set-up under the Logistics Game: the scenario's own dumps and trucks
+//! (59.4, 59.5), less what is for air facilities (59.61), and what units
+//! and trucks hold as play begins (R-194, 59.45).
+
+use super::{Stock, Supply, TruckPoints};
+use crate::data::Data;
+use crate::event::{Event, Illegal};
+use crate::piece::PieceId;
+use crate::setup::Setup;
+use crate::state::{GameState, Modules, Pending};
+use anyhow::{Result, bail};
+use cna_data::scenario::Side;
+
+/// The scenarios whose Logistics Game set-up and rules are built.
+const BUILT: [&str; 1] = ["grazianis-offensive"];
+
+/// Refuses a game that would play half of one supply system and half of
+/// another (48.0), or a scenario or module not yet built for this one.
+pub(crate) fn refusals(slug: &str, modules: Modules) -> Result<()> {
+    if !modules.logistics_game {
+        return Ok(());
+    }
+    if modules.abstract_supply {
+        bail!(
+            "the Logistics Game replaces abstract supply (48.0): logistics_game and abstract_supply cannot both be on"
+        );
+    }
+    let unbuilt = [
+        ("pre_play_convoys", modules.pre_play_convoys),
+        ("campaign_victory", modules.campaign_victory),
+        ("unattached_motorisation", modules.unattached_motorisation),
+        ("returning_transport", modules.returning_transport),
+        ("scenario_arrivals", modules.scenario_arrivals),
+    ];
+    if let Some((name, _)) = unbuilt.iter().find(|(_, on)| *on) {
+        bail!("the {name} module is not built for the Logistics Game: turn it off");
+    }
+    if !BUILT.contains(&slug) {
+        bail!("the Logistics Game is not yet built for {slug}: only Graziani's Offensive");
+    }
+    Ok(())
+}
+
+impl GameState {
+    /// Stocks the dumps, gives each deployment's first-line trucks to its
+    /// units (59.42) and fills every unit (R-194).
+    pub(crate) fn set_up_logistics(&mut self, data: &Data, setup: &Setup) {
+        for (id, stock) in &setup.dumps {
+            if let Some(p) = self.pieces.get(id) {
+                let side = p.side;
+                self.logistics.dumps.insert(id.clone(), *stock);
+                self.ledger_mut(side).received.add(*stock);
+            }
+        }
+        for (ids, trucks) in &setup.trucks {
+            self.share_trucks(ids, *trucks);
+        }
+        let lots: Vec<PieceId> = self.logistics.lots.keys().cloned().collect();
+        for id in lots {
+            // 59.45: trucks may start loaded, free, with anything. Half
+            // ammunition and half fuel unless the owner loads otherwise.
+            let cargo = Stock {
+                ammo: self.cargo_capacity(data, &id, Supply::Ammo) / 2,
+                fuel: self.cargo_capacity(data, &id, Supply::Fuel) / 2,
+                ..Stock::default()
+            };
+            self.load_free(&id, cargo);
+        }
+        let units: Vec<PieceId> = self
+            .pieces
+            .values()
+            .filter(|p| Self::holds_supply(p))
+            .map(|p| p.id.clone())
+            .collect();
+        for id in units {
+            self.fill(data, &id);
+        }
+    }
+
+    /// Deals a deployment's truck points one at a time round its units,
+    /// those with TOE points first choice (59.42 leaves the division to
+    /// the owner; phase C can move them afterwards).
+    fn share_trucks(&mut self, ids: &[PieceId], trucks: TruckPoints) {
+        let mut takers: Vec<PieceId> = ids
+            .iter()
+            .filter(|id| {
+                self.pieces
+                    .get(*id)
+                    .is_some_and(|p| Self::holds_supply(p) && p.toe > 0)
+            })
+            .cloned()
+            .collect();
+        if takers.is_empty() {
+            takers = ids
+                .iter()
+                .filter(|id| self.pieces.get(*id).is_some_and(Self::holds_supply))
+                .cloned()
+                .collect();
+        }
+        if takers.is_empty() {
+            return;
+        }
+        let one = |light, medium, heavy| TruckPoints {
+            light,
+            medium,
+            heavy,
+        };
+        let points = std::iter::repeat_n(one(0, 0, 1), trucks.heavy as usize)
+            .chain(std::iter::repeat_n(one(0, 1, 0), trucks.medium as usize))
+            .chain(std::iter::repeat_n(one(1, 0, 0), trucks.light as usize));
+        for (i, point) in points.enumerate() {
+            let id = takers[i % takers.len()].clone();
+            self.logistics.lots.entry(id).or_default().trucks.add(point);
+        }
+    }
+
+    /// The most of `what` a lot's trucks could carry if they carried
+    /// nothing else (54.2).
+    pub fn cargo_capacity(&self, data: &Data, id: &PieceId, what: Supply) -> u32 {
+        let t = self.truck_points(id);
+        let rows = data.logistics.trucks;
+        let of = |c: cna_data::logistics::Cargo| match what {
+            Supply::Fuel => c.fuel,
+            Supply::Ammo => c.ammo,
+            Supply::Stores => c.stores,
+            Supply::Water => c.water,
+        };
+        t.light * of(rows.light.cargo)
+            + t.medium * of(rows.medium.cargo)
+            + t.heavy * of(rows.heavy.cargo)
+    }
+
+    /// Whether the lot's trucks can carry `cargo`: the shares of each
+    /// kind's capacity taken up sum to no more than the whole.
+    pub(crate) fn cargo_fits(&self, data: &Data, id: &PieceId, cargo: Stock) -> bool {
+        let caps: Vec<(u128, u128)> = super::SUPPLIES
+            .iter()
+            .map(|s| {
+                (
+                    u128::from(cargo.get(*s)),
+                    u128::from(self.cargo_capacity(data, id, *s)),
+                )
+            })
+            .filter(|(n, _)| *n > 0)
+            .collect();
+        if caps.iter().any(|(_, c)| *c == 0) {
+            return false;
+        }
+        let whole: u128 = caps.iter().map(|(_, c)| c).product();
+        caps.iter().map(|(n, c)| n * (whole / c)).sum::<u128>() <= whole
+    }
+
+    /// Replaces a lot's load with supplies that cost no dump anything
+    /// (59.45), the books kept.
+    fn load_free(&mut self, id: &PieceId, cargo: Stock) {
+        let side = self.pieces[id].side;
+        let lot = self.logistics.lots.get_mut(id).expect("a lot");
+        let old = std::mem::replace(&mut lot.cargo, cargo);
+        let ledger = self.ledger_mut(side);
+        for s in super::SUPPLIES {
+            let received = ledger.received.get_mut(s);
+            *received = *received + cargo.get(s) - old.get(s);
+        }
+    }
+
+    /// `Order::LoadTrucks`: at set-up, a lot's starting load is its
+    /// owner's to choose (59.45).
+    pub(crate) fn load_trucks(
+        &mut self,
+        data: &Data,
+        player: Side,
+        piece: &PieceId,
+        cargo: Stock,
+    ) -> Result<Vec<Event>, Illegal> {
+        if !self.modules.logistics_game {
+            return Err(Illegal::new(
+                "59.45",
+                "there are no trucks to load without the Logistics Game",
+            ));
+        }
+        if !matches!(self.pending, Some(Pending::SetUp { .. })) {
+            return Err(Illegal::new(
+                "59.45",
+                "trucks are loaded free only at set-up",
+            ));
+        }
+        if !self.logistics.lots.contains_key(piece)
+            || self.pieces.get(piece).map(|p| p.side) != Some(player)
+        {
+            return Err(Illegal::new(
+                "59.45",
+                format!("{piece} has no trucks of {player}'s"),
+            ));
+        }
+        if !self.cargo_fits(data, piece, cargo) {
+            return Err(Illegal::new(
+                "54.2",
+                format!("{piece}'s trucks cannot carry that much at once"),
+            ));
+        }
+        self.load_free(piece, cargo);
+        Ok(vec![Event::TrucksLoaded {
+            piece: piece.clone(),
+            cargo,
+        }])
+    }
+}

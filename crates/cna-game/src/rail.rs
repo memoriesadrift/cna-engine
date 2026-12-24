@@ -206,7 +206,7 @@ impl GameState {
             .pieces
             .get(id)
             .ok_or_else(|| Illegal::new("32.3x", format!("no piece {id}")))?;
-        let rides = p.kind.is_supply() || matches!(p.kind, PieceKind::Combat | PieceKind::Hq);
+        let rides = p.kind.is_supply_unit() || matches!(p.kind, PieceKind::Combat | PieceKind::Hq);
         if p.side != Side::Cw || !rides {
             return Err(Illegal::new(
                 "8.7x",

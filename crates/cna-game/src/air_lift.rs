@@ -66,7 +66,7 @@ impl GameState {
         let Some(p) = self.pieces.get(id) else {
             return refuse(format!("no piece {id}"));
         };
-        if p.side != player || !p.kind.is_supply() {
+        if p.side != player || !p.kind.is_supply_unit() {
             return refuse(format!("{id} is not one of {player}'s supply units"));
         }
         if p.motorised > 0 {

@@ -340,6 +340,9 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         | E::AmmunitionShort { piece }
         | E::SupplyUnitSpent { piece }
         | E::SupplyDestroyed { piece }
+        | E::SupplyDrawn { piece, .. }
+        | E::SupplyLost { piece, .. }
+        | E::TrucksLoaded { piece, .. }
         | E::BrokeDown { piece, .. }
         | E::TanksDestroyed { piece, .. }
         | E::Attached { piece, .. }
@@ -353,6 +356,8 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         | E::Absorbed { piece, .. }
         | E::LossOrderSet { piece, .. }
         | E::Trained { piece, .. } => Own(of(piece)),
+        // The captor learns what it took and what was spoilt.
+        E::DumpCaptured { piece, .. } => Reduced(of(piece), &["lost"]),
         E::FuelSpent { from, .. }
         | E::AmmunitionSpent { from, .. }
         | E::LoadTransferred { from, .. } => Own(of(from)),

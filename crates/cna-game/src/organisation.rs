@@ -177,7 +177,7 @@ impl GameState {
             .pieces
             .get(id)
             .ok_or_else(|| Illegal::new(case, format!("no piece {id}")))?;
-        if p.side != player || !p.kind.is_supply() {
+        if p.side != player || !p.kind.is_supply_unit() {
             return Err(Illegal::new(
                 case,
                 format!("{id} is not one of {player}'s supply units"),
@@ -198,7 +198,7 @@ impl GameState {
         self.modules.abstract_supply
             && self.pieces.values().any(|p| {
                 p.side == side
-                    && p.kind.is_supply()
+                    && p.kind.is_supply_unit()
                     && p.motorised > 0
                     && !p.escorted
                     && p.hex().is_some()
@@ -240,7 +240,7 @@ impl GameState {
             .pieces
             .values()
             .filter(here)
-            .filter(|p| p.kind.is_supply())
+            .filter(|p| p.kind.is_supply_unit())
             .filter(|p| !self.scuttled.contains(&p.id))
             .map(|p| p.id.clone())
             .collect();

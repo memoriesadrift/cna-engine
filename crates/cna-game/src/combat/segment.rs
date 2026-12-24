@@ -10,6 +10,7 @@ use crate::combat::strength::Kind;
 use crate::combat::{CombatSegment, SealedStep};
 use crate::data::Data;
 use crate::event::{Event, Illegal};
+use crate::logistics::Action;
 use crate::order::Order;
 use crate::piece::{Piece, PieceId, PieceKind, Reserve};
 use crate::state::{GameState, Pending};
@@ -244,10 +245,27 @@ impl GameState {
                 let phasing = self.phasing() == Some(player);
                 self.plan_ammo(data, &firers, Role::Barrage, phasing)
                     .refuse()?;
+                let plotted: Vec<_> = fires
+                    .iter()
+                    .map(|f| (f.piece.clone(), Action::Barrage, f.points))
+                    .collect();
+                self.check_volley(data, &plotted)?;
                 self.combat.plots.insert(player, fires.clone());
             }
             Order::AssignForces { assignments } => {
                 self.check_assignments(data, player, assignments)?;
+                // Logistics Game: either side commits only what it can
+                // pay for (50.15); withholding the rest is always open.
+                self.check_volley(data, &Self::assignment_fires(assignments))?;
+                if self.phasing() == Some(player) {
+                    self.check_fuelled_attackers(
+                        data,
+                        assignments
+                            .iter()
+                            .filter(|a| !a.anti_armour.is_empty() || !a.close_assault.is_empty())
+                            .map(|a| a.piece.clone()),
+                    )?;
+                }
                 // The attacker must be able to pay for what it commits
                 // to assault (32.21); defenders fight regardless.
                 if self.phasing() == Some(player) && self.modules.land_combat {
