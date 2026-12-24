@@ -236,39 +236,52 @@ impl GameState {
             self.pay_repair_fuel(data, player, hex, points, fuel_from)?
         };
         self.field_rolled.insert(key);
-        let die = self.rng.d6();
-        let row = data
-            .vehicle_repair
-            .row(die)
-            .expect("vehicle-repair.json has a row for every d6 roll");
-        let (column, percent) = match kind {
-            FacilityKind::Temporary => {
-                ("temporary_facility_percent", row.temporary_facility_percent)
+        let mut events = Vec::new();
+        let mut left = attempted;
+        // 22.14: one roll for each nation's vehicles.
+        for (nation, held) in self.repair_groups(player, hex, weapon, true) {
+            let attempted = left.min(held);
+            if attempted == 0 {
+                continue;
             }
-            FacilityKind::Major => ("major_facility_percent", row.major_facility_percent),
-        };
-        let percent = percent.expect("vehicle-repair.json has facility columns for every roll");
-        // A starred 10 % is ignored for a single point (22.8).
-        let starred = row
-            .single_point_ignores_ten_percent
-            .iter()
-            .any(|c| c == column);
-        let repaired = if attempted == 1 && starred {
-            0
-        } else {
-            (attempted * percent).div_ceil(100)
-        };
-        let taken = self.take_wrecks(hex, player, weapon, repaired, true, unit);
-        self.credit_repaired(data, player, hex, weapon, taken);
-        Ok(vec![Event::FacilityRepaired {
-            hex: hex.clone(),
-            weapon: weapon.to_string(),
-            kind,
-            attempted,
-            die,
-            repaired,
-            fuel_from: paid_by,
-        }])
+            left -= attempted;
+            let die = self.rng.d6();
+            let row = data
+                .vehicle_repair
+                .row(die)
+                .expect("vehicle-repair.json has a row for every d6 roll");
+            let (column, percent) = match kind {
+                FacilityKind::Temporary => {
+                    ("temporary_facility_percent", row.temporary_facility_percent)
+                }
+                FacilityKind::Major => ("major_facility_percent", row.major_facility_percent),
+            };
+            let percent = percent.expect("vehicle-repair.json has facility columns for every roll");
+            // A starred 10 % is ignored for a single point (22.8).
+            let starred = row
+                .single_point_ignores_ten_percent
+                .iter()
+                .any(|c| c == column);
+            let repaired = if attempted == 1 && starred {
+                0
+            } else {
+                (attempted * percent).div_ceil(100)
+            };
+            let taken = self.with_nation(player, hex, weapon, nation, |s| {
+                s.take_wrecks(hex, player, weapon, repaired, true, unit)
+            });
+            self.credit_repaired(data, player, hex, weapon, taken);
+            events.push(Event::FacilityRepaired {
+                hex: hex.clone(),
+                weapon: weapon.to_string(),
+                kind,
+                attempted,
+                die,
+                repaired,
+                fuel_from: paid_by.clone(),
+            });
+        }
+        Ok(events)
     }
 
     /// Whether the phasing player has broken-down points that might be

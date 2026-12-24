@@ -235,6 +235,7 @@ impl GameState {
                             || self.ships_to_move()
                             || self.prisoners_to_handle()
                             || self.replacements_to_move()
+                            || self.squadrons_to_move()
                     } =>
                 {
                     events.push(Event::PhaseStarted { clock });
@@ -326,6 +327,7 @@ impl GameState {
         }
         self.logistics.new_stage();
         self.production.moved.clear();
+        self.squadrons_new_stage();
         self.field_rolled.clear();
         self.destroyed_rolled.clear();
         for w in self.broken_down.values_mut().flatten() {

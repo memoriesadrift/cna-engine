@@ -133,6 +133,9 @@ impl GameState {
             || !self.destroyed_tank_repairs(data).is_empty()
             || (self.modules.towing && self.tows_to_try(data))
             || !self.truck_repairs(data).is_empty()
+            || self
+                .phasing()
+                .is_some_and(|s| !self.squadron_repairs(data, s).is_empty())
     }
 
     /// The real supply units with fuel that may pay for repairs in
@@ -214,31 +217,49 @@ impl GameState {
             self.pay_repair_fuel(data, player, hex, points, fuel_from)?
         };
         self.field_rolled.insert(key);
-        let die = self.rng.d6();
-        let row = data
-            .vehicle_repair
-            .row(die)
-            .expect("vehicle-repair.json has a row for every d6 roll");
-        // Recce units' wrecks go by their class (R-125): armoured cars and
-        // armoured recce, and trucks, as points; anything else is a tank
-        // or gun model, as a percentage (22.8).
-        let field =
-            |n: Option<u32>| n.expect("vehicle-repair.json has a field column for every d6 roll");
-        let repaired = match weapon {
-            "armoured-car" | "armoured-recce" => field(row.field_armoured_car).min(attempted),
-            "truck" => field(row.field_truck).min(attempted),
-            _ => cna_rules::breakdown::losses(attempted, field(row.field_tank_percent)),
-        };
-        let taken = self.take_wrecks(hex, player, weapon, repaired, false, unit);
-        self.credit_repaired(data, player, hex, weapon, taken);
-        Ok(vec![Event::FieldRepaired {
-            hex: hex.clone(),
-            weapon: weapon.to_string(),
-            attempted,
-            die,
-            repaired,
-            fuel_from: paid_by,
-        }])
+        let mut events = Vec::new();
+        let mut left = attempted;
+        // 22.14: one roll for each nation's vehicles.
+        for (nation, held) in self.repair_groups(player, hex, weapon, false) {
+            let attempted = left.min(held);
+            if attempted == 0 {
+                continue;
+            }
+            left -= attempted;
+            let mut die = self.rng.d6();
+            // 22.62: a squadron beside tanks takes one off.
+            if self.squadron_helps(data, player, hex, nation, weapon) {
+                die = die.saturating_sub(1).max(1);
+            }
+            let row = data
+                .vehicle_repair
+                .row(die)
+                .expect("vehicle-repair.json has a row for every d6 roll");
+            // Recce units' wrecks go by their class (R-125): armoured cars and
+            // armoured recce, and trucks, as points; anything else is a tank
+            // or gun model, as a percentage (22.8).
+            let field = |n: Option<u32>| {
+                n.expect("vehicle-repair.json has a field column for every d6 roll")
+            };
+            let repaired = match weapon {
+                "armoured-car" | "armoured-recce" => field(row.field_armoured_car).min(attempted),
+                "truck" => field(row.field_truck).min(attempted),
+                _ => cna_rules::breakdown::losses(attempted, field(row.field_tank_percent)),
+            };
+            let taken = self.with_nation(player, hex, weapon, nation, |s| {
+                s.take_wrecks(hex, player, weapon, repaired, false, unit)
+            });
+            self.credit_repaired(data, player, hex, weapon, taken);
+            events.push(Event::FieldRepaired {
+                hex: hex.clone(),
+                weapon: weapon.to_string(),
+                attempted,
+                die,
+                repaired,
+                fuel_from: paid_by.clone(),
+            });
+        }
+        Ok(events)
     }
 
     /// Pays a fuel a point for up to `points` attempted at `hex` under

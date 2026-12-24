@@ -330,6 +330,10 @@ pub struct Modules {
     /// Commonwealth production tables (20.6, 20.7), and 64.74.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub production: bool,
+    /// The Tank Delivery Squadrons, the German repair squad and separate
+    /// repair rolls by nation (22.6, 22.7, 22.14).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tank_delivery: bool,
     /// The Logistics Game (48.0): supply points held by units, trucks and
     /// dumps in place of §32's supply units. Never with
     /// `abstract_supply`, and not in [`Modules::ALL`]: it is unfinished.
@@ -390,6 +394,7 @@ impl Modules {
         training: true,
         voluntary_surrender: true,
         production: true,
+        tank_delivery: true,
         logistics_game: false,
         // Unfinished: a game opts in (`--air`).
         air_game: false,
@@ -577,6 +582,9 @@ pub struct GameState {
         deserialize_with = "repaired_by_hex"
     )]
     pub repaired: Repaired,
+    /// The repair squadrons (22.6, 22.7).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub squadrons: Vec<crate::squadrons::Squadron>,
     /// Planned replacement points and those in training (20.6, 20.7).
     #[serde(
         default,
@@ -854,6 +862,11 @@ impl GameState {
             destroyed_rolled: BTreeSet::new(),
             repaired: BTreeMap::new(),
             production: Default::default(),
+            squadrons: if modules.tank_delivery {
+                crate::squadrons::set_up(data)
+            } else {
+                Vec::new()
+            },
             railed: BTreeSet::new(),
             training: BTreeMap::new(),
             prisoners: BTreeMap::new(),
@@ -977,6 +990,7 @@ impl GameState {
         self.drop_orphan_dummy_tanks(&mut events);
         self.tighten_limits(data, turn, &mut events);
         self.air_after_order(data, &mut events);
+        self.catch_squadrons(data, &mut events);
         self.air_open_due(data, &mut events);
         self.record_control(&events);
         self.settle_logistics(data, &mut events);
@@ -1181,6 +1195,26 @@ impl GameState {
                     points,
                 },
             ) => self.move_replacements(data, player, from, path, name, *points),
+            (
+                None,
+                Order::MoveSquadron {
+                    squadron,
+                    path,
+                    tow,
+                },
+            ) => self.move_squadron(data, player, *squadron, path, tow),
+            (
+                None,
+                Order::SquadronReserve {
+                    squadron,
+                    name,
+                    points,
+                    load,
+                },
+            ) => self.squadron_reserve(data, player, *squadron, name, *points, *load),
+            (None, Order::SquadronRepair { squadron, weapon }) => {
+                self.squadron_repair(data, player, *squadron, weapon)
+            }
             (Some(Pending::DeclareZoc { .. }), Order::DeclareZoc { exerting }) => {
                 self.declare_zoc(data, player, exerting)
             }

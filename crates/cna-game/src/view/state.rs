@@ -181,6 +181,7 @@ const STATE_FILTERS: &[&str] = &[
     "motorisation",
     "repaired",
     "production",
+    "squadrons",
     "pending_motorisation",
     "motorisation_to_place",
     "works_to_place",
@@ -334,6 +335,18 @@ pub fn view_for(
     if !voluntary.is_empty() {
         obj.insert("voluntary_options".into(), json!(voluntary));
     }
+    let squadron_moves = viewer
+        .map(|side| state.squadron_moves(data, side))
+        .unwrap_or_default();
+    if !squadron_moves.is_empty() {
+        obj.insert("squadron_moves".into(), json!(squadron_moves));
+    }
+    let squadron_repairs = viewer
+        .map(|side| state.squadron_repairs(data, side))
+        .unwrap_or_default();
+    if !squadron_repairs.is_empty() {
+        obj.insert("squadron_repairs".into(), json!(squadron_repairs));
+    }
     // What the viewer may plan from its production charts now (20.6,
     // 20.7).
     let moves = viewer
@@ -457,6 +470,16 @@ pub fn view_for(
             .and_then(Value::as_str)
             .is_some_and(|s| names.iter().any(|n| n == s))
     };
+    // A squadron's counter shows where it is, not what it holds.
+    if let Some(list) = v.get_mut("squadrons").and_then(Value::as_array_mut) {
+        for s in list.iter_mut().filter_map(Value::as_object_mut) {
+            if side_is_enemy(s) {
+                s.remove("reserve");
+                s.remove("towed");
+                s.remove("moved");
+            }
+        }
+    }
     // Replacement planning is its owner's business (20.21); only the
     // Commonwealth is sent trucks by dice.
     if let Some(m) = v.get_mut("production").and_then(Value::as_object_mut) {

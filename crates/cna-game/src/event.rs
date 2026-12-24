@@ -1054,6 +1054,35 @@ pub enum Event {
         hex: HexId,
         trucks: crate::logistics::TruckPoints,
     },
+    SquadronMoved {
+        side: Side,
+        squadron: u8,
+        path: Vec<HexId>,
+        /// Tank points taken in tow.
+        towed: u32,
+    },
+    SquadronReserve {
+        side: Side,
+        squadron: u8,
+        name: String,
+        points: u32,
+        load: bool,
+    },
+    SquadronRepaired {
+        side: Side,
+        squadron: u8,
+        hex: HexId,
+        weapon: String,
+        dice: Vec<u8>,
+        repaired: u32,
+    },
+    /// A squadron caught alone by the enemy (22.63).
+    SquadronEliminated {
+        side: Side,
+        squadron: u8,
+        hex: HexId,
+        returns: u8,
+    },
     /// The scenario's last OpStage is over (60.22): each side's level
     /// and what was checked (60.8).
     GameOver {

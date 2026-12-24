@@ -356,7 +356,7 @@ impl GameState {
         }
         Ok(vec![Event::ReplacementsPlanned {
             side: player,
-            name: row.weapon.to_string(),
+            name: row.weapon.clone(),
             points,
             turn,
             port: port.to_string(),
@@ -485,7 +485,7 @@ impl GameState {
                 continue;
             };
             let (name, class) = match data.production.item(&lot.nation, &lot.item) {
-                Some(item) => (item.weapon.to_string(), item.class),
+                Some(item) => (item.weapon.clone(), item.class),
                 None => ("Commonwealth infantry".into(), ReplacementClass::Infantry),
             };
             self.production.lots[i].landed = true;
@@ -754,7 +754,7 @@ impl GameState {
             .filter(|l| {
                 data.production
                     .item(&l.nation, &l.item)
-                    .map_or("Commonwealth infantry", |i| i.weapon)
+                    .map_or("Commonwealth infantry", |i| i.weapon.as_str())
                     == name
             })
             .map(|l| l.points)
@@ -896,7 +896,7 @@ impl GameState {
                 (room > 0).then(|| PlanOption {
                     nation: i.nation.to_string(),
                     item: i.item.clone(),
-                    name: i.weapon.to_string(),
+                    name: i.weapon.clone(),
                     room,
                     turn,
                     tonnage: i.tonnage,

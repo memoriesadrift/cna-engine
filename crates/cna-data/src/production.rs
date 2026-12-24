@@ -4,6 +4,7 @@
 
 use crate::errata::load_table;
 use crate::source::Source;
+use crate::weapons::WeaponSystems;
 use anyhow::{Context, Result};
 use serde::Deserialize;
 
@@ -47,7 +48,7 @@ pub struct Item {
     /// The chart's slug.
     pub item: String,
     /// The name its points wait and are absorbed under.
-    pub weapon: &'static str,
+    pub weapon: String,
     pub class: ReplacementClass,
     /// The most in the whole Campaign Game, where the chart prints one.
     pub total: Option<u32>,
@@ -198,7 +199,7 @@ fn items(nation: &'static str, rows: &serde_json::Value) -> Result<Vec<Item>> {
             Ok(Item {
                 nation,
                 item: row.item,
-                weapon,
+                weapon: (*weapon).to_string(),
                 class: *class,
                 total: row.total,
                 periods,
@@ -216,6 +217,19 @@ impl ProductionTables {
         let mut all = items("de", &pool["german"]["rows"])?;
         all.extend(items("it", &pool["italian"]["rows"])?);
         all.extend(items("cw", &cw["chart"]["rows"])?);
+        // A weapon's points go by the name the OA sheets use for it, so that
+        // they fit the units that list it.
+        let weapons = WeaponSystems::load_from(src)?;
+        for item in &mut all {
+            if matches!(item.class, ReplacementClass::Gun | ReplacementClass::Tank)
+                && let Some(row) = weapons
+                    .rows()
+                    .find(|r| r.weapon == item.weapon && r.nation.as_str() == item.nation)
+                && let Some(name) = weapons.oa_name(&row.id)
+            {
+                item.weapon = name.to_string();
+            }
+        }
         let mut times = Vec::new();
         for row in training["rows"]
             .as_array()
@@ -254,5 +268,33 @@ impl ProductionTables {
             .iter()
             .find(|(c, _)| *c == class)
             .map_or(0, |(_, n)| *n)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_weapon_row_goes_by_an_oa_name_20_66_20_78() {
+        let tables = ProductionTables::load_from(&crate::source::Fs).unwrap();
+        let weapons = WeaponSystems::load().unwrap();
+        let unknown: Vec<(&str, &str)> = tables
+            .items
+            .iter()
+            .filter(|i| matches!(i.class, ReplacementClass::Gun | ReplacementClass::Tank))
+            .filter(|i| {
+                [
+                    crate::oa::Nation::Cw,
+                    crate::oa::Nation::De,
+                    crate::oa::Nation::It,
+                ]
+                .into_iter()
+                .filter(|n| n.as_str() == i.nation)
+                .all(|n| weapons.resolve(n, &i.weapon).is_none())
+            })
+            .map(|i| (i.nation, i.item.as_str()))
+            .collect();
+        assert_eq!(unknown, []);
     }
 }

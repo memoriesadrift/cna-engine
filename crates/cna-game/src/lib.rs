@@ -66,6 +66,7 @@ mod scenarios;
 pub mod setup;
 mod soak;
 mod spot_try;
+mod squadrons;
 pub mod state;
 mod supply;
 pub mod surrender;

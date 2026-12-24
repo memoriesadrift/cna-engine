@@ -130,10 +130,17 @@ impl WeaponSystems {
         self.rows.get(id)
     }
 
-    /// The row an OA sheet's `weapon` name stands for, for a nation.
+    /// The row an OA sheet's `weapon` name stands for, for a nation; else
+    /// the nation's row printed under that name, which some weapons that
+    /// arrive only as replacements have alone (20.66, 20.78).
     pub fn resolve(&self, nation: Nation, name: &str) -> Option<&WeaponRow> {
-        let id = self.oa_names.get(&nation)?.get(name)?;
-        self.rows.get(id)
+        match self.oa_names.get(&nation).and_then(|m| m.get(name)) {
+            Some(id) => self.rows.get(id),
+            None => self
+                .rows
+                .values()
+                .find(|r| r.nation == nation && r.weapon == name),
+        }
     }
 
     /// The first OA sheet name (in name order) that stands for row `id`,

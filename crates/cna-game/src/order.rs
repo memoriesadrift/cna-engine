@@ -370,6 +370,25 @@ pub enum Order {
         name: String,
         points: u32,
     },
+    /// Truck convoy phase: a repair squadron moves, perhaps with tank
+    /// points in tow (22.63, 22.65).
+    MoveSquadron {
+        squadron: u8,
+        path: Vec<HexId>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        tow: Vec<crate::squadrons::Tow>,
+    },
+    /// Phase C: waiting tank points into or out of a squadron's reserve
+    /// (22.64).
+    SquadronReserve {
+        squadron: u8,
+        name: String,
+        points: u32,
+        load: bool,
+    },
+    /// Repair phase: a squadron tries the destroyed tanks in its hex
+    /// (22.62).
+    SquadronRepair { squadron: u8, weapon: String },
     /// Phase C: `builders` in `hex` begin building `item` (24.1x).
     Build {
         item: crate::construction::Item,

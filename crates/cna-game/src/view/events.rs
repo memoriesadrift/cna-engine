@@ -372,7 +372,11 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         | E::LossOrderSet { piece, .. }
         | E::Trained { piece, .. } => Own(of(piece)),
         // The captor learns what it took and what was spoilt.
-        E::ReplacementsPlanned { side, .. }
+        E::SquadronMoved { side, .. }
+        | E::SquadronReserve { side, .. }
+        | E::SquadronRepaired { side, .. }
+        | E::SquadronEliminated { side, .. }
+        |         E::ReplacementsPlanned { side, .. }
         | E::ReplacementsArrived { side, .. }
         | E::ReplacementsTrained { side, .. }
         | E::ReplacementsMoved { side, .. }
