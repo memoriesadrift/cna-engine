@@ -583,6 +583,15 @@ impl GameState {
 
     /// Where `side`'s squadrons may move now, without a tow.
     pub fn squadron_moves(&self, data: &Data, side: Side) -> Vec<(u8, Vec<Vec<HexId>>)> {
+        self.squadron_reach(data, side, CPA)
+    }
+
+    /// Where they may move while towing, which is less far (22.65).
+    pub fn squadron_tow_moves(&self, data: &Data, side: Side) -> Vec<(u8, Vec<Vec<HexId>>)> {
+        self.squadron_reach(data, side, TOWING_CPA)
+    }
+
+    fn squadron_reach(&self, data: &Data, side: Side, cpa: u32) -> Vec<(u8, Vec<Vec<HexId>>)> {
         if !self.modules.tank_delivery
             || self.pending.is_some()
             || self.clock.phase != Phase::TruckConvoy
@@ -616,7 +625,7 @@ impl GameState {
                     };
                     let mut total = spent;
                     total += c;
-                    if total > Cp::whole(CPA)
+                    if total > Cp::whole(cpa)
                         || best.get(&next).is_some_and(|(b, _)| *b <= total)
                         || self.zoc_at(data, &next, side) != crate::zoc::Zoc::Clear
                         || self.pieces.values().any(|q| {
@@ -868,5 +877,26 @@ mod tests {
         let s = state.squadrons.iter().find(|s| s.id == id).unwrap();
         assert_eq!(s.returns, Some(state.clock.game_turn + AWAY));
         assert!(matches!(events[..], [Event::SquadronEliminated { .. }]));
+    }
+
+    #[test]
+    fn every_towing_destination_offered_is_accepted_22_65() {
+        let data = data();
+        let (mut state, id, from) = board(&data, Phase::TruckConvoy);
+        state.broken_down.insert(from, vec![wreck(Nation::De, 5)]);
+        let paths = state.squadron_tow_moves(&data, Side::Axis)[0].1.clone();
+        assert!(!paths.is_empty());
+        for path in paths {
+            let order = Order::MoveSquadron {
+                squadron: id,
+                path,
+                tow: vec![Tow {
+                    weapon: TANK.into(),
+                    points: 1,
+                    destroyed: false,
+                }],
+            };
+            state.clone().apply(&data, Side::Axis, order).unwrap();
+        }
     }
 }

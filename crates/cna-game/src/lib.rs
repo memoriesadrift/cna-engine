@@ -42,6 +42,8 @@ mod off_map;
 mod offers;
 pub mod order;
 mod organisation;
+#[cfg(test)]
+mod panel_fixtures;
 pub mod patrol;
 mod phases;
 pub mod piece;
