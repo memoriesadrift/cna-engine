@@ -11,6 +11,7 @@ mod stores;
 #[cfg(test)]
 mod tests;
 mod trucks;
+mod wants;
 mod water;
 mod wrecks;
 

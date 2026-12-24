@@ -343,6 +343,11 @@ capacity; a field-repair die worth two medium or light points repairs one
 heavy instead when there is one; repaired trucks become or join a convoy in
 the hex.
 
-The computer opponent plays legal games but does not manage supply: it moves
-and fires with whatever its units can pay for, leaves its convoys where they
-are and builds and blows nothing.
+The computer opponent splits its larger convoys, draws wells, drives convoys
+to hexes that are short, unloads them there (into a dump, built if need be)
+and refills them from spare dump stock or the base. It does not bring trucks
+or supplies out of the off-map boxes, move supply by rail, order half
+rations, poison or sweeten wells, blow or recover anything, or keep its
+fighting units within reach of supply; in a test game of Graziani's
+Offensive the Axis starves almost entirely and about one Commonwealth unit
+in six goes unfed.

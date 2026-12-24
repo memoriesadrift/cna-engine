@@ -1369,3 +1369,15 @@ fn fuel_and_water_evaporate_holder_by_holder_49_3() {
     assert_eq!(state.logistics.dumps[&dump].fuel, before - before * 5 / 100);
     state.check_logistics(&data).unwrap();
 }
+
+#[test]
+fn what_a_hex_wants_is_net_of_what_it_has_and_surplus_of_what_is_wanted() {
+    let data = data();
+    let mut state = placed(&data);
+    let id = walker(&data, &mut state, Side::Axis);
+    let hex = state.pieces[&id].hex().unwrap().clone();
+    let want = state.supply_wants(&data, Side::Axis, &hex);
+    assert!(want.water > 0, "{want:?}");
+    let surplus = state.supply_surplus(&data, Side::Axis, &hex);
+    assert_eq!(surplus.water, 0);
+}
