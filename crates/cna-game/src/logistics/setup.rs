@@ -26,7 +26,6 @@ pub(crate) fn refusals(slug: &str, modules: Modules) -> Result<()> {
         );
     }
     let unbuilt = [
-        ("pre_play_convoys", modules.pre_play_convoys),
         ("campaign_victory", modules.campaign_victory),
         ("unattached_motorisation", modules.unattached_motorisation),
         ("returning_transport", modules.returning_transport),
@@ -52,6 +51,7 @@ impl GameState {
                 self.ledger_mut(side).received.add(*stock);
             }
         }
+        self.set_up_ports(data);
         for (ids, trucks) in &setup.trucks {
             self.share_trucks(ids, *trucks);
         }

@@ -530,6 +530,15 @@ mod tests {
     fn logistics_script(data: &Data) -> GameState {
         let mut state = GameState::with_modules(data, 7, Modules::LOGISTICS).unwrap();
         auto_place(data, &mut state);
+        // 60.37: the convoys for Game-Turns 1 and 2.
+        for turn in [1, 2] {
+            let shipments = state.suggested_convoys(data, turn);
+            play(
+                data,
+                &mut state,
+                vec![(Side::Axis, Order::PlanConvoys { turn, shipments })],
+            );
+        }
         play(
             data,
             &mut state,

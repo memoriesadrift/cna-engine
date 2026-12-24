@@ -86,6 +86,12 @@ pub enum Order {
         piece: PieceId,
         cargo: crate::logistics::Stock,
     },
+    /// Logistics Game, naval convoy stage: the Axis's cargo for Game-Turn
+    /// `turn` by lane and OpStage (56.2x); `Pass` ships nothing.
+    PlanConvoys {
+        turn: u8,
+        shipments: Vec<crate::logistics::Shipment>,
+    },
     /// Phase A: the initiative holder names who acts first this OpStage
     /// (7.1x).
     DeclareInitiative { player_a: Side },

@@ -27,6 +27,7 @@ pub mod raid;
 pub mod repair;
 pub mod scenario;
 pub mod schedule;
+pub mod shipping;
 pub mod source;
 pub mod stacking;
 pub mod terrain;

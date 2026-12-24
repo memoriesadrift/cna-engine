@@ -61,6 +61,7 @@ pub enum Pending {
     RetreatBeforeAssault { side: Side },
     /// A stack must retreat `hexes` hexes from `from` (15.82, 10.36),
     /// or stand and pay where the ruleset lets it (R-012).
+    ConvoyPlan { side: Side },
     ForcedRetreat {
         side: Side,
         pieces: Vec<PieceId>,
@@ -84,6 +85,7 @@ impl Pending {
             | Pending::DeclareZoc { side, .. }
             | Pending::Reaction { side, .. }
             | Pending::RetreatBeforeAssault { side }
+            | Pending::ConvoyPlan { side }
             | Pending::ForcedRetreat { side, .. } => *side,
             Pending::Sealed { waiting, .. } => waiting[0],
         }
@@ -364,7 +366,6 @@ impl Modules {
     pub const LOGISTICS: Modules = Modules {
         abstract_supply: false,
         logistics_game: true,
-        pre_play_convoys: false,
         campaign_victory: false,
         unattached_motorisation: false,
         returning_transport: false,
@@ -945,6 +946,10 @@ impl GameState {
                 "13.1",
                 format!("{side} is retreating before assault: only RetreatBeforeAssault or Pass"),
             ),
+            Pending::ConvoyPlan { side } => Illegal::new(
+                "56.21",
+                format!("{side} must first plan its convoys: PlanConvoys or Pass"),
+            ),
             Pending::ForcedRetreat { side, hexes, .. } => Illegal::new(
                 "15.82",
                 format!("{side} must retreat {hexes} hexes: only Retreat or Pass"),
@@ -1026,6 +1031,14 @@ impl GameState {
                     dump,
                 },
             ) => self.retreat_and_blow(data, player, pieces, path, blower, dump),
+            (Some(Pending::ConvoyPlan { .. }), Order::PlanConvoys { turn, shipments }) => {
+                self.plan_convoys(data, player, *turn, shipments)
+            }
+            (Some(Pending::ConvoyPlan { .. }), Order::Pass) => self.decline_convoys(),
+            (Some(Pending::ConvoyPlan { .. }), _) => Err(self.pending_refusal().expect("pending")),
+            (_, Order::PlanConvoys { turn, shipments }) => {
+                self.plan_convoys(data, player, *turn, shipments)
+            }
             (_, Order::LoadTrucks { piece, cargo }) => {
                 self.load_trucks(data, player, piece, *cargo)
             }
@@ -1317,6 +1330,14 @@ pub(crate) mod test_support {
             let order = match &state.pending {
                 Some(Pending::PlaceArrivals { .. }) => first_arrival(data, state),
                 Some(Pending::DeclareZoc { .. }) => Order::DeclareZoc { exerting: vec![] },
+                // The Logistics Game: the suggested convoys sail.
+                Some(Pending::ConvoyPlan { .. }) => {
+                    let turn = *state.logistics.sea.open.keys().next().expect("open");
+                    Order::PlanConvoys {
+                        turn,
+                        shipments: state.suggested_convoys(data, turn),
+                    }
+                }
                 _ if state.clock.phase == crate::clock::Phase::InitiativeDeclaration => {
                     Order::DeclareInitiative { player_a: player }
                 }

@@ -106,8 +106,18 @@ impl GameState {
         pieces: &[PieceId],
         to: OffMapPlace,
     ) -> Result<Vec<Event>, Illegal> {
-        if self.clock.phase != Phase::MovementCombat
-            || self.clock.segment != Some(Segment::Movement)
+        // Logistics Game: convoys move, off the map too, in the truck
+        // convoy phase (53.21).
+        let convoys = self.modules.logistics_game
+            && self.clock.phase == Phase::TruckConvoy
+            && pieces.iter().all(|id| {
+                self.pieces
+                    .get(id)
+                    .is_some_and(|p| p.kind == crate::piece::PieceKind::Convoy)
+            });
+        if !convoys
+            && (self.clock.phase != Phase::MovementCombat
+                || self.clock.segment != Some(Segment::Movement))
         {
             return Err(Illegal::new(
                 "8.8x",

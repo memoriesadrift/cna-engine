@@ -202,7 +202,8 @@ impl GameState {
             None
             | Some(Pending::SetUp { .. })
             | Some(Pending::PlaceArrivals { .. })
-            | Some(Pending::RetreatBeforeAssault { .. }) => {}
+            | Some(Pending::RetreatBeforeAssault { .. })
+            | Some(Pending::ConvoyPlan { .. }) => {}
             Some(Pending::Sealed { waiting, .. }) => {
                 if waiting.is_empty() {
                     bail!("a sealed step is pending with nobody waiting to answer it");

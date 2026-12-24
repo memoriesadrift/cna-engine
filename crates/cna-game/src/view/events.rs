@@ -369,6 +369,12 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         | E::LossOrderSet { piece, .. }
         | E::Trained { piece, .. } => Own(of(piece)),
         // The captor learns what it took and what was spoilt.
+        E::ConvoyAllowance { side, .. }
+        | E::ConvoysPlanned { side, .. }
+        | E::CargoLanded { side, .. }
+        | E::TruckPointsLost { side, .. } => Own(Some(*side)),
+        // Both see the attack; what went down is the Axis's.
+        E::ConvoyCargoBombed { .. } => Reduced(Some(Side::Axis), &["lost"]),
         E::DumpCaptured { piece, .. } => Reduced(of(piece), &["lost"]),
         // The dice and that a dump went up are seen; what it held is not.
         E::DumpBlown { piece, .. } => Reduced(of(piece), &["lost"]),

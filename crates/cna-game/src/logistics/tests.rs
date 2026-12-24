@@ -318,6 +318,8 @@ fn a_tank_with_no_fuel_may_not_attack_49_4() {
 fn organisation(data: &Data) -> GameState {
     let mut state = game(data);
     crate::state::test_support::auto_place(data, &mut state);
+    // No convoys sail in these tests (56.2x).
+    state.apply(data, Side::Axis, Order::Pass).unwrap();
     let player = state.to_act().unwrap();
     state
         .apply(data, player, Order::DeclareInitiative { player_a: player })

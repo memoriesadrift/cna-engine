@@ -6,6 +6,9 @@
 mod ammo;
 mod dumps;
 mod fuel;
+mod ports;
+#[cfg(test)]
+mod ports_tests;
 mod setup;
 mod stores;
 #[cfg(test)]
@@ -17,6 +20,7 @@ mod wrecks;
 
 pub(crate) use ammo::Action;
 pub(crate) use fuel::FuelDraw;
+pub use ports::{Allowance, Closure, Consignment, Sea, Shipment};
 pub(crate) use setup::refusals;
 pub use stores::Rations;
 pub use water::{Water, Well};
@@ -202,6 +206,9 @@ pub struct Logistics {
     /// Stores, hunger and pasta (51.x, 52.6).
     #[serde(default, skip_serializing_if = "rations_is_empty")]
     pub rations: Rations,
+    /// Convoys, ports and ships (55.x, 56.x).
+    #[serde(default, skip_serializing_if = "Sea::is_empty")]
+    pub sea: Sea,
 }
 
 fn rations_is_empty(r: &Rations) -> bool {
@@ -226,6 +233,7 @@ impl Logistics {
         self.light_halves.clear();
         self.checked.clear();
         self.repair_rolled.clear();
+        self.sea.new_stage();
     }
 }
 
@@ -301,6 +309,9 @@ pub(crate) fn redact(
     let Some(l) = view.get_mut("logistics").and_then(|l| l.as_object_mut()) else {
         return;
     };
+    if let Some(sea) = l.get_mut("sea") {
+        ports::redact(sea, enemies);
+    }
     if let Some(a) = l.get_mut("taken").and_then(|a| a.as_array_mut()) {
         a.retain(|id| !id.as_str().is_some_and(enemy_piece));
     }
@@ -527,6 +538,7 @@ impl GameState {
         for id in new {
             self.fill(data, &id);
         }
+        self.note_ports(data);
         self.settle_water(data);
         self.settle_pasta(data);
     }

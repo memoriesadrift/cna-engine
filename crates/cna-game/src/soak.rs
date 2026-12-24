@@ -87,6 +87,15 @@ mod tests {
         while let Some(p) = state.pending.clone() {
             let side = p.side();
             let order = match p {
+                Pending::ConvoyPlan { .. } => {
+                    let turn = *state.logistics.sea.open.keys().next().expect("open");
+                    let shipments = state.suggested_convoys(data, turn);
+                    if rng.next_u32() & 3 == 0 {
+                        Order::Pass
+                    } else {
+                        Order::PlanConvoys { turn, shipments }
+                    }
+                }
                 Pending::DeclareZoc { hexes, .. } => Order::DeclareZoc {
                     exerting: hexes
                         .into_iter()
@@ -679,6 +688,11 @@ mod tests {
                 let order = match &state.pending {
                     Some(Pending::DeclareZoc { .. }) => Order::DeclareZoc { exerting: vec![] },
                     Some(Pending::PlaceArrivals { .. }) => first_arrival(data, &state),
+                    Some(Pending::ConvoyPlan { .. }) => {
+                        let turn = *state.logistics.sea.open.keys().next().expect("open");
+                        let shipments = state.suggested_convoys(data, turn);
+                        Order::PlanConvoys { turn, shipments }
+                    }
                     _ if state.clock.phase == Phase::InitiativeDeclaration => {
                         Order::DeclareInitiative { player_a: player }
                     }

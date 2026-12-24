@@ -69,6 +69,8 @@ pub struct Data {
     /// The Logistics Game's charts (50.2, 54.x).
     pub logistics: cna_data::logistics::LogisticsTables,
     pub fleet: cna_data::fleet::FleetSchedule,
+    /// Ports, convoys, coastal ships and weights (54.5, 55.3, 56.x).
+    pub shipping: cna_data::shipping::ShippingTables,
     /// The scenario's roads and railroads built at set-up.
     pub built: crate::built::Built,
 }
@@ -126,6 +128,7 @@ impl Data {
             chariot_raid: cna_data::chariot::ChariotRaid::load_from(src)?,
             logistics: cna_data::logistics::LogisticsTables::load_from(src)?,
             fleet: cna_data::fleet::FleetSchedule::load_from(src)?,
+            shipping: cna_data::shipping::ShippingTables::load_from(src)?,
         };
         data.built = crate::built::Built::load(&data.scenario, &data.map)?;
         Ok(data)

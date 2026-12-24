@@ -16,10 +16,10 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-022 | as decided, with `logistics_game` on: guns are vehicles for water; units on foot follow the infantry rule |
 | R-025 | Logistics Game (§48–58): not in the engine yet |
 | R-026 | Logistics Game (§48–58): not in the engine yet |
-| R-027 | Logistics Game (§48–58): port efficiency; not in the engine yet |
+| R-027 | as decided, with `logistics_game` on: Tobruk starts at level 2 of 5 (`cna-game::logistics::ports`) |
 | R-030 | Logistics Game (§48–58): not in the engine yet |
 | R-031 | Air Game: not in the engine yet |
-| R-032 | Air Game and Logistics Game: not in the engine yet |
+| R-032 | as decided for the abstract convoy attack, with `logistics_game` on: made once as the Game-Turn opens (the engine's convoy bombing segment); fleet strikes as under §32 |
 | R-040 | as decided, with `logistics_game` on: the per-turn loss takes its share of fuel in tanks too, the hot-weather loss does not (`cna-game::logistics::stores`) |
 | R-041 | as decided, with `logistics_game` on: each segment's movement is priced on its own, a part block of five CP rounded up once (`cna-game::logistics::fuel`) |
 | R-042 | as decided, with `logistics_game` on: 9% for the Commonwealth from September 1940 to August 1941 in place of 6%, rounded down holder by holder, the hot-weather 5% on top for both sides; nothing is at sea to exempt |
@@ -35,14 +35,14 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-071 | Logistics Game (§48–58): not in the engine yet |
 | R-072 | Logistics Game (§48–58): not in the engine yet |
 | R-073 | Logistics Game (§48–58): not in the engine yet |
-| R-080 | Logistics Game (§48–58): not in the engine yet |
-| R-081 | Logistics Game (§48–58): not in the engine yet |
+| R-080 | as decided, with `logistics_game` on: a port's tonnage is per OpStage, shared by all that lands or leaves by sea (`cna-game::logistics::ports`) |
+| R-081 | as decided in effect, with `logistics_game` on: only tonnage is modelled, no troops or replacements pass by convoy |
 | R-082 | Logistics Game (§48–58): not in the engine yet |
 | R-083 | Logistics Game (§48–58): not in the engine yet |
-| R-090 | abstract logistics and air (§32): not in the engine yet |
-| R-091 | abstract logistics and air (§32): not in the engine yet |
-| R-092 | abstract logistics and air (§32): not in the engine yet |
-| R-093 | abstract logistics and air (§32): not in the engine yet |
+| R-090 | as decided, with `logistics_game` on: three-quarters of convoy fuel lost on landing, rounded up |
+| R-091 | not applied: in the one scenario built (Graziani's Offensive) the printed set-up lists the air facilities' trucks and 59.61 drops them, which is what 58.41 asks for; taking another 10% would count it twice |
+| R-092 | as decided, with `logistics_game` on (`cna-game::logistics::ports::truck_losses`); Graziani's Offensive starts too early in the chart to lose any |
+| R-093 | as decided, with `logistics_game` on: supplies stand for supply units; no trucks or replacements sail |
 | R-094 | scenario set-up: applied in cna's scenario data, so the engine follows it by loading the data |
 | R-095 | scenario set-up: applied in cna's scenario data, so the engine follows it by loading the data |
 | R-096 | scenario set-up: applied in cna's scenario data, so the engine follows it by loading the data |
@@ -263,8 +263,7 @@ only that phase.
 ## The Logistics Game (`logistics_game`, unfinished)
 
 Off by default and never with `abstract_supply` (48.0). Built for Graziani's
-Offensive alone; other scenarios, and the modules `pre_play_convoys`,
-`campaign_victory`, `unattached_motorisation`, `returning_transport` and
+Offensive alone; other scenarios, and the modules `campaign_victory`, `unattached_motorisation`, `returning_transport` and
 `scenario_arrivals`, are refused with it.
 
 Played: stores (51), eaten at the start of each Game-Turn from the hex,
@@ -295,11 +294,28 @@ drinking from the hex; what going without costs (52.51-52.53); village and
 bir wells with their draws, secret depletion, rain, poisoning and
 sweetening (R-020, R-021, R-022, R-062).
 
+Played at sea (55.x, 56.x, 57.0, 58.x): the Axis's tonnage, rolled a
+Game-Turn ahead, and its cargo plan by lane and OpStage (Game-Turns 1 and 2
+before play, 60.37); the abstract attack on each lane's cargo (58.1);
+landing within each port's capacity and Efficiency Level (55.14, Tobruk at
+2), a captured port cancelling its convoy (56.15); three-quarters of convoy
+fuel lost on landing (58.3); the month's truck losses (58.42). The
+Commonwealth ships nothing: Cairo and Alexandria are unlimited (57.0).
+Readings (not rulings in cna): the plan is asked for before phase A, and
+passing ships nothing; the dump built into a port takes any amount (the
+lanes' ports are major cities or a box); what a port cannot take in an
+OpStage waits for the next; a port's holder is the last side to have a
+combat unit in it; what is still afloat when the scenario ends never lands.
+
 Not played, though the rules ask for it:
 
 - anti-aircraft ammunition (no Air Game);
-- naval convoys, ports, production and replenishment (55-58): nothing new
-  arrives;
+- replacements, trucks and replacement points by convoy (56.23, 56.24),
+  and so the 10% of arriving trucks withheld (58.43): no production or
+  replacement pool is built;
+- troops landing at ports cutting their capacity (55.15), port recovery
+  (55.18, only bombs would cost a level), Bizerta's troop use, the optional
+  rerouting of convoy letters (56.29);
 - siphoning (49.17); motorised infantry and their dismounting (49.4);
 - repair and construction supply costs (22, 24); rail and air carriage of
   supplies;

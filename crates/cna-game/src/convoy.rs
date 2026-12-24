@@ -22,6 +22,10 @@ pub struct Planned {
 
 impl GameState {
     pub(crate) fn naval_convoy_stage(&mut self, data: &Data, events: &mut Vec<Event>) {
+        if self.modules.logistics_game {
+            self.logistics_convoy_stage(data, events);
+            return;
+        }
         if !self.modules.abstract_supply {
             return;
         }
@@ -220,13 +224,9 @@ impl GameState {
                 == Some(cna_data::oa::Echelon::Division)
     }
 
-    /// The Commonwealth attacks the Axis convoy on `lane` carrying
-    /// `units` supply units (32.63–32.65): bomb points from the chart's
-    /// row for the westernmost Commonwealth division HQ on the map; none
-    /// reached, no attack (R-126). Two dice, read in order, come from a
-    /// stream of their own, seeded by the game and the turn, so bombing
-    /// never shifts the dice of play. Returns the units sunk.
-    fn bomb_convoy(&mut self, data: &Data, lane: u8, units: u32, events: &mut Vec<Event>) -> u32 {
+    /// The bomb points, two dice and percentage of the attack on `lane`'s
+    /// convoy this turn (32.66, 41.5); none where the chart reaches none.
+    pub(crate) fn convoy_strike(&self, data: &Data, lane: u8) -> Option<(u32, u8, u32)> {
         let west = self
             .pieces
             .values()
@@ -234,12 +234,8 @@ impl GameState {
             .filter_map(|p| p.hex())
             .map(|h| (h.sheet(), h.col()))
             .min();
-        let Some((sheet, col)) = west else {
-            return 0;
-        };
-        let Some(band) = data.convoy_bombing.bomb_points(lane, sheet, col) else {
-            return 0;
-        };
+        let (sheet, col) = west?;
+        let band = data.convoy_bombing.bomb_points(lane, sheet, col)?;
         let salt = (u64::from(self.clock.game_turn) << 8) | 0x80 | u64::from(lane);
         let mut rng =
             crate::rng::GameRng::new(self.rng.seed() ^ salt.wrapping_mul(0x9E37_79B9_7F4A_7C15));
@@ -248,10 +244,23 @@ impl GameState {
             .convoy_bombardment
             .percent(band.from, reading)
             .unwrap_or(0);
+        Some((band.from, reading, percent))
+    }
+
+    /// The Commonwealth attacks the Axis convoy on `lane` carrying
+    /// `units` supply units (32.63–32.65): bomb points from the chart's
+    /// row for the westernmost Commonwealth division HQ on the map; none
+    /// reached, no attack (R-126). Two dice, read in order, come from a
+    /// stream of their own, seeded by the game and the turn, so bombing
+    /// never shifts the dice of play. Returns the units sunk.
+    fn bomb_convoy(&mut self, data: &Data, lane: u8, units: u32, events: &mut Vec<Event>) -> u32 {
+        let Some((bomb_points, reading, percent)) = self.convoy_strike(data, lane) else {
+            return 0;
+        };
         let sunk = supply_sunk(units, percent);
         events.push(Event::ConvoyBombed {
             lane,
-            bomb_points: band.from,
+            bomb_points,
             reading,
             percent,
             units,
@@ -277,6 +286,9 @@ impl GameState {
     /// arrived.
     pub(crate) fn supply_arrivals(&mut self, data: &Data, events: &mut Vec<Event>) -> bool {
         use crate::piece::Location;
+        if self.modules.logistics_game {
+            return self.land_cargo(data, events);
+        }
         if !self.modules.abstract_supply || self.clock.stage != 1 {
             return false;
         }
@@ -458,7 +470,7 @@ impl GameState {
     /// from the lane's first while the Axis names the lane, until a 12;
     /// from a stream of their own. A game that never names it never
     /// rolls, as games before the lanes did not.
-    fn roll_for_bizerta(&mut self, data: &Data, events: &mut Vec<Event>) {
+    pub(crate) fn roll_for_bizerta(&mut self, data: &Data, events: &mut Vec<Event>) {
         let Some(lane) = data.convoy_lanes.lanes.iter().find(|l| l.activation_roll) else {
             return;
         };

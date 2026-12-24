@@ -606,6 +606,42 @@ pub enum Event {
     ConvoyCancelled {
         lane: u8,
     },
+    /// Logistics Game: the Axis's tonnage for Game-Turn `turn` (56.21).
+    ConvoyAllowance {
+        side: Side,
+        turn: u8,
+        die: u8,
+        tons: u32,
+    },
+    /// The Axis's cargo plan (56.25).
+    ConvoysPlanned {
+        side: Side,
+        turn: u8,
+        shipments: Vec<crate::logistics::Shipment>,
+    },
+    /// The abstract attack on a lane's convoy (58.1).
+    ConvoyCargoBombed {
+        lane: u8,
+        bomb_points: u32,
+        reading: u8,
+        percent: u32,
+        lost: crate::logistics::Stock,
+    },
+    /// Cargo came ashore; `fuel_lost` of its fuel went at once (58.3).
+    CargoLanded {
+        side: Side,
+        port: String,
+        dump: PieceId,
+        stock: crate::logistics::Stock,
+        fuel_lost: u32,
+    },
+    /// The month's abstract truck losses (58.42).
+    TruckPointsLost {
+        side: Side,
+        percent: u32,
+        of: u32,
+        trucks: crate::logistics::TruckPoints,
+    },
     /// The Axis rolled 12 and may sail to Bizerta from now on (55.17).
     BizertaOpened,
     /// A supply unit flown in phase C, `fuel_from` paying 12 fuel (32.37).

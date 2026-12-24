@@ -20,6 +20,7 @@
     "towing": true,
     "rail_ends": true,
     "set_up_works": true,
+    "pre_play_convoys": true,
     "withdrawals": true,
     "broken_down_starts": true,
     "release_schedule": true,
@@ -531,6 +532,146 @@
     {
       "player": "axis",
       "order": {
+        "plan-convoys": {
+          "turn": 1,
+          "shipments": [
+            {
+              "stage": 1,
+              "lane": 2,
+              "cargo": {
+                "fuel": 22212,
+                "ammo": 960,
+                "stores": 1186,
+                "water": 0
+              }
+            },
+            {
+              "stage": 1,
+              "lane": 3,
+              "cargo": {
+                "fuel": 0,
+                "ammo": 0,
+                "stores": 2500,
+                "water": 0
+              }
+            },
+            {
+              "stage": 1,
+              "lane": 6,
+              "cargo": {
+                "fuel": 0,
+                "ammo": 0,
+                "stores": 680,
+                "water": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "player": "axis",
+      "order": {
+        "plan-convoys": {
+          "turn": 2,
+          "shipments": [
+            {
+              "stage": 1,
+              "lane": 2,
+              "cargo": {
+                "fuel": 3847,
+                "ammo": 0,
+                "stores": 0,
+                "water": 0
+              }
+            },
+            {
+              "stage": 1,
+              "lane": 3,
+              "cargo": {
+                "fuel": 3552,
+                "ammo": 320,
+                "stores": 776,
+                "water": 0
+              }
+            },
+            {
+              "stage": 1,
+              "lane": 6,
+              "cargo": {
+                "fuel": 0,
+                "ammo": 0,
+                "stores": 680,
+                "water": 0
+              }
+            },
+            {
+              "stage": 2,
+              "lane": 2,
+              "cargo": {
+                "fuel": 3847,
+                "ammo": 0,
+                "stores": 0,
+                "water": 0
+              }
+            },
+            {
+              "stage": 2,
+              "lane": 3,
+              "cargo": {
+                "fuel": 3560,
+                "ammo": 320,
+                "stores": 775,
+                "water": 0
+              }
+            },
+            {
+              "stage": 2,
+              "lane": 6,
+              "cargo": {
+                "fuel": 0,
+                "ammo": 0,
+                "stores": 680,
+                "water": 0
+              }
+            },
+            {
+              "stage": 3,
+              "lane": 2,
+              "cargo": {
+                "fuel": 3846,
+                "ammo": 0,
+                "stores": 0,
+                "water": 0
+              }
+            },
+            {
+              "stage": 3,
+              "lane": 3,
+              "cargo": {
+                "fuel": 3560,
+                "ammo": 320,
+                "stores": 775,
+                "water": 0
+              }
+            },
+            {
+              "stage": 3,
+              "lane": 6,
+              "cargo": {
+                "fuel": 0,
+                "ammo": 0,
+                "stores": 680,
+                "water": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "player": "axis",
+      "order": {
         "declare-initiative": {
           "player_a": "axis"
         }
@@ -952,244 +1093,94 @@
       "order": "pass"
     },
     {
-      "player": "cw",
+      "player": "axis",
       "order": {
-        "declare-initiative": {
-          "player_a": "cw"
+        "plan-convoys": {
+          "turn": 3,
+          "shipments": [
+            {
+              "stage": 1,
+              "lane": 2,
+              "cargo": {
+                "fuel": 3430,
+                "ammo": 0,
+                "stores": 0,
+                "water": 0
+              }
+            },
+            {
+              "stage": 1,
+              "lane": 3,
+              "cargo": {
+                "fuel": 3960,
+                "ammo": 314,
+                "stores": 749,
+                "water": 0
+              }
+            },
+            {
+              "stage": 1,
+              "lane": 6,
+              "cargo": {
+                "fuel": 0,
+                "ammo": 0,
+                "stores": 680,
+                "water": 0
+              }
+            },
+            {
+              "stage": 2,
+              "lane": 2,
+              "cargo": {
+                "fuel": 250,
+                "ammo": 0,
+                "stores": 0,
+                "water": 0
+              }
+            },
+            {
+              "stage": 2,
+              "lane": 3,
+              "cargo": {
+                "fuel": 3960,
+                "ammo": 314,
+                "stores": 749,
+                "water": 0
+              }
+            },
+            {
+              "stage": 2,
+              "lane": 6,
+              "cargo": {
+                "fuel": 0,
+                "ammo": 0,
+                "stores": 680,
+                "water": 0
+              }
+            },
+            {
+              "stage": 3,
+              "lane": 3,
+              "cargo": {
+                "fuel": 3968,
+                "ammo": 314,
+                "stores": 748,
+                "water": 0
+              }
+            },
+            {
+              "stage": 3,
+              "lane": 6,
+              "cargo": {
+                "fuel": 0,
+                "ammo": 0,
+                "stores": 680,
+                "water": 0
+              }
+            }
+          ]
         }
       }
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": {
-        "declare-initiative": {
-          "player_a": "cw"
-        }
-      }
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": {
-        "declare-initiative": {
-          "player_a": "cw"
-        }
-      }
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": {
-        "declare-initiative": {
-          "player_a": "cw"
-        }
-      }
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": {
-        "declare-initiative": {
-          "player_a": "cw"
-        }
-      }
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "cw",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
-    },
-    {
-      "player": "axis",
-      "order": "pass"
     },
     {
       "player": "cw",
@@ -1336,6 +1327,106 @@
       "order": "pass"
     },
     {
+      "player": "axis",
+      "order": {
+        "plan-convoys": {
+          "turn": 4,
+          "shipments": [
+            {
+              "stage": 1,
+              "lane": 2,
+              "cargo": {
+                "fuel": 3011,
+                "ammo": 0,
+                "stores": 0,
+                "water": 0
+              }
+            },
+            {
+              "stage": 1,
+              "lane": 3,
+              "cargo": {
+                "fuel": 4320,
+                "ammo": 310,
+                "stores": 720,
+                "water": 0
+              }
+            },
+            {
+              "stage": 1,
+              "lane": 6,
+              "cargo": {
+                "fuel": 0,
+                "ammo": 0,
+                "stores": 680,
+                "water": 0
+              }
+            },
+            {
+              "stage": 2,
+              "lane": 2,
+              "cargo": {
+                "fuel": 3011,
+                "ammo": 0,
+                "stores": 0,
+                "water": 0
+              }
+            },
+            {
+              "stage": 2,
+              "lane": 3,
+              "cargo": {
+                "fuel": 4328,
+                "ammo": 310,
+                "stores": 719,
+                "water": 0
+              }
+            },
+            {
+              "stage": 2,
+              "lane": 6,
+              "cargo": {
+                "fuel": 0,
+                "ammo": 0,
+                "stores": 680,
+                "water": 0
+              }
+            },
+            {
+              "stage": 3,
+              "lane": 2,
+              "cargo": {
+                "fuel": 3010,
+                "ammo": 0,
+                "stores": 0,
+                "water": 0
+              }
+            },
+            {
+              "stage": 3,
+              "lane": 3,
+              "cargo": {
+                "fuel": 4328,
+                "ammo": 310,
+                "stores": 719,
+                "water": 0
+              }
+            },
+            {
+              "stage": 3,
+              "lane": 6,
+              "cargo": {
+                "fuel": 0,
+                "ammo": 0,
+                "stores": 680,
+                "water": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "player": "cw",
       "order": {
         "declare-initiative": {
@@ -1382,6 +1473,416 @@
     {
       "player": "axis",
       "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": {
+        "declare-initiative": {
+          "player_a": "cw"
+        }
+      }
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": {
+        "declare-initiative": {
+          "player_a": "cw"
+        }
+      }
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": {
+        "plan-convoys": {
+          "turn": 5,
+          "shipments": [
+            {
+              "stage": 1,
+              "lane": 3,
+              "cargo": {
+                "fuel": 4656,
+                "ammo": 307,
+                "stores": 690,
+                "water": 0
+              }
+            },
+            {
+              "stage": 1,
+              "lane": 6,
+              "cargo": {
+                "fuel": 0,
+                "ammo": 0,
+                "stores": 680,
+                "water": 0
+              }
+            },
+            {
+              "stage": 2,
+              "lane": 3,
+              "cargo": {
+                "fuel": 4696,
+                "ammo": 306,
+                "stores": 689,
+                "water": 0
+              }
+            },
+            {
+              "stage": 2,
+              "lane": 6,
+              "cargo": {
+                "fuel": 0,
+                "ammo": 0,
+                "stores": 680,
+                "water": 0
+              }
+            },
+            {
+              "stage": 3,
+              "lane": 3,
+              "cargo": {
+                "fuel": 376,
+                "ammo": 306,
+                "stores": 689,
+                "water": 0
+              }
+            },
+            {
+              "stage": 3,
+              "lane": 6,
+              "cargo": {
+                "fuel": 0,
+                "ammo": 0,
+                "stores": 680,
+                "water": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "player": "cw",
+      "order": {
+        "declare-initiative": {
+          "player_a": "cw"
+        }
+      }
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": {
+        "declare-initiative": {
+          "player_a": "cw"
+        }
+      }
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": {
+        "declare-initiative": {
+          "player_a": "cw"
+        }
+      }
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": "pass"
+    },
+    {
+      "player": "axis",
+      "order": {
+        "plan-convoys": {
+          "turn": 6,
+          "shipments": [
+            {
+              "stage": 1,
+              "lane": 2,
+              "cargo": {
+                "fuel": 2055,
+                "ammo": 0,
+                "stores": 0,
+                "water": 0
+              }
+            },
+            {
+              "stage": 1,
+              "lane": 3,
+              "cargo": {
+                "fuel": 5152,
+                "ammo": 302,
+                "stores": 648,
+                "water": 0
+              }
+            },
+            {
+              "stage": 1,
+              "lane": 6,
+              "cargo": {
+                "fuel": 0,
+                "ammo": 0,
+                "stores": 680,
+                "water": 0
+              }
+            },
+            {
+              "stage": 2,
+              "lane": 2,
+              "cargo": {
+                "fuel": 2055,
+                "ammo": 0,
+                "stores": 0,
+                "water": 0
+              }
+            },
+            {
+              "stage": 2,
+              "lane": 3,
+              "cargo": {
+                "fuel": 5160,
+                "ammo": 302,
+                "stores": 647,
+                "water": 0
+              }
+            },
+            {
+              "stage": 2,
+              "lane": 6,
+              "cargo": {
+                "fuel": 0,
+                "ammo": 0,
+                "stores": 680,
+                "water": 0
+              }
+            },
+            {
+              "stage": 3,
+              "lane": 2,
+              "cargo": {
+                "fuel": 2054,
+                "ammo": 0,
+                "stores": 0,
+                "water": 0
+              }
+            },
+            {
+              "stage": 3,
+              "lane": 3,
+              "cargo": {
+                "fuel": 5160,
+                "ammo": 302,
+                "stores": 647,
+                "water": 0
+              }
+            },
+            {
+              "stage": 3,
+              "lane": 6,
+              "cargo": {
+                "fuel": 0,
+                "ammo": 0,
+                "stores": 680,
+                "water": 0
+              }
+            }
+          ]
+        }
+      }
     },
     {
       "player": "cw",

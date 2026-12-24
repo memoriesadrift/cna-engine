@@ -51,9 +51,14 @@ impl GameState {
     pub(crate) fn convoys_to_move(&self) -> bool {
         self.modules.logistics_game
             && self.phasing().is_some_and(|side| {
-                self.pieces
-                    .values()
-                    .any(|p| p.side == side && p.kind == PieceKind::Convoy && p.hex().is_some())
+                self.pieces.values().any(|p| {
+                    p.side == side
+                        && p.kind == PieceKind::Convoy
+                        && matches!(
+                            p.location,
+                            Location::Hex(_) | Location::Box(_) | Location::Transit { .. }
+                        )
+                })
             })
     }
 
