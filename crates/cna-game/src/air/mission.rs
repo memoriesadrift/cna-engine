@@ -86,7 +86,12 @@ impl GameState {
     }
 
     /// The hex a mission flies to, and its target's refusals.
-    fn air_target(&self, data: &Data, side: Side, mission: &Mission) -> Result<Site, Illegal> {
+    pub(super) fn air_target(
+        &self,
+        data: &Data,
+        side: Side,
+        mission: &Mission,
+    ) -> Result<Site, Illegal> {
         let on_map = |hex: &HexId| -> Result<Site, Illegal> {
             if data.map.hex(hex).is_none() {
                 return Err(refuse("41.12", format!("{hex} is not on the map")));
@@ -126,6 +131,16 @@ impl GameState {
             }
         };
         match mission {
+            Mission::Bomb {
+                target:
+                    target @ (BombTarget::Port { .. }
+                    | BombTarget::Mine { .. }
+                    | BombTarget::Road { .. }
+                    | BombTarget::Railway { .. }),
+            } => self.air_ground_target(data, target),
+            Mission::Strafe {
+                target: StrafeTarget::Port { hex },
+            } => self.air_ground_target(data, &BombTarget::Port { hex: hex.clone() }),
             Mission::Transfer { to } => self
                 .air_ref()
                 .facilities
@@ -165,6 +180,10 @@ impl GameState {
                     )?;
                     on_map(hex)
                 }
+                BombTarget::Port { .. }
+                | BombTarget::Mine { .. }
+                | BombTarget::Road { .. }
+                | BombTarget::Railway { .. } => unreachable!("matched above"),
                 BombTarget::Ship { ship } => {
                     need(side == Side::Axis, "41.34", "only the Axis bombs the fleet")?;
                     self.fleet
@@ -182,6 +201,7 @@ impl GameState {
                         hex.clone()
                     }
                     StrafeTarget::Trucks { hex } => hex.clone(),
+                    StrafeTarget::Port { .. } => unreachable!("matched above"),
                     StrafeTarget::Dump { hex } => {
                         need(enemy_in(hex, true), "40.5", "no enemy supply there")?;
                         hex.clone()
@@ -228,6 +248,21 @@ impl GameState {
                 && let Site::Hex(h) = self.air_target(data, side, &s.mission)?
             {
                 bombed.insert(h);
+            }
+        }
+        // 40.66: a port is strafed only as part of a raid bombing it.
+        for s in sorties {
+            if let Mission::Strafe {
+                target: StrafeTarget::Port { hex },
+            } = &s.mission
+                && !sorties.iter().any(|b| {
+                    matches!(&b.mission, Mission::Bomb { target: BombTarget::Port { hex: h } } if h == hex)
+                })
+            {
+                return Err(refuse(
+                    "40.66",
+                    "a port is strafed only as part of a raid bombing it",
+                ));
             }
         }
         let mut flights = Vec::new();

@@ -263,7 +263,10 @@ it on does not do:
 | The strategic air war: planning, Malta raids and its construction, convoy reconnaissance, cover and bombing, bombing Tripoli, strategic recovery (§41.6, §42.5, §43–44) | none. The Axis's simplified convoy bombing (32.6) is off with the module, so **convoys arrive unbombed** (slice 4) |
 | Abstract convoys and depots (47.6, 47.14, 47.4), depot movement (47.3), aircraft carrying supply (47.35) | 32.x's convoys and supply units stand (slices 4 and 5) |
 | Aircraft and pilot reinforcements, new SGSUs, withdrawals (34.7–34.8, 35.3) | the scenario's starting force is all there is (slice 5) |
-| Bombing roads and railways (41.38), ports (41.39B) and the water pipeline; mining harbours (41.39A); strafing ports, the pipeline and armour (40.5) | not offered as targets |
+| What a port's lost efficiency and mines do (55.18, 55.27, R-172) | recorded and recovered, but nothing reads them: 32.36's supply by sea and the Benghazi diversion are not simulated |
+| Engineers clearing harbour mines (55.27) | mines stay |
+| The water pipeline as a target (41.38) | none: this game has no water (32.11) and no pipeline but the railway's |
+| Strafing armour (40.5) | not offered |
 | Transport missions and airdrops (42.3–42.4) | not offered |
 | SGSUs moving on the ground and reacting (35.12) | an SGSU stays where set-up put it, and is eliminated when an enemy combat unit occupies its facility |
 | Captured aircraft used by the captor (35.27) | they are lost |

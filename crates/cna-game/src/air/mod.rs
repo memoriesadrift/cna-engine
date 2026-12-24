@@ -7,6 +7,7 @@
 
 mod effects;
 pub mod flight;
+mod ground;
 mod maintenance;
 mod mission;
 pub(crate) mod setup;
@@ -14,8 +15,11 @@ pub(crate) mod view;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_ground;
 
 pub use effects::PinLevel;
+pub use ground::Port;
 
 use crate::data::Data;
 use crate::event::{Event, Illegal};
@@ -177,6 +181,14 @@ pub enum BombTarget {
     Fortification { hex: HexId },
     /// A Commonwealth ship (41.34).
     Ship { ship: PieceId },
+    /// A port's efficiency (41.39B).
+    Port { hex: HexId },
+    /// Mines laid in a port (41.39A).
+    Mine { hex: HexId },
+    /// A road hex (41.38).
+    Road { hex: HexId },
+    /// A railway hex (41.38).
+    Railway { hex: HexId },
 }
 
 /// A target of a strafing mission (40.5).
@@ -195,6 +207,10 @@ pub enum StrafeTarget {
     /// Aircraft on the ground at a facility.
     Aircraft {
         facility: String,
+    },
+    /// A port, adding to a bombing raid on it (40.66).
+    Port {
+        hex: HexId,
     },
 }
 
@@ -341,6 +357,12 @@ pub enum AirEvent {
         escaped: u32,
         caught: u32,
     },
+    /// A bombed road or railway hex rebuilt (24.5x, 24.6x).
+    Repaired {
+        side: Side,
+        hex: HexId,
+        railway: bool,
+    },
     /// A facility has been occupied (36.15); `side` is who lost it.
     Overrun {
         side: Side,
@@ -361,7 +383,8 @@ impl AirEvent {
             | AirEvent::Serviced { side, .. }
             | AirEvent::CrashLanded { side, .. }
             | AirEvent::EmergencyFlight { side, .. }
-            | AirEvent::Overrun { side, .. } => *side,
+            | AirEvent::Overrun { side, .. }
+            | AirEvent::Repaired { side, .. } => *side,
         }
     }
 
@@ -374,6 +397,7 @@ impl AirEvent {
                 | AirEvent::Bombed { .. }
                 | AirEvent::Strafed { .. }
                 | AirEvent::Overrun { .. }
+                | AirEvent::Repaired { .. }
         )
     }
 }
@@ -409,6 +433,15 @@ pub struct AirState {
     pub recovering: Vec<Recovering>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub pilots_lost: BTreeMap<Side, u32>,
+    /// What bombing and mining have done to ports (41.39).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub ports: BTreeMap<HexId, Port>,
+    /// Road hexes bombed out, tracks until rebuilt (24.52).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub roads_cut: BTreeSet<HexId>,
+    /// Railway hexes destroyed (24.66).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub rail_cut: BTreeSet<HexId>,
     /// Malta's anti-aircraft points (60.46); they fire from slice 3.
     pub malta_aa: u32,
 }
@@ -567,6 +600,7 @@ impl GameState {
         for f in air.facilities.values_mut() {
             f.busy.clear();
         }
+        air.recover_ports();
         air.pinned.clear();
         air.forts_hit.clear();
         air.scrambled_out.clear();

@@ -86,6 +86,12 @@ impl GameState {
         a: &HexId,
         b: &HexId,
     ) -> Option<Cow<'a, Hexside>> {
+        let hs = self.built_hexside(data, a, b)?;
+        Some(self.air_cut(a, b, hs))
+    }
+
+    /// The hexside as built, before anything is bombed out.
+    fn built_hexside<'a>(&self, data: &'a Data, a: &HexId, b: &HexId) -> Option<Cow<'a, Hexside>> {
         let hs = data.map.hexside(a, b)?;
         if !self.modules.roads_built {
             return Some(Cow::Borrowed(hs));

@@ -352,6 +352,21 @@ impl OffMapAir {
     }
 }
 
+/// A port of the Port Capacity and Efficiency Level Chart (55.3).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Port {
+    pub port: String,
+    pub efficiency_level: u32,
+}
+
+/// A row of the Mining Harbor by Plane Table (41.52): the die at or under
+/// which six planes of this average bomb load lay a mine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct MiningRow {
+    pub bombload: Span,
+    pub mined: u32,
+}
+
 /// A starting facility: at a hex, or a fixed one by id.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(untagged)]
@@ -458,6 +473,8 @@ pub struct AirData {
     pub bombardment: AirBombardment,
     pub strafing: Strafing,
     pub recon: Reconnaissance,
+    pub ports: Vec<Port>,
+    pub mining: Vec<MiningRow>,
     pub fixed: Vec<FixedFacility>,
     pub off_map: OffMapAir,
     /// `sides.*.air`, for the sides the scenario gives one.
@@ -517,6 +534,10 @@ impl AirData {
             bombardment: typed(src, "air-bombardment")?,
             strafing: typed(src, "strafing")?,
             recon: typed(src, "air-reconnaissance")?,
+            ports: serde_json::from_value(load_table(src, "port-capacity")?["rows"].clone())
+                .context("port-capacity")?,
+            mining: serde_json::from_value(load_table(src, "harbour-mining")?["rows"].clone())
+                .context("harbour-mining")?,
             fixed,
             off_map: typed(src, "air-off-map-distances")?,
             sides,

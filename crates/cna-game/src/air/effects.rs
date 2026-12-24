@@ -135,7 +135,9 @@ impl GameState {
         }
         for raid in raids {
             match &raid.mission {
-                Mission::Bomb { target } => self.air_bomb(data, &raid, target, airborne, events),
+                Mission::Bomb { target } => {
+                    self.air_bomb(data, &raid, target, flights, airborne, events)
+                }
                 Mission::Strafe { target } => {
                     self.air_strafe(data, &raid, target, airborne, events)
                 }
@@ -149,15 +151,23 @@ impl GameState {
         data: &Data,
         raid: &Raid,
         target: &BombTarget,
+        flights: &[Flight],
         airborne: &BTreeSet<u32>,
         events: &mut Vec<Event>,
     ) {
-        let points: u32 = raid
+        let mut points: u32 = raid
             .planes
             .iter()
             .map(|id| self.air_type(data, *id).bomb)
             .sum();
         let enemy = raid.side.other();
+        if let BombTarget::Mine { hex } = target {
+            self.air_lay_mines(data, raid.side, hex, &raid.planes, events);
+            return;
+        }
+        if let BombTarget::Port { hex } = target {
+            points += self.air_port_strafing(data, raid.side, hex, flights) / 2;
+        }
         let (key, hex, name) = match target {
             BombTarget::Troops { hex, .. } => ("combat-units", Some(hex.clone()), "troops"),
             BombTarget::Trucks { hex } => ("trucks", Some(hex.clone()), "trucks"),
@@ -170,6 +180,10 @@ impl GameState {
             BombTarget::Fortification { hex } => {
                 ("fortification", Some(hex.clone()), "fortification")
             }
+            BombTarget::Port { hex } => ("port", Some(hex.clone()), "port"),
+            BombTarget::Road { hex } => ("road", Some(hex.clone()), "road"),
+            BombTarget::Railway { hex } => ("railroad", Some(hex.clone()), "railway"),
+            BombTarget::Mine { .. } => unreachable!("laid above"),
             BombTarget::Ship { ship } => (
                 "commonwealth-fleet",
                 self.pieces.get(ship).and_then(|p| p.hex().cloned()),
@@ -177,8 +191,8 @@ impl GameState {
             ),
         };
         let mut column = data.air.bombardment.column(points);
-        // 41.31: troops in a level-2 fortification outside a city are a
-        // column harder.
+        // 41.31, as the printed clarification under it says: troops in a
+        // level-2 fortification outside a city are bombed one column left.
         if let BombTarget::Troops { hex, .. } = target
             && self.fortification_level(data, hex) == 2
         {
@@ -221,6 +235,14 @@ impl GameState {
                 }
             }
             BombTarget::Ship { ship } => self.air_damage_ship(data, ship, number),
+            BombTarget::Port { hex } => self.air_damage_port(data, hex, number),
+            BombTarget::Road { hex } if text == "destroyed" => {
+                self.air_mut().roads_cut.insert(hex.clone());
+            }
+            BombTarget::Railway { hex } if text == "destroyed" => {
+                self.air_mut().rail_cut.insert(hex.clone());
+            }
+            BombTarget::Road { .. } | BombTarget::Railway { .. } | BombTarget::Mine { .. } => {}
         }
     }
 
@@ -232,6 +254,10 @@ impl GameState {
         airborne: &BTreeSet<u32>,
         events: &mut Vec<Event>,
     ) {
+        // 40.66: port strafing is resolved with the bombing.
+        if matches!(target, StrafeTarget::Port { .. }) {
+            return;
+        }
         let points: u32 = raid
             .planes
             .iter()
@@ -249,6 +275,7 @@ impl GameState {
             }
             StrafeTarget::Trucks { hex } => (Some(hex.clone()), "trucks", 1),
             StrafeTarget::Dump { hex } => (Some(hex.clone()), "dump", 1),
+            StrafeTarget::Port { .. } => return,
             StrafeTarget::Aircraft { facility } => (
                 self.air_ref().facilities[facility].at.hex().cloned(),
                 "grounded aircraft",
@@ -270,6 +297,7 @@ impl GameState {
             result,
         }));
         match target {
+            StrafeTarget::Port { .. } => {}
             StrafeTarget::Infantry { hex } => {
                 // One TOE point at a time, the largest unit first.
                 for _ in 0..result {

@@ -180,12 +180,14 @@ impl GameState {
 
     /// Where on the railway the Commonwealth may still run: the hexes
     /// east of the easternmost Axis combat unit on the line (8.7x).
-    fn open_line(&self, line: &[HexId]) -> usize {
+    pub(crate) fn open_line(&self, line: &[HexId]) -> usize {
         line.iter()
             .rposition(|h| {
-                self.pieces.values().any(|p| {
-                    p.side == Side::Axis && p.kind == PieceKind::Combat && p.hex() == Some(h)
-                })
+                // 24.66: nor past a railway hex bombed out.
+                self.air.as_ref().is_some_and(|a| a.rail_cut.contains(h))
+                    || self.pieces.values().any(|p| {
+                        p.side == Side::Axis && p.kind == PieceKind::Combat && p.hex() == Some(h)
+                    })
             })
             .map_or(0, |i| i + 1)
     }

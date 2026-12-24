@@ -53,6 +53,9 @@ pub(crate) fn view(state: &GameState, data: &Data, viewer: Option<Side>, open: b
         "committed": committed,
         "pinned": air.pinned,
         "unconfirmed": unconfirmed,
+        "ports": air.ports,
+        "roads_cut": air.roads_cut,
+        "rail_cut": air.rail_cut,
     })
 }
 

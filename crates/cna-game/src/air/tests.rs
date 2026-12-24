@@ -9,22 +9,22 @@ use rand_chacha::ChaCha8Rng;
 use rand_core::{RngCore, SeedableRng};
 use std::sync::OnceLock;
 
-fn data() -> &'static Data {
+pub(super) fn data() -> &'static Data {
     static DATA: OnceLock<Data> = OnceLock::new();
     DATA.get_or_init(|| Data::load(SUPPORTED_SCENARIO).unwrap())
 }
 
-fn modules() -> Modules {
+pub(super) fn modules() -> Modules {
     let mut m = Modules::ALL;
     m.air_game = true;
     m
 }
 
-fn hex(s: &str) -> HexId {
+pub(super) fn hex(s: &str) -> HexId {
     HexId::parse(s).unwrap()
 }
 
-fn game(seed: u64) -> GameState {
+pub(super) fn game(seed: u64) -> GameState {
     let mut state = GameState::with_modules(data(), seed, modules()).unwrap();
     auto_place(data(), &mut state);
     state
@@ -208,7 +208,7 @@ fn random_sorties(state: &GameState, side: Side, rng: &mut ChaCha8Rng) -> Vec<So
 }
 
 /// One order for whoever is to act: random in the air, passive on land.
-fn step(state: &mut GameState, rng: &mut ChaCha8Rng) {
+pub(super) fn step(state: &mut GameState, rng: &mut ChaCha8Rng) {
     let player = state.to_act().expect("no soft lock: someone is to act");
     let order = match &state.pending {
         Some(Pending::Air { step, .. }) => match step {
@@ -248,7 +248,7 @@ fn step(state: &mut GameState, rng: &mut ChaCha8Rng) {
 }
 
 /// Every aircraft and pilot the game began with is somewhere.
-fn conserved(state: &GameState) -> (usize, u32) {
+pub(super) fn conserved(state: &GameState) -> (usize, u32) {
     let air = state.air_ref();
     let pilots: u32 = air
         .squadrons
@@ -335,7 +335,7 @@ fn committed_missions_and_enemy_squadrons_are_secret_3_61() {
 }
 
 /// A game waiting on the first Land Support Air Phase.
-fn at_missions(seed: u64) -> GameState {
+pub(super) fn at_missions(seed: u64) -> GameState {
     let mut state = game(seed);
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     while !matches!(
@@ -351,7 +351,12 @@ fn at_missions(seed: u64) -> GameState {
 }
 
 /// The first squadron of `side` with a plane for `mission`, and where.
-fn a_sortie(state: &GameState, side: Side, mission: Mission, count: u32) -> Option<Sortie> {
+pub(super) fn a_sortie(
+    state: &GameState,
+    side: Side,
+    mission: Mission,
+    count: u32,
+) -> Option<Sortie> {
     let air = state.air_ref();
     air.squadrons
         .iter()
