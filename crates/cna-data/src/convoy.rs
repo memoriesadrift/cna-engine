@@ -79,6 +79,9 @@ impl ConvoyBombing {
 #[derive(Debug, Clone, Deserialize)]
 struct Column {
     bomb: BombPoints,
+    /// The secondary barrage heading: a range, "1+" or nothing.
+    #[serde(default)]
+    barrage: serde_json::Value,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -106,6 +109,8 @@ struct BombardmentFile {
 #[derive(Debug, Clone)]
 pub struct BombardmentGroup {
     columns: Vec<BombPoints>,
+    /// The least Actual Barrage Points of each column that has them.
+    barrage_from: Vec<Option<u32>>,
     /// (result, the reading range per column).
     rows: Vec<(u32, Vec<Option<Range>>)>,
 }
@@ -121,6 +126,16 @@ impl BombardmentGroup {
         Self::load_group(src, "units")
     }
 
+    /// The supply dump rows: the percentage lost (41.35).
+    pub fn load_dump(src: &dyn crate::source::Source) -> Result<Self> {
+        Self::load_group(src, "supply-dump")
+    }
+
+    /// The fortification rows: 1 where a level goes (41.37).
+    pub fn load_fort(src: &dyn crate::source::Source) -> Result<Self> {
+        Self::load_group(src, "fortification")
+    }
+
     fn load_group(src: &dyn crate::source::Source, id: &str) -> Result<Self> {
         let file: BombardmentFile =
             serde_json::from_value(crate::errata::load_table(src, "air-bombardment")?)?;
@@ -133,14 +148,26 @@ impl BombardmentGroup {
             .rows
             .into_iter()
             .map(|r| {
-                let n = r
-                    .result
-                    .as_u64()
-                    .with_context(|| format!("a {id} result is a number"))?;
+                let n = match r.result.as_str() {
+                    Some("no-effect") => Some(0),
+                    Some("reduced") => Some(1),
+                    _ => r.result.as_u64(),
+                }
+                .with_context(|| format!("a {id} result is a number"))?;
                 Ok((u32::try_from(n)?, r.dice))
             })
             .collect::<Result<_>>()?;
         Ok(BombardmentGroup {
+            barrage_from: file
+                .columns
+                .iter()
+                .map(|c| match &c.barrage {
+                    // Printed "1+" on the chart, between 19-20 and the
+                    // blank last column: it reads as 21 and more.
+                    serde_json::Value::String(_) => Some(21),
+                    v => v["from"].as_u64().and_then(|n| u32::try_from(n).ok()),
+                })
+                .collect(),
             columns: file.columns.into_iter().map(|c| c.bomb).collect(),
             rows,
         })
@@ -150,6 +177,16 @@ impl BombardmentGroup {
     /// `reading` (11–66, read in order); none off the table.
     pub fn percent(&self, bomb_points: u32, reading: u8) -> Option<u32> {
         let col = self.columns.iter().position(|c| c.contains(bomb_points))?;
+        self.in_column(col, reading)
+    }
+
+    /// The result for `points` Actual Barrage Points (12.53) on a
+    /// two-dice `reading`; none with no points.
+    pub fn by_barrage(&self, points: u32, reading: u8) -> Option<u32> {
+        let col = self
+            .barrage_from
+            .iter()
+            .rposition(|from| from.is_some_and(|f| points >= f))?;
         self.in_column(col, reading)
     }
 

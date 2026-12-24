@@ -386,6 +386,13 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         // Both see the attack; what went down is the Axis's.
         E::ConvoyCargoBombed { .. } => Reduced(Some(Side::Axis), &["lost", "trucks_lost"]),
         E::DumpCaptured { piece, .. } => Reduced(of(piece), &["lost"]),
+        // The fire is seen; which units made it and what a dump held are
+        // not.
+        E::FortificationBombarded { side, .. } | E::DumpBombarded { side, .. } => {
+            Reduced(Some(*side), &["firers"])
+        }
+        E::ShipShelled { side, .. } => Reduced(Some(*side), &["firers"]),
+        E::DumpBurnt { side, .. } => Own(Some(*side)),
         // The dice and that a dump went up are seen; what it held is not.
         E::DumpBlown { piece, .. } => Reduced(of(piece), &["lost"]),
         E::SupplyTransferred { to, .. } => Own(of(to)),

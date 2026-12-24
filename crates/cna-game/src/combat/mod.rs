@@ -6,6 +6,7 @@
 
 mod assault;
 mod barrage;
+pub mod bombard;
 pub mod cp;
 #[cfg(test)]
 mod land_tests;

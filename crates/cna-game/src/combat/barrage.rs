@@ -70,6 +70,10 @@ impl GameState {
                 plots.retain(|f| f.points > 0);
             }
             self.ships_fired(&firers);
+            let (at_facilities, plots): (Vec<_>, Vec<_>) = plots
+                .into_iter()
+                .partition(|f| self.facility(side, &f.target).is_some());
+            self.resolve_bombardment(data, side, &at_facilities, events);
             // A ship barrages alone (30.2x), keyed by its id.
             let mut pools: BTreeMap<(PieceId, Option<HexId>, Option<PieceId>), Pool> =
                 BTreeMap::new();

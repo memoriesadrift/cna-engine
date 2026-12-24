@@ -231,6 +231,10 @@ pub struct Modules {
     /// assault or anti-armour fire shows one up.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dummy_tanks: bool,
+    /// Barrage of fortifications and, in the Logistics Game, of supply
+    /// dumps (12.5, 30.12), and coastal guns against ships (30.35).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bombardment: bool,
     /// Machine-gun and heavy-weapons units (`infantry_type`, R-179) count
     /// toward a parent's Maximum Attachment Chart total but not against
     /// its infantry limit (19.5).
@@ -346,6 +350,7 @@ impl Modules {
         halftracks: true,
         chariot_raid: true,
         dummy_tanks: true,
+        bombardment: true,
         infantry_types: true,
         substitute_arrival: true,
         scenario_arrivals: true,
@@ -628,6 +633,10 @@ pub struct GameState {
     /// The *San Giorgio* has fired this OpStage (R-151).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blockship_fired: bool,
+    /// What fire at facilities and ships has done this OpStage (41.37,
+    /// 30.35).
+    #[serde(default, skip_serializing_if = "crate::combat::bombard::StageRecord::is_empty")]
+    pub stage_fire: crate::combat::bombard::StageRecord,
     /// This OpStage's anti-armour fire, close assaults and barraged
     /// hexes, for patrols (16.21, 16.22).
     #[serde(default, skip_serializing_if = "crate::patrol::StageRecord::is_empty")]
@@ -814,6 +823,7 @@ impl GameState {
             fleet_strikes: BTreeMap::new(),
             chariot_raid: BTreeMap::new(),
             dummy_tanks: BTreeMap::new(),
+            stage_fire: Default::default(),
             identified: BTreeMap::new(),
             blockship_fired: false,
             stage_record: Default::default(),

@@ -316,7 +316,7 @@ impl GameState {
     }
 
     /// The next free number for a piece of `side`'s supply.
-    pub(super) fn next_supply_id(&self, side: Side) -> PieceId {
+    pub(crate) fn next_supply_id(&self, side: Side) -> PieceId {
         (1..)
             .map(|n| PieceId::supply(side, n))
             .find(|id| !self.pieces.contains_key(id))

@@ -154,7 +154,16 @@ impl GameState {
             let p = self.own_piece(player, &f.piece, "12.2x")?;
             // R-182: a numbered target is checked by its hex alone, and
             // every refusal names the number, never the unit behind it.
+            // A facility is no unit: nothing to identify or number.
+            let facility = self.facility(player, &f.target);
+            if facility.is_none()
+                && self.modules.bombardment
+                && f.target.as_str().starts_with("fort:")
+            {
+                return Err(Illegal::new("12.51", "no such fortification"));
+            }
             let blind = match self.named(player, &f.target) {
+                _ if facility.is_some() => false,
                 Named::Unit(id) => {
                     if self.pieces.get(&id).is_some_and(|t| t.side != player)
                         && !self.may_name(player, &id)
@@ -186,7 +195,9 @@ impl GameState {
                         format!("{}: a ship fires once a stage, at one target", f.piece),
                     ));
                 }
-                if !blind {
+                if let Some(facility) = &facility {
+                    self.check_facility(data, player, p, facility)?;
+                } else if !blind {
                     self.check_bombardment(data, player, p, f)?;
                 }
                 continue;
@@ -206,7 +217,9 @@ impl GameState {
                     format!("{} fires {total} points but has {}", f.piece, p.toe),
                 ));
             }
-            if !blind {
+            if let Some(facility) = &facility {
+                self.check_facility(data, player, p, facility)?;
+            } else if !blind {
                 self.barrage_target(data, player, p, &f.target)?;
             }
             // Keyed by the name fired at: a refusal must not tell the
@@ -227,6 +240,22 @@ impl GameState {
                         "{hex} barrages {target} once: back gun {} may not share the target with a hex-mate",
                         backs[0]
                     ),
+                ));
+            }
+        }
+        // Guns that fire at ships fire at nothing else that stage (30.35).
+        let at_ship = |f: &Fire| {
+            matches!(
+                self.facility(player, &f.target),
+                Some(super::bombard::Facility::Ship(_))
+            )
+        };
+        for f in fires {
+            let fired = self.stage_fire.coast.contains(&f.piece);
+            if !at_ship(f) && (fired || fires.iter().any(|g| g.piece == f.piece && at_ship(g))) {
+                return Err(Illegal::new(
+                    "30.35",
+                    format!("{}: guns firing at ships fire at nothing else", f.piece),
                 ));
             }
         }

@@ -38,6 +38,7 @@
     "halftracks": true,
     "chariot_raid": true,
     "dummy_tanks": true,
+    "bombardment": true,
     "infantry_types": true,
     "substitute_arrival": true,
     "scenario_arrivals": true,

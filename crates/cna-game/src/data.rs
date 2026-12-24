@@ -64,6 +64,8 @@ pub struct Data {
     pub convoy_bombing: cna_data::convoy::ConvoyBombing,
     pub convoy_bombardment: cna_data::convoy::BombardmentGroup,
     pub fleet_bombardment: cna_data::convoy::BombardmentGroup,
+    pub dump_bombardment: cna_data::convoy::BombardmentGroup,
+    pub fort_bombardment: cna_data::convoy::BombardmentGroup,
     pub raid_on_rommel: cna_data::raid::RaidOnRommel,
     pub chariot_raid: cna_data::chariot::ChariotRaid,
     /// The Logistics Game's charts (50.2, 54.x).
@@ -124,6 +126,8 @@ impl Data {
             convoy_bombing: cna_data::convoy::ConvoyBombing::load_from(src)?,
             convoy_bombardment: cna_data::convoy::BombardmentGroup::load_convoy(src)?,
             fleet_bombardment: cna_data::convoy::BombardmentGroup::load_fleet(src)?,
+            dump_bombardment: cna_data::convoy::BombardmentGroup::load_dump(src)?,
+            fort_bombardment: cna_data::convoy::BombardmentGroup::load_fort(src)?,
             raid_on_rommel: cna_data::raid::RaidOnRommel::load_from(src)?,
             chariot_raid: cna_data::chariot::ChariotRaid::load_from(src)?,
             logistics: cna_data::logistics::LogisticsTables::load_from(src)?,

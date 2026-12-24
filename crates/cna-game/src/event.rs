@@ -87,6 +87,43 @@ pub enum Event {
     /// `fuel_lost` (10 % of each, rounded up); a 6 at a guarded dump
     /// eliminates the raider. A dummy is revealed (`dummy`) and removed;
     /// a real unit left empty is removed (`removed`, 32.11).
+    /// Fire at a fortification (12.51, 41.37): a level goes when
+    /// `reduced`; `level` is what it has now.
+    FortificationBombarded {
+        side: Side,
+        firers: Vec<PieceId>,
+        hex: HexId,
+        points: u32,
+        reading: u8,
+        level: u8,
+        reduced: bool,
+    },
+    /// Fire at a supply dump (12.54): `percent` of each supply goes.
+    DumpBombarded {
+        side: Side,
+        firers: Vec<PieceId>,
+        dump: PieceId,
+        points: u32,
+        reading: u8,
+        percent: u32,
+    },
+    /// What a bombarded dump of `side` lost (41.35): its owner's alone.
+    DumpBurnt {
+        side: Side,
+        dump: PieceId,
+        lost: crate::logistics::Stock,
+        trucks: crate::logistics::TruckPoints,
+    },
+    /// Guns firing at a ship (30.35): `damage` gun points go.
+    ShipShelled {
+        side: Side,
+        firers: Vec<PieceId>,
+        ship: PieceId,
+        points: u32,
+        reading: u8,
+        damage: u32,
+        sunk: bool,
+    },
     DumpRaided {
         piece: PieceId,
         target: PieceId,

@@ -407,6 +407,20 @@ impl GameState {
     /// with the most guns left, the lower id on a tie (32.74, the Axis's
     /// choice made by the engine); a ship left with none is sunk (30.3x).
     /// The points each ship took, and the ships sunk.
+    /// `damage` gun points off one ship (30.34); true when it is sunk.
+    pub(crate) fn damage_ship(&mut self, data: &Data, id: &PieceId, damage: u32) -> bool {
+        let (Some(row), Some(r)) = (ship_row(data, id), self.fleet.get_mut(id)) else {
+            return false;
+        };
+        r.damage = r.damage.saturating_add(damage).min(row.gun_rating);
+        if current_ratings(row, r.damage).0 > 0 {
+            return false;
+        }
+        self.fleet.remove(id);
+        self.pieces.get_mut(id).expect("a ship's piece").location = Location::Eliminated;
+        true
+    }
+
     pub(crate) fn lay_harbour_damage(
         &mut self,
         data: &Data,

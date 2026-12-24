@@ -136,6 +136,24 @@ impl GameState {
                 }
             }
         }
+        // 30.12: the facilities in reach.
+        if let Some(at) = ship.hex().filter(|_| !blockship) {
+            for hex in data.map.neighbours(at).into_iter().chain([at.clone()]) {
+                let Some(n) = reach(&hex) else { continue };
+                let near = self.pieces.values().filter(|t| t.hex() == Some(&hex));
+                for id in near
+                    .map(|t| t.id.clone())
+                    .chain([super::bombard::fort_target(&hex)])
+                {
+                    if self
+                        .facility(side, &id)
+                        .is_some_and(|f| self.check_facility(data, side, ship, &f).is_ok())
+                    {
+                        ship_points.insert(id, n);
+                    }
+                }
+            }
+        }
         let points = *ship_points.values().max()?;
         Some(Firer {
             piece: id.clone(),
@@ -206,6 +224,7 @@ impl GameState {
                                 targets.extend(self.blind_targets(side, &hex));
                             }
                         }
+                        targets.extend(self.facility_targets(data, side, p));
                         // A firer with nobody in reach is no choice.
                         if targets.is_empty() {
                             return None;
