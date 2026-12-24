@@ -257,7 +257,7 @@ it on does not do:
 
 | Rule | What the engine does instead |
 |---|---|
-| The attacker's allocation of fighters (45.23, 45.33) | the engine covers each defender, then piles the rest on the weakest; spare fighters are spread over the screened planes and always attack them |
+| The attacker's allocation of fighters plane by plane, and the order of its attacks (45.23, 45.33) | each side sets standing tactics, not pairings: where spare fighters go once every defender is covered (weakest, strongest or spread) and how screened planes are attacked (spread, all on one, or left). Covering goes by TacAir rating, never by the hidden pilot (45.22) |
 | Patrols divided in a hex; only one hex of an air zone of control attacked (40.26) | a patrol of three or more with no enemy in its own hex moves to the first neighbouring hex that has one; an interception takes on every enemy mission bound for that hex |
 | A flight path chosen by its owner (40.27) | the shortest path from base to target, ties by hex id; a flight from off the map is not intercepted |
 | A scramble's path through other enemy fighters (40.33) | not checked |
@@ -279,7 +279,7 @@ it on does not do:
 | Strafing armour (40.5) | not offered |
 | Airdrops (42.4) | none: no airborne unit is in this scenario |
 | Transports carrying anything but troops (42.31, 47.35) | only infantry without trucks, motorcycle and airborne units fly (slice 5 for supplies) |
-| An SGSU reacting to the enemy (35.12) | the engine drives it to the nearest friendly facility it can, else one hex clear, as soon as an enemy combat unit stands next to it; the owner does not choose. Its Capability Point Allowance is in no table: a medium truck's 30 stands in |
+| An SGSU reacting to the enemy (35.12) | by the owner's standing order, given beforehand: hold, or fall back to a named hex; with none, or one it cannot reach, the nearest friendly facility, else one hex clear. It is not asked at the moment. Holding is read from "may react": it is lost only when the enemy enters its hex. Its Capability Point Allowance is in no table: a medium truck's 30 stands in |
 | Captured aircraft used by the captor (35.27) | they are lost |
 | A barrage on a facility with no enemy unit beside it (12.54) | a barrage step only opens where units face each other, so it cannot be fired then. Roads, railways and fortifications are not barraged |
 | Building and repairing air facilities (§24, 36.2) | a damaged facility stays damaged |

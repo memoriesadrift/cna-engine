@@ -312,3 +312,44 @@ fn a_mission_is_met_once_in_a_hex_40_27_e_044() {
         .count();
     assert_eq!(met, 1, "{events:?}");
 }
+
+#[test]
+fn the_attacker_says_where_the_spare_fighters_go_45_23() {
+    // Defenders worth 2, 5 and 3; five attackers. One each first, the
+    // weakest covered first.
+    let worth = [2, 5, 3];
+    let on = |t: Surplus| combat::cover(5, &worth, t);
+    assert_eq!(on(Surplus::Weakest), vec![0, 2, 1, 0, 0]);
+    assert_eq!(on(Surplus::Strongest), vec![0, 2, 1, 1, 1]);
+    assert_eq!(on(Surplus::Spread), vec![0, 2, 1, 0, 2]);
+    // 45.33: screened planes need not all be covered.
+    assert_eq!(combat::pile(4, &worth, Screened::Spread), vec![0, 2, 1, 0]);
+    assert_eq!(combat::pile(4, &worth, Screened::Concentrate), vec![0; 4]);
+    assert!(combat::pile(4, &worth, Screened::Leave).is_empty());
+}
+
+#[test]
+fn tactics_are_set_in_any_air_step_and_kept_secret_45_23() {
+    let mut state = game(1);
+    state.air_mut().unconfirmed.clear();
+    state.pending = Some(crate::state::Pending::Air {
+        step: AirStep::Missions,
+        waiting: vec![Side::Axis, Side::Cw],
+    });
+    let tactics = Tactics {
+        surplus: Surplus::Strongest,
+        screened: Screened::Concentrate,
+    };
+    let order = crate::order::Order::Air(AirOrder::Tactics(tactics));
+    state.apply(data(), Side::Axis, order).unwrap();
+    // The step is not spent by it.
+    assert_eq!(state.to_act(), Some(Side::Axis));
+    assert_eq!(state.air_ref().tactics[&Side::Axis], tactics);
+    let aliases = crate::view::Aliases::new([3; 32]);
+    let sees = |s| {
+        crate::view::view_for(&state, data(), &aliases, Some(s), false).unwrap()["air"]["tactics"]
+            .clone()
+    };
+    assert!(sees(Side::Axis)["axis"].is_object());
+    assert!(sees(Side::Cw).get("axis").is_none());
+}

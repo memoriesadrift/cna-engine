@@ -272,3 +272,61 @@ fn a_raider_may_cripple_an_unguarded_airfield_once_a_turn_27_53() {
     }
     assert!(crippled);
 }
+
+#[test]
+fn the_owner_chooses_whether_and_where_a_ground_crew_reacts_35_12() {
+    let mut base = game(1);
+    base.air_mut().unconfirmed.clear();
+    let (sgsu, field, at) = an_sgsu(&base, Side::Axis);
+    let enemy = a_unit(&base, Side::Cw);
+    let next = data().map.neighbours(&at)[0].clone();
+    clear(&mut base, Side::Axis, &PieceId::from("none".to_owned()));
+    clear(&mut base, Side::Cw, &enemy);
+    let order = |to| AirOrder::Fallback {
+        sgsu: sgsu.clone(),
+        to,
+    };
+    // Only its owner may say, and the enemy is not told.
+    let mut state = base.clone();
+    assert!(
+        state
+            .air_fallback(data(), Side::Cw, &sgsu, Some(&Fallback::Hold))
+            .is_err()
+    );
+
+    // Held: it stays where it is, and is lost only to the enemy in its hex.
+    state.pending = None;
+    state
+        .apply(data(), Side::Axis, Order::Air(order(Some(Fallback::Hold))))
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    put(&mut state, &enemy, &next);
+    let mut events = Vec::new();
+    state.air_after_order(data(), &mut events);
+    assert_eq!(state.air_ref().sgsus[&sgsu].facility, field, "{events:?}");
+    put(&mut state, &enemy, &at);
+    state.air_sgsus_react(data(), &mut events);
+    assert!(!state.air_ref().sgsus.contains_key(&sgsu));
+
+    // Sent somewhere: the hex named, if it can be reached and is clear.
+    let mut state = base.clone();
+    let side_reach = state.air_sgsu_reach(data(), Side::Axis, &at);
+    let chosen = side_reach
+        .keys()
+        .rev()
+        .find(|h| data().map.distance(h, &next, 9).is_none_or(|d| d > 2) && *h != &at)
+        .expect("somewhere to go")
+        .clone();
+    state
+        .air_fallback(
+            data(),
+            Side::Axis,
+            &sgsu,
+            Some(&Fallback::To(chosen.clone())),
+        )
+        .unwrap();
+    put(&mut state, &enemy, &next);
+    let mut events = Vec::new();
+    state.air_after_order(data(), &mut events);
+    let g = &state.air_ref().sgsus[&sgsu];
+    assert_eq!(state.air_sgsu_hex(g), Some(chosen), "{events:?}");
+}

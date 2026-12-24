@@ -1,12 +1,15 @@
 //! Air combat: interception, scramble, the choice to fight, aborting,
 //! and the dogfight itself (§39.3, §40, §45).
 //!
-//! Where the rules give a Player a choice within a combat (who attacks
-//! whom, 45.23, 45.33) the engine makes it: every defender is covered
-//! first and the rest pile on the weakest.
+//! Who attacks whom is the attacker's to say (45.23, 45.33), by standing
+//! tactics (`Tactics`): every defender is covered first, then the spare
+//! fighters go where the side has said.
 
 use super::mission::Flight;
-use super::{AirEvent, AirStep, BombTarget, Condition, Mission, Recovering, StrafeTarget};
+use super::{
+    AirEvent, AirStep, BombTarget, Condition, Mission, Recovering, Screened, StrafeTarget, Surplus,
+    Tactics,
+};
 use crate::data::Data;
 use crate::event::{Event, Illegal};
 use crate::state::GameState;
@@ -55,6 +58,38 @@ pub struct Sky {
     /// Missions their owners would turn back.
     #[serde(default)]
     pub abort: BTreeMap<Side, BTreeSet<Abort>>,
+}
+
+/// The defender each of `attackers` fighters takes, by index into
+/// `worth` (the defenders' TacAir ratings): every defender covered first,
+/// the weakest first, then the rest by the attacker's choice (45.23).
+pub(super) fn cover(attackers: usize, worth: &[i32], surplus: Surplus) -> Vec<usize> {
+    let order = weakest_first(worth);
+    (0..attackers)
+        .map(|n| match surplus {
+            _ if n < order.len() => order[n],
+            Surplus::Weakest => order[0],
+            Surplus::Strongest => order[order.len() - 1],
+            Surplus::Spread => order[n % order.len()],
+        })
+        .collect()
+}
+
+/// The same against screened planes, which need not all be covered
+/// (45.33); empty where the attacker holds off (45.32).
+pub(super) fn pile(attackers: usize, worth: &[i32], screened: Screened) -> Vec<usize> {
+    let order = weakest_first(worth);
+    match screened {
+        Screened::Spread => (0..attackers).map(|n| order[n % order.len()]).collect(),
+        Screened::Concentrate => vec![order[0]; attackers],
+        Screened::Leave => Vec::new(),
+    }
+}
+
+fn weakest_first(worth: &[i32]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..worth.len()).collect();
+    order.sort_by_key(|i| (worth[*i], *i));
+    order
 }
 
 /// The hexes from `from` to `to`, one step at a time, ties by hex id.
@@ -258,23 +293,22 @@ impl GameState {
         attackers: &[Plane],
         defenders: &[Plane],
         screened: bool,
+        tactics: Tactics,
     ) -> BTreeSet<u32> {
         let mut down = BTreeSet::new();
         if attackers.is_empty() || defenders.is_empty() {
             return down;
         }
-        // 45.23: cover each defender, then the rest on the weakest.
-        let mut order: Vec<usize> = (0..defenders.len()).collect();
-        order.sort_by_key(|i| (defenders[*i].tac + i32::from(defenders[*i].pilot), *i));
+        // 45.23, 45.33: the attacker's allocation, made knowing the
+        // types but not the pilots (45.22).
+        let worth: Vec<i32> = defenders.iter().map(|d| d.tac).collect();
+        let slots = if screened {
+            pile(attackers.len(), &worth, tactics.screened)
+        } else {
+            cover(attackers.len(), &worth, tactics.surplus)
+        };
         let mut on: Vec<Vec<&Plane>> = vec![Vec::new(); defenders.len()];
-        for (n, a) in attackers.iter().enumerate() {
-            let slot = if n < order.len() {
-                order[n]
-            } else if screened {
-                order[n % order.len()]
-            } else {
-                order[0]
-            };
+        for (a, slot) in attackers.iter().zip(slots) {
             on[slot].push(a);
         }
         for (d, firing) in defenders.iter().zip(on) {
@@ -378,14 +412,28 @@ impl GameState {
             Side::Axis => (axis, cw),
             Side::Cw => (cw, axis),
         };
-        let down = self.air_wave(data, &a, &d, false);
+        let tactics = |state: &GameState, side: Side| {
+            state
+                .air_ref()
+                .tactics
+                .get(&side)
+                .copied()
+                .unwrap_or_default()
+        };
+        let fought = !a.is_empty() && !d.is_empty();
+        let down = self.air_wave(data, &a, &d, false, tactics(self, attacker));
         self.air_remove(data, flights, who, &down, events);
         for side in [attacker, attacker.other()] {
             let mine = planes(self, flights, side, true);
             let theirs = planes(self, flights, side.other(), true).len();
             let spare = mine.len().saturating_sub(theirs);
             let screened = planes(self, flights, side.other(), false);
-            let down = self.air_wave(data, &mine[mine.len() - spare..], &screened, true);
+            let mut chosen = tactics(self, side);
+            // 45.31: with no fighters to fight, the screened are attacked.
+            if !fought && chosen.screened == Screened::Leave {
+                chosen.screened = Screened::Spread;
+            }
+            let down = self.air_wave(data, &mine[mine.len() - spare..], &screened, true, chosen);
             self.air_remove(data, flights, who, &down, events);
         }
     }

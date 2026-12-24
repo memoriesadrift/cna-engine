@@ -2,7 +2,7 @@
 //! (35.12, 35.27), units carried by transports (42.3), and barrage and
 //! desert raids against air facilities (12.54, 27.53, 27.54, 36.14).
 
-use super::{AirEvent, Condition, Mission, Sgsu, mission::Flight};
+use super::{AirEvent, Condition, Fallback, Mission, Sgsu, mission::Flight};
 use crate::clock::{Phase, Segment};
 use crate::data::Data;
 use crate::event::{Event, Illegal};
@@ -38,7 +38,12 @@ impl GameState {
     }
 
     /// Every hex an SGSU may drive to from `start`, with what it costs.
-    fn air_sgsu_reach(&self, data: &Data, side: Side, start: &HexId) -> BTreeMap<HexId, Cp> {
+    pub(super) fn air_sgsu_reach(
+        &self,
+        data: &Data,
+        side: Side,
+        start: &HexId,
+    ) -> BTreeMap<HexId, Cp> {
         let blocked = self.trace_blocked(data, side);
         let budget = Cp::whole(SGSU_CPA);
         let mut best = BTreeMap::from([(start.clone(), Cp::ZERO)]);
@@ -93,6 +98,30 @@ impl GameState {
                 g.at = Some(hex.clone());
             }
         }
+    }
+
+    /// `AirOrder::Fallback`: a crew's standing order for when the enemy
+    /// comes (35.12).
+    pub(crate) fn air_fallback(
+        &mut self,
+        data: &Data,
+        player: Side,
+        sgsu: &str,
+        to: Option<&Fallback>,
+    ) -> Result<Vec<Event>, Illegal> {
+        if let Some(Fallback::To(h)) = to
+            && data.map.hex(h).is_none()
+        {
+            return Err(Illegal::new("35.12", format!("{h} is not on the map")));
+        }
+        let g = self
+            .air_mut()
+            .sgsus
+            .get_mut(sgsu)
+            .filter(|g| g.side == player)
+            .ok_or_else(|| Illegal::new("35.12", format!("{sgsu}: no SGSU of yours")))?;
+        g.fallback = to.cloned();
+        Ok(Vec::new())
     }
 
     /// `AirOrder::MoveSgsu`: in its side's truck convoy phase, once a
@@ -176,14 +205,25 @@ impl GameState {
             if guarded || !threatened(&at) {
                 continue;
             }
+            let fallback = self.air_ref().sgsus[&id].fallback.clone();
+            if fallback == Some(Fallback::Hold) && !enemy.contains(&at) {
+                continue;
+            }
             let escape = (!moved && !enemy.contains(&at))
                 .then(|| {
                     let reach = self.air_sgsu_reach(data, side, &at);
                     let safe = |h: &HexId| h != &at && !threatened(h);
-                    reach
-                        .iter()
-                        .filter(|(h, _)| safe(h) && self.air_berth(side, h, &id).is_some())
-                        .min_by_key(|(h, c)| (**c, (*h).clone()))
+                    let chosen = match &fallback {
+                        Some(Fallback::To(h)) => reach.get_key_value(h).filter(|(h, _)| safe(h)),
+                        _ => None,
+                    };
+                    chosen
+                        .or_else(|| {
+                            reach
+                                .iter()
+                                .filter(|(h, _)| safe(h) && self.air_berth(side, h, &id).is_some())
+                                .min_by_key(|(h, c)| (**c, (*h).clone()))
+                        })
                         .or_else(|| {
                             reach
                                 .iter()

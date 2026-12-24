@@ -45,6 +45,7 @@ pub(crate) fn view(state: &GameState, data: &Data, viewer: Option<Side>, open: b
                 "squadron": g.squadron,
                 "hex": state.air_sgsu_hex(g),
                 "moved": g.moved,
+                "fallback": g.fallback,
             })
         })
         .collect();
@@ -91,6 +92,7 @@ pub(crate) fn view(state: &GameState, data: &Data, viewer: Option<Side>, open: b
         "ports": air.ports,
         "roads_cut": air.roads_cut,
         "rail_cut": air.rail_cut,
+        "tactics": air.tactics.iter().filter(|(s, _)| mine(**s)).map(|(s, t)| (s.to_string(), json!(t))).collect::<Map<String, Value>>(),
     })
 }
 

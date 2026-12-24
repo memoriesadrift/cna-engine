@@ -135,6 +135,57 @@ pub struct Sgsu {
     /// Driven this OpStage.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub moved: bool,
+    /// What its owner has it do when the enemy comes (35.12); none, the
+    /// nearest safety.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback: Option<Fallback>,
+}
+
+/// A ground crew's standing order for when an enemy combat unit comes
+/// next to it (35.12: it may react).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Fallback {
+    /// Stay: it is lost only when the enemy enters its hex.
+    Hold,
+    /// Drive there, if it can and it is clear; else to the nearest safety.
+    To(HexId),
+}
+
+/// Where a side's spare fighters go once every defender is covered
+/// (45.23).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Surplus {
+    /// On the defender with the lowest TacAir rating.
+    #[default]
+    Weakest,
+    Strongest,
+    /// One more to each in turn, the weakest first.
+    Spread,
+}
+
+/// How its spare fighters go at screened planes (45.32, 45.33).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Screened {
+    /// One to each in turn, the weakest first.
+    #[default]
+    Spread,
+    /// All on the weakest.
+    Concentrate,
+    /// Not at all, after a fight with fighters (45.31).
+    Leave,
+}
+
+/// A side's standing choices as attacker in air combat. The defender's
+/// pilots are not known to it (45.22).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tactics {
+    #[serde(default)]
+    pub surplus: Surplus,
+    #[serde(default)]
+    pub screened: Screened,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -331,6 +382,15 @@ pub enum AirOrder {
         fight: Vec<HexId>,
         #[serde(default)]
         abort: Vec<Abort>,
+    },
+    /// How this side's fighters are allocated when they attack (45.2,
+    /// 45.3): it stands until changed.
+    Tactics(Tactics),
+    /// What a ground crew does when the enemy comes (35.12).
+    Fallback {
+        sgsu: String,
+        #[serde(default)]
+        to: Option<Fallback>,
     },
     /// An SGSU drives, in the truck convoy phase (35.12).
     MoveSgsu {
@@ -610,6 +670,9 @@ pub struct AirState {
     pub rail_cut: BTreeSet<HexId>,
     /// Malta's anti-aircraft points (60.46); they fire from slice 3.
     pub malta_aa: u32,
+    /// Each side's choices as attacker, its own secret (45.23, 45.33).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tactics: BTreeMap<Side, Tactics>,
 }
 
 impl AirState {
@@ -804,6 +867,11 @@ impl GameState {
             return Err(Illegal::new("33.0", "this game has no Air Game"));
         }
         match order {
+            AirOrder::Tactics(t) => {
+                self.air_mut().tactics.insert(player, *t);
+                Ok(Vec::new())
+            }
+            AirOrder::Fallback { sgsu, to } => self.air_fallback(data, player, sgsu, to.as_ref()),
             AirOrder::MoveSgsu { sgsu, to } => self.air_move_sgsu(data, player, sgsu, to),
             AirOrder::Raid {
                 raider,
@@ -855,6 +923,10 @@ impl GameState {
                     ));
                 }
                 match (step, order) {
+                    // Standing choices: given in any step, which goes on.
+                    (_, Some(o @ (AirOrder::Tactics(_) | AirOrder::Fallback { .. }))) => {
+                        return self.air_now(data, player, o);
+                    }
                     (AirStep::Missions, Some(AirOrder::Fly { sorties })) => {
                         self.check_sorties(data, player, sorties)?;
                         self.air_mut().committed.insert(player, sorties.clone());
