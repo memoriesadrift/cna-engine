@@ -327,7 +327,7 @@ impl GameState {
             match s.mission {
                 // 44.0: cover over Malta, and the Axis's raid on it.
                 Mission::MaltaCap => {}
-                Mission::Bomb { .. } if side == Side::Axis => {}
+                Mission::Bomb { .. } | Mission::Strafe { .. } if side == Side::Axis => {}
                 Mission::ConvoyCap { .. } => {
                     let off_africa = air.facilities.get(&s.from).is_some_and(|f| match &f.at {
                         Site::Away(a) => {

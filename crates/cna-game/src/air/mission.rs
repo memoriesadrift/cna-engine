@@ -44,7 +44,7 @@ pub struct Flight {
 }
 
 impl GameState {
-    fn air_storm(&self, hex: &HexId) -> bool {
+    pub(super) fn air_storm(&self, hex: &HexId) -> bool {
         matches!(
             self.weather_at(hex),
             Weather::Sandstorm | Weather::Rainstorm
@@ -69,7 +69,7 @@ impl GameState {
 
     /// Why nothing may take off from `facility` now, if it may not
     /// (37.22, 39.11).
-    fn air_grounded(&self, data: &Data, side: Side, facility: &str) -> Option<Illegal> {
+    pub(super) fn air_grounded(&self, data: &Data, side: Side, facility: &str) -> Option<Illegal> {
         let f = &self.air_ref().facilities[facility];
         if f.side != side || f.level == 0 {
             return Some(refuse("36.14", format!("{facility} is not usable")));

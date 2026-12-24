@@ -31,6 +31,8 @@ mod tests_ground;
 #[cfg(test)]
 mod tests_reinforce;
 #[cfg(test)]
+mod tests_review;
+#[cfg(test)]
 mod tests_scenarios;
 #[cfg(test)]
 mod tests_strategic;

@@ -7,8 +7,8 @@
 
 use super::mission::Flight;
 use super::{
-    AirEvent, AirStep, BombTarget, Condition, Mission, Recovering, Screened, StrafeTarget, Surplus,
-    Tactics,
+    AirEvent, AirState, AirStep, BombTarget, Condition, Mission, Recovering, Screened,
+    StrafeTarget, Surplus, Tactics,
 };
 use crate::data::Data;
 use crate::event::{Event, Illegal};
@@ -808,6 +808,43 @@ impl GameState {
                 return Err(Illegal::new(
                     "40.4",
                     format!("{distance} hexes is past scrambling"),
+                ));
+            }
+            // 37.22, 39.11, 35.26, 37.24: a scramble flies under the
+            // limits every mission does.
+            if let Some(why) = self.air_grounded(data, side, &s.from) {
+                return Err(why);
+            }
+            if self.air_storm(&s.hex) {
+                return Err(Illegal::new(
+                    "37.22",
+                    format!("a storm lies over {}", s.hex),
+                ));
+            }
+            let q = &air.squadrons[&s.squadron];
+            let (ready, _) = AirState::complement(q.nation, self.clock.game_turn);
+            let also: u32 = out
+                .iter()
+                .filter(|(f, _)| f.squadron == s.squadron)
+                .map(|(f, _)| f.planes.len() as u32)
+                .sum();
+            if q.sorties + also + s.count > ready {
+                return Err(Illegal::new(
+                    "35.26",
+                    format!("{} flies at most {ready} planes a stage", s.squadron),
+                ));
+            }
+            let mut here: BTreeSet<&str> = base.busy.iter().map(String::as_str).collect();
+            here.extend(
+                out.iter()
+                    .filter(|(f, _)| f.from == s.from)
+                    .map(|(f, _)| f.squadron.as_str()),
+            );
+            here.insert(&s.squadron);
+            if here.len() as u32 > base.level {
+                return Err(Illegal::new(
+                    "37.24",
+                    format!("{} can handle {} squadrons a stage", s.from, base.level),
                 ));
             }
             taken.extend(&picks);

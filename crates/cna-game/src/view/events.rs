@@ -188,6 +188,7 @@ pub fn events_for(
                     | Event::RaiderFormed { .. }
                     | Event::DumpRaided { .. }
                     | Event::SpotTried { .. }
+                    | Event::Air(crate::air::AirEvent::Raided { .. })
             );
             if !reveals && super::state::names_any(&v, &raiders) {
                 return None;

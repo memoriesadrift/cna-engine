@@ -4,7 +4,7 @@
 //! from outside the game, may go.
 
 use super::mission::Flight;
-use super::{AirEvent, BombTarget, Condition, Mission, Site};
+use super::{AirEvent, BombTarget, Condition, Mission, Site, StrafeTarget};
 use crate::data::Data;
 use crate::event::{Event, Illegal};
 use crate::state::GameState;
@@ -44,6 +44,19 @@ pub(super) fn in_play_share(lost: u32, in_play: u32, raid: u32) -> u32 {
     (lost * in_play).div_ceil(raid).min(in_play)
 }
 
+/// The air facility `mission` bombs or strafes, if it does.
+fn attacked_facility(mission: &Mission) -> Option<&str> {
+    match mission {
+        Mission::Bomb {
+            target: BombTarget::Facility { facility },
+        }
+        | Mission::Strafe {
+            target: StrafeTarget::Aircraft { facility },
+        } => Some(facility),
+        _ => None,
+    }
+}
+
 fn is_malta(at: &Site) -> bool {
     matches!(at, Site::Away(a) if a == "malta")
 }
@@ -53,14 +66,13 @@ impl GameState {
     pub(super) fn air_over_malta(&self, mission: &Mission) -> bool {
         match mission {
             Mission::MaltaCap => true,
-            Mission::Bomb {
-                target: BombTarget::Facility { facility },
-            } => self
-                .air_ref()
-                .facilities
-                .get(facility)
-                .is_some_and(|f| is_malta(&f.at)),
-            _ => false,
+            // 44.24: bombing and strafing alike.
+            _ => attacked_facility(mission).is_some_and(|id| {
+                self.air_ref()
+                    .facilities
+                    .get(id)
+                    .is_some_and(|f| is_malta(&f.at))
+            }),
         }
     }
 
@@ -238,12 +250,7 @@ impl GameState {
         let total = in_play + phantoms.len() as u32;
         let targets: BTreeSet<String> = raiders
             .iter()
-            .filter_map(|i| match &flights[*i].mission {
-                Mission::Bomb {
-                    target: BombTarget::Facility { facility },
-                } => Some(facility.clone()),
-                _ => None,
-            })
+            .filter_map(|i| attacked_facility(&flights[*i].mission).map(str::to_owned))
             .collect();
         events.push(Event::Air(AirEvent::MaltaRaided {
             side: Side::Axis,
@@ -260,9 +267,7 @@ impl GameState {
                 guns / targets.len() as u32 + u32::from((n as u32) < guns % targets.len() as u32);
             let planes: Vec<(usize, u32)> = raiders
                 .iter()
-                .filter(|i| {
-                    matches!(&flights[**i].mission, Mission::Bomb { target: BombTarget::Facility { facility: f } } if f == facility)
-                })
+                .filter(|i| attacked_facility(&flights[**i].mission) == Some(facility.as_str()))
                 .flat_map(|i| flights[*i].planes.iter().map(|p| (*i, *p)))
                 .collect();
             let bombers = planes
@@ -287,7 +292,7 @@ impl GameState {
         let bombing: Vec<Flight> = raiders
             .iter()
             .map(|i| flights[*i].clone())
-            .filter(|f| !f.planes.is_empty() && matches!(f.mission, Mission::Bomb { .. }))
+            .filter(|f| !f.planes.is_empty() && attacked_facility(&f.mission).is_some())
             .collect();
         let airborne: BTreeSet<u32> = flights.iter().flat_map(|f| f.planes.clone()).collect();
         self.air_attacks(data, &bombing, &airborne, events);
