@@ -7,7 +7,6 @@ use super::{Lot, SUPPLIES, Stock, Supply, TruckPoints};
 use crate::data::Data;
 use crate::event::{Event, Illegal};
 use crate::piece::{Location, PieceId, PieceKind};
-use crate::setup::supply_piece;
 use crate::state::{GameState, Pending};
 use cna_data::calendar::previous_month;
 use cna_data::scenario::{OffMapBox, Side};
@@ -76,6 +75,20 @@ pub struct Sea {
     pub blocked_now: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub cleared_now: BTreeSet<String>,
+    /// The Axis's coastal ships, by counter letter (56.31).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub ships: BTreeMap<String, super::Ship>,
+    /// What each way's supply run has carried this OpStage, in 24ths of
+    /// a ton (54.32, 54.33).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub freight: BTreeMap<crate::rail::RailWay, (Supply, u64)>,
+    /// What reached each dump by rail this OpStage and may not move on
+    /// (54.35).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub railed_in: BTreeMap<PieceId, Stock>,
+    /// The OpStage last named for the month's water run (54.34).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub water_stage: Option<(u8, u8)>,
 }
 
 impl Sea {
@@ -87,6 +100,11 @@ impl Sea {
         self.handled.clear();
         self.blocked_now.clear();
         self.cleared_now.clear();
+        self.freight.clear();
+        self.railed_in.clear();
+        for s in self.ships.values_mut() {
+            s.spent = 0;
+        }
     }
 }
 
@@ -614,16 +632,7 @@ impl GameState {
         {
             return id;
         }
-        let id = (1..)
-            .map(|n| PieceId::supply(side, n))
-            .find(|id| !self.pieces.contains_key(id))
-            .expect("an unused number");
-        self.pieces.insert(
-            id.clone(),
-            supply_piece(side, PieceKind::Dump, id.clone(), at, None),
-        );
-        self.logistics.dumps.insert(id.clone(), Stock::default());
-        id
+        self.new_dump(side, at)
     }
 
     /// Unloads convoy cargo: into the books, and three-quarters of the
@@ -862,6 +871,12 @@ pub(crate) fn redact(sea: &mut serde_json::Value, enemies: &[String]) {
     if enemies.iter().any(|e| e == "axis") {
         sea.remove("open");
         sea.remove("afloat");
+        sea.remove("ships");
+    }
+    if enemies.iter().any(|e| e == "cw") {
+        sea.remove("freight");
+        sea.remove("railed_in");
+        sea.remove("water_stage");
     }
     if let Some(m) = sea.get_mut("handled").and_then(|m| m.as_object_mut()) {
         for by in m.values_mut().filter_map(|v| v.as_object_mut()) {

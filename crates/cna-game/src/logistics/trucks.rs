@@ -172,7 +172,9 @@ impl GameState {
             if self.own_at(player, id, case)?.location != at {
                 return Err(Illegal::new(case, format!("{id} is not in {to}'s hex")));
             }
-            if self.has(to, from, supply) < points {
+            if self.has(to, from, supply) < points
+                || matches!(from, Source::Dump(d) if self.available(d, supply) < points)
+            {
                 return Err(Illegal::new(case, format!("{id} has not that much")));
             }
         }

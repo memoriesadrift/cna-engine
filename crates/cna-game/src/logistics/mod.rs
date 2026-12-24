@@ -9,7 +9,11 @@ mod fuel;
 mod ports;
 #[cfg(test)]
 mod ports_tests;
+mod railway;
 mod setup;
+mod shipping;
+#[cfg(test)]
+mod shipping_tests;
 mod stores;
 #[cfg(test)]
 mod tests;
@@ -21,7 +25,9 @@ mod wrecks;
 pub(crate) use ammo::Action;
 pub(crate) use fuel::FuelDraw;
 pub use ports::{Allowance, Closure, Consignment, Sea, Shipment};
+pub use railway::RAIL_TONS;
 pub(crate) use setup::refusals;
+pub use shipping::{Ship, ShipAt};
 pub use stores::Rations;
 pub use water::{Water, Well};
 pub use wrecks::TruckWreck;
@@ -343,7 +349,7 @@ impl GameState {
     pub(crate) fn is_base(&self, data: &Data, side: Side, at: &Location) -> bool {
         let Location::Hex(hex) = at else { return false };
         side == Side::Cw
-            && ["cairo", "alexandria"]
+            && ["cairo", "alexandria-east", "alexandria-west"]
                 .iter()
                 .any(|p| data.map.place(p).is_some_and(|p| p.hexes.contains(hex)))
     }
@@ -787,6 +793,11 @@ impl GameState {
             }
         }
         out.add(self.wrecked_supply(side));
+        if side == Side::Axis {
+            for (what, n) in self.logistics.sea.ships.values().filter_map(|s| s.cargo) {
+                *out.get_mut(what) += n;
+            }
+        }
         out
     }
 }

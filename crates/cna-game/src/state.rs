@@ -1036,6 +1036,37 @@ impl GameState {
             }
             (Some(Pending::ConvoyPlan { .. }), Order::Pass) => self.decline_convoys(),
             (Some(Pending::ConvoyPlan { .. }), _) => Err(self.pending_refusal().expect("pending")),
+            (
+                None,
+                Order::LoadShip {
+                    ship,
+                    supply,
+                    points,
+                },
+            ) => self.load_ship(data, player, ship, *supply, *points),
+            (None, Order::SailShip { ship, port }) => self.sail_ship(data, player, ship, port),
+            (None, Order::UnloadShip { ship }) => self.unload_ship(data, player, ship),
+            (
+                None,
+                Order::ShipSupplies {
+                    from,
+                    to,
+                    supply,
+                    points,
+                },
+            ) => self.ship_supplies(data, player, from, to, *supply, *points),
+            (None, Order::BlockPort { piece }) => self.block_port(data, player, piece),
+            (None, Order::ClearPort { piece }) => self.clear_port(data, player, piece),
+            (
+                None,
+                Order::RailSupplies {
+                    from,
+                    to,
+                    supply,
+                    points,
+                },
+            ) => self.rail_supplies(data, player, from, to, *supply, *points),
+            (None, Order::RailWater) => self.rail_water(data, player),
             (_, Order::PlanConvoys { turn, shipments }) => {
                 self.plan_convoys(data, player, *turn, shipments)
             }

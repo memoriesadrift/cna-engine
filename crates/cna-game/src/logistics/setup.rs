@@ -52,6 +52,7 @@ impl GameState {
             }
         }
         self.set_up_ports(data);
+        self.set_up_ships(data);
         for (ids, trucks) in &setup.trucks {
             self.share_trucks(ids, *trucks);
         }

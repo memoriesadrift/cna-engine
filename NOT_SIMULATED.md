@@ -14,7 +14,7 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-020 | as decided, with `logistics_game` on: one draw of a village or bir well a stage, depleted or not (`cna-game::logistics::water`) |
 | R-021 | as decided, with `logistics_game` on: one unit a stage may try to sweeten a well |
 | R-022 | as decided, with `logistics_game` on: guns are vehicles for water; units on foot follow the infantry rule |
-| R-025 | Logistics Game (§48–58): not in the engine yet |
+| R-025 | as decided, with `logistics_game` on: coastal ships sail in the Axis truck convoy phase, Commonwealth shipping in phase C (`cna-game::logistics::shipping`) |
 | R-026 | Logistics Game (§48–58): not in the engine yet |
 | R-027 | as decided, with `logistics_game` on: Tobruk starts at level 2 of 5 (`cna-game::logistics::ports`) |
 | R-030 | Logistics Game (§48–58): not in the engine yet |
@@ -31,14 +31,14 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-060 | as decided, with `logistics_game` on: once a Game-Turn; the CPA limit lasts the turn and the cohesion effect ends when water comes |
 | R-061 | Logistics Game (§48–58): not in the engine yet |
 | R-062 | as decided, with `logistics_game` on: water is deducted as soon as the unit has it in its hex in the stage |
-| R-070 | Logistics Game (§48–58): not in the engine yet |
-| R-071 | Logistics Game (§48–58): not in the engine yet |
-| R-072 | Logistics Game (§48–58): not in the engine yet |
-| R-073 | Logistics Game (§48–58): not in the engine yet |
+| R-070 | as decided in effect: a unit moved by rail counts its own stacking points under the Land Game limit |
+| R-071 | as decided, with `logistics_game` on: a direction's run carries units or one kind of supply (`cna-game::logistics::railway`) |
+| R-072 | Axis use of the railway (54.4x) is not built: no scenario built for the Logistics Game gives the Axis rolling stock |
+| R-073 | as decided, with `logistics_game` on: the off-map boxes store without limit |
 | R-080 | as decided, with `logistics_game` on: a port's tonnage is per OpStage, shared by all that lands or leaves by sea (`cna-game::logistics::ports`) |
 | R-081 | as decided in effect, with `logistics_game` on: only tonnage is modelled, no troops or replacements pass by convoy |
-| R-082 | Logistics Game (§48–58): not in the engine yet |
-| R-083 | Logistics Game (§48–58): not in the engine yet |
+| R-082 | as decided, with `logistics_game` on: Tobruk's three lost levels are blocked levels, cleared by engineers |
+| R-083 | as decided, with `logistics_game` on: the printed costs |
 | R-090 | as decided, with `logistics_game` on: three-quarters of convoy fuel lost on landing, rounded up |
 | R-091 | not applied: in the one scenario built (Graziani's Offensive) the printed set-up lists the air facilities' trucks and 59.61 drops them, which is what 58.41 asks for; taking another 10% would count it twice |
 | R-092 | as decided, with `logistics_game` on (`cna-game::logistics::ports::truck_losses`); Graziani's Offensive starts too early in the chart to lose any |
@@ -307,6 +307,24 @@ lanes' ports are major cities or a box); what a port cannot take in an
 OpStage waits for the next; a port's holder is the last side to have a
 combat unit in it; what is still afloat when the scenario ends never lands.
 
+Also at sea and by rail: the four Axis coastal ships (56.3x, 59.54, 60.35),
+loading, sailing and unloading in the Axis truck convoy phase; Commonwealth
+port-to-port shipping in phase C (56.3, R-025); blocking, clearing and mine
+sweeping by engineers (55.2x); the Commonwealth railway, 1,500 tons of one
+kind each way an OpStage, not with units the same way (R-071), one OpStage a
+month lost to hauling water (54.34), and what arrives not moving on that
+stage (54.35). Readings (not rulings in cna): a ship's voyage is counted in
+sea hexes of the engine's map, an off-map box of the Tripoli-Tunis chain
+costing 12 1/2 CP (four a stage, E-053) with the map joined at Nofilia; a
+ship at sea carries on by itself; a ship bound for a port that falls waits
+off it for new orders; loading and unloading count against the port's
+tonnage; an unnamed water run is the month's last OpStage.
+
+Not played at sea or by rail: air lift of supplies (there is none without
+the Air Game: §58 gives none and 32.37 goes with supply units); mines are
+never laid (41.3 is Air Game); Axis use of the railway (54.4x); attacks on
+coastal and tactical shipping (58.1 forbids them).
+
 Not played, though the rules ask for it:
 
 - anti-aircraft ammunition (no Air Game);
@@ -317,7 +335,7 @@ Not played, though the rules ask for it:
   (55.18, only bombs would cost a level), Bizerta's troop use, the optional
   rerouting of convoy letters (56.29);
 - siphoning (49.17); motorised infantry and their dismounting (49.4);
-- repair and construction supply costs (22, 24); rail and air carriage of
+- repair and construction supply costs (22, 24); air carriage of
   supplies;
 - towing and facility repair of trucks (21.6x, 22.3x); abandoned tanks and
   other vehicles (only truck points are abandoned);

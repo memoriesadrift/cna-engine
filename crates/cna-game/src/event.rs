@@ -642,6 +642,57 @@ pub enum Event {
         of: u32,
         trucks: crate::logistics::TruckPoints,
     },
+    /// A coastal ship took on supplies (56.34).
+    ShipLoaded {
+        side: Side,
+        ship: String,
+        port: String,
+        supply: crate::logistics::Supply,
+        points: u32,
+    },
+    /// A coastal ship sailed, `left` sea hexes short of `to` (56.31).
+    ShipSailed {
+        side: Side,
+        ship: String,
+        to: String,
+        left: u32,
+    },
+    ShipUnloaded {
+        side: Side,
+        ship: String,
+        port: String,
+        supply: crate::logistics::Supply,
+        points: u32,
+    },
+    /// Commonwealth tactical shipping (56.3).
+    SupplyShipped {
+        side: Side,
+        from: String,
+        to: String,
+        supply: crate::logistics::Supply,
+        points: u32,
+    },
+    /// A harbour lost, or won back, a level (55.2x).
+    PortBlocked {
+        port: String,
+        level: u32,
+    },
+    PortCleared {
+        port: String,
+        level: u32,
+    },
+    /// Supplies went by rail (54.3x).
+    SupplyRailed {
+        side: Side,
+        from: HexId,
+        to: HexId,
+        supply: crate::logistics::Supply,
+        points: u32,
+    },
+    /// The month's water run (54.34).
+    RailwayHaulsWater {
+        side: Side,
+    },
     /// The Axis rolled 12 and may sail to Bizerta from now on (55.17).
     BizertaOpened,
     /// A supply unit flown in phase C, `fuel_from` paying 12 fuel (32.37).

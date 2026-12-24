@@ -92,6 +92,40 @@ pub enum Order {
         turn: u8,
         shipments: Vec<crate::logistics::Shipment>,
     },
+    /// Logistics Game, the Axis's truck convoy phase: a coastal ship takes
+    /// on supplies from its port's dump (56.34).
+    LoadShip {
+        ship: String,
+        supply: crate::logistics::Supply,
+        points: u32,
+    },
+    /// ... sails for a port (56.31, 56.35) ...
+    SailShip { ship: String, port: String },
+    /// ... and lands its cargo there.
+    UnloadShip { ship: String },
+    /// Logistics Game, phase C: the Commonwealth moves supplies from port
+    /// to port (56.3, R-025).
+    ShipSupplies {
+        from: String,
+        to: String,
+        supply: crate::logistics::Supply,
+        points: u32,
+    },
+    /// Logistics Game, phase C: engineers sink ships to block their port
+    /// (55.22).
+    BlockPort { piece: PieceId },
+    /// ... or clear it (55.26, 55.27).
+    ClearPort { piece: PieceId },
+    /// Logistics Game, phase J: supplies by rail (54.3x).
+    RailSupplies {
+        from: HexId,
+        to: HexId,
+        supply: crate::logistics::Supply,
+        points: u32,
+    },
+    /// Logistics Game, phase J: the line hauls water this OpStage, the
+    /// month's one (54.34).
+    RailWater,
     /// Phase A: the initiative holder names who acts first this OpStage
     /// (7.1x).
     DeclareInitiative { player_a: Side },

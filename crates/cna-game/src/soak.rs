@@ -491,8 +491,66 @@ mod tests {
 
     /// A random supply or truck order of the side to act: a transfer, a
     /// detachment, an attachment, a dump built or blown.
+    /// A ship, shipping, harbour or rail order, legal or not.
+    fn random_sea_and_rail(state: &GameState, rng: &mut ChaCha8Rng) -> Option<Order> {
+        let ports: Vec<String> = [
+            "tripoli",
+            "benghazi",
+            "tobruk",
+            "bardia",
+            "alexandria",
+            "mersa-matruh",
+        ]
+        .map(String::from)
+        .to_vec();
+        let ships: Vec<String> = state.logistics.sea.ships.keys().cloned().collect();
+        let pieces: Vec<PieceId> = state.pieces.keys().cloned().collect();
+        let rail: Vec<HexId> = ["D3714", "E3613", "E3714"]
+            .iter()
+            .filter_map(|h| HexId::parse(h).ok())
+            .collect();
+        let supply = pick(rng, &crate::logistics::SUPPLIES)?;
+        let points = 1 + (rng.next_u32() % 500);
+        Some(match rng.next_u32() % 8 {
+            0 => Order::LoadShip {
+                ship: pick(rng, &ships)?,
+                supply,
+                points,
+            },
+            1 => Order::SailShip {
+                ship: pick(rng, &ships)?,
+                port: pick(rng, &ports)?,
+            },
+            2 => Order::UnloadShip {
+                ship: pick(rng, &ships)?,
+            },
+            3 => Order::ShipSupplies {
+                from: pick(rng, &ports)?,
+                to: pick(rng, &ports)?,
+                supply,
+                points,
+            },
+            4 => Order::BlockPort {
+                piece: pick(rng, &pieces)?,
+            },
+            5 => Order::ClearPort {
+                piece: pick(rng, &pieces)?,
+            },
+            6 => Order::RailSupplies {
+                from: pick(rng, &rail)?,
+                to: pick(rng, &rail)?,
+                supply,
+                points,
+            },
+            _ => Order::RailWater,
+        })
+    }
+
     fn random_logistics(state: &GameState, rng: &mut ChaCha8Rng) -> Option<Order> {
         let side = state.to_act()?;
+        if rng.next_u32() & 3 == 0 {
+            return random_sea_and_rail(state, rng);
+        }
         let own: Vec<_> = state
             .pieces
             .values()
@@ -665,7 +723,10 @@ mod tests {
                 }
                 if modules.logistics_game
                     && state.pending.is_none()
-                    && matches!(state.clock.phase, Phase::Organisation | Phase::TruckConvoy)
+                    && matches!(
+                        state.clock.phase,
+                        Phase::Organisation | Phase::TruckConvoy | Phase::Rail
+                    )
                 {
                     for _ in 0..TRIES {
                         // Refusals are expected: these are random.

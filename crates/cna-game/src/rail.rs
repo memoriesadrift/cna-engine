@@ -253,8 +253,15 @@ impl GameState {
     /// it has a unit, HQ or supply unit that may still ride the railway
     /// somewhere; otherwise it is skipped.
     pub(crate) fn rail_to_move(&self, data: &Data) -> bool {
-        if !self.modules.abstract_supply || self.phasing() != Some(Side::Cw) {
+        if !(self.modules.abstract_supply || self.modules.logistics_game)
+            || self.phasing() != Some(Side::Cw)
+        {
             return false;
+        }
+        // Logistics Game: supplies may always be railed from the base
+        // unless the line hauls water (54.3x).
+        if self.modules.logistics_game {
+            return !self.railway_hauls_water(data);
         }
         let line = self.railway(data);
         self.pieces
@@ -274,6 +281,13 @@ impl GameState {
             return Some(Illegal::new(
                 "8.7x",
                 format!("one stack a stage runs {way}, and it has gone"),
+            ));
+        }
+        // Logistics Game: supplies on a run keep units off it (R-071).
+        if self.logistics.sea.freight.contains_key(&way) {
+            return Some(Illegal::new(
+                "54.31",
+                format!("supplies have gone {way} by rail this stage"),
             ));
         }
         match self.rail_supply_way {
@@ -354,7 +368,7 @@ impl GameState {
         line: &[HexId],
         pieces: &[PieceId],
     ) -> Result<RailStack, Illegal> {
-        if !self.modules.abstract_supply
+        if !(self.modules.abstract_supply || self.modules.logistics_game)
             || self.clock.phase != Phase::Rail
             || self.phasing() != Some(Side::Cw)
         {
@@ -364,6 +378,12 @@ impl GameState {
                     "the railway runs in the Commonwealth's phase J, not at {}",
                     self.clock
                 ),
+            ));
+        }
+        if self.railway_hauls_water(data) {
+            return Err(Illegal::new(
+                "54.34",
+                "the line is hauling water this OpStage",
             ));
         }
         if pieces.is_empty() {

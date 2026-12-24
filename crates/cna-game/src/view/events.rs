@@ -372,7 +372,15 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         E::ConvoyAllowance { side, .. }
         | E::ConvoysPlanned { side, .. }
         | E::CargoLanded { side, .. }
-        | E::TruckPointsLost { side, .. } => Own(Some(*side)),
+        | E::TruckPointsLost { side, .. }
+        | E::ShipLoaded { side, .. }
+        | E::ShipSailed { side, .. }
+        | E::ShipUnloaded { side, .. }
+        | E::SupplyShipped { side, .. }
+        | E::SupplyRailed { side, .. }
+        | E::RailwayHaulsWater { side } => Own(Some(*side)),
+        // A blocked or cleared harbour is there to see.
+        E::PortBlocked { .. } | E::PortCleared { .. } => Public,
         // Both see the attack; what went down is the Axis's.
         E::ConvoyCargoBombed { .. } => Reduced(Some(Side::Axis), &["lost"]),
         E::DumpCaptured { piece, .. } => Reduced(of(piece), &["lost"]),

@@ -720,6 +720,11 @@ fn only_cairo_and_alexandria_supply_without_limit_r_190() {
     };
     let err = state.apply(&data, side, order.clone()).unwrap_err();
     assert_eq!(err.case, "57.0");
+    // Every hex of Alexandria too.
+    for name in ["alexandria-west", "alexandria-east"] {
+        let at = data.map.place(name).unwrap().hex.clone();
+        assert!(state.is_base(&data, side, &crate::piece::Location::Hex(at)));
+    }
     let cairo = data.map.place("cairo").unwrap().hex.clone();
     state.pieces.get_mut(&unit).unwrap().location = crate::piece::Location::Hex(cairo);
     // Make room on its trucks.
