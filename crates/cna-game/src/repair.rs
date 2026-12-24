@@ -73,6 +73,19 @@ impl GameState {
 
     /// The broken-down vehicle types the phasing player may still try in
     /// the field this phase: (hex, weapon system, points).
+    /// With `land_gaps` on, what needs no supplies: armoured cars and
+    /// recce points anywhere (22.24, 22.35), and trucks in the field
+    /// (22.23).
+    pub(crate) fn repairs_free(&self, weapon: &str, field: bool) -> bool {
+        self.modules.land_gaps
+            && match weapon {
+                "armoured-car" | "armoured-recce" => true,
+                "truck" => field,
+                _ => false,
+            }
+    }
+
+    /// The field rolls open to the phasing player: hex, weapon, points.
     pub fn field_repairs(&self, data: &Data) -> Vec<(HexId, String, u32)> {
         let Some(side) = self.phasing() else {
             return Vec::new();
@@ -100,7 +113,10 @@ impl GameState {
                 if points == 0 {
                     continue;
                 }
-                if self.modules.abstract_supply && self.repair_fuel(data, side, hex).is_empty() {
+                if self.modules.abstract_supply
+                    && !self.repairs_free(&w.weapon, true)
+                    && self.repair_fuel(data, side, hex).is_empty()
+                {
                     continue;
                 }
                 out.push((hex.clone(), w.weapon.clone(), points));
@@ -191,7 +207,11 @@ impl GameState {
         if let Some(u) = unit {
             self.wreck_owner_bar(hex, player, weapon, u, false)?;
         }
-        let (attempted, paid_by) = self.pay_repair_fuel(data, player, hex, points, fuel_from)?;
+        let (attempted, paid_by) = if self.repairs_free(weapon, true) {
+            (points, None)
+        } else {
+            self.pay_repair_fuel(data, player, hex, points, fuel_from)?
+        };
         self.field_rolled.insert(key);
         let die = self.rng.d6();
         let row = data
@@ -516,6 +536,34 @@ mod tests {
             .filter(|w| w.unit.as_ref() == Some(unit))
             .map(|w| w.points)
             .sum()
+    }
+
+    #[test]
+    fn armoured_cars_are_field_repaired_without_fuel_22_24() {
+        let data = Data::load("grazianis-offensive").unwrap();
+        for (land_gaps, needs) in [(true, false), (false, true)] {
+            let mut modules = Modules::ALL;
+            modules.land_gaps = land_gaps;
+            let (mut state, hex) = at_repair(&data, modules);
+            state.broken_down.get_mut(&hex).unwrap()[0].weapon = "armoured-car".into();
+            for p in state.pieces.values_mut() {
+                if let Some(load) = p.load.as_mut() {
+                    load.fuel = 0;
+                }
+            }
+            let offered = state
+                .field_repairs(&data)
+                .iter()
+                .any(|(h, w, _)| *h == hex && w == "armoured-car");
+            assert_eq!(offered, !needs);
+            let order = Order::Repair {
+                hex,
+                weapon: "armoured-car".into(),
+                fuel_from: None,
+                unit: None,
+            };
+            assert_eq!(state.apply(&data, Side::Axis, order).is_err(), needs);
+        }
     }
 
     #[test]

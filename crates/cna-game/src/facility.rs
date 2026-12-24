@@ -166,12 +166,13 @@ impl GameState {
             let Ok(kind) = self.facility_bar(data, side, hex) else {
                 continue;
             };
-            if self.modules.abstract_supply && self.repair_fuel(data, side, hex).is_empty() {
-                continue;
-            }
+            let fuelled = !self.repair_fuel(data, side, hex).is_empty();
             for w in wrecks.iter().filter(|w| w.side == side) {
                 let key = (side, hex.clone(), w.weapon.clone());
                 if self.field_rolled.contains(&key)
+                    || (self.modules.abstract_supply
+                        && !fuelled
+                        && !self.repairs_free(&w.weapon, false))
                     || out.iter().any(|o| &o.hex == hex && o.weapon == w.weapon)
                 {
                     continue;
@@ -229,7 +230,11 @@ impl GameState {
         if let Some(u) = unit {
             self.wreck_owner_bar(hex, player, weapon, u, true)?;
         }
-        let (attempted, paid_by) = self.pay_repair_fuel(data, player, hex, points, fuel_from)?;
+        let (attempted, paid_by) = if self.repairs_free(weapon, false) {
+            (points, None)
+        } else {
+            self.pay_repair_fuel(data, player, hex, points, fuel_from)?
+        };
         self.field_rolled.insert(key);
         let die = self.rng.d6();
         let row = data
