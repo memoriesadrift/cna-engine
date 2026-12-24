@@ -684,6 +684,46 @@ mod tests {
         faults
     }
 
+    /// One of the building, raid, replacement and squadron orders on
+    /// offer to the player to act, taken at random.
+    fn random_offer(data: &Data, state: &GameState, rng: &mut ChaCha8Rng) -> Option<Order> {
+        let side = state.to_act()?;
+        let mut offers: Vec<Order> = Vec::new();
+        offers.extend(
+            state
+                .building_options(data, side)
+                .into_iter()
+                .map(|o| Order::StartWork {
+                    work: o.work,
+                    hex: o.hex,
+                    builders: o.builders,
+                }),
+        );
+        offers.extend(
+            state
+                .raid_options(data, side)
+                .into_iter()
+                .map(|(piece, hex, target)| Order::Raid { piece, hex, target }),
+        );
+        offers.extend(state.squadron_moves(data, side).into_iter().filter_map(
+            |(squadron, paths)| {
+                let path = pick(rng, &paths)?;
+                Some(Order::MoveSquadron {
+                    squadron,
+                    path,
+                    tow: Vec::new(),
+                })
+            },
+        ));
+        offers.extend(
+            state
+                .squadron_repairs(data, side)
+                .into_iter()
+                .map(|(squadron, weapon, _)| Order::SquadronRepair { squadron, weapon }),
+        );
+        pick(rng, &offers)
+    }
+
     /// Plays `STAGES` OpStages (`CNA_SOAK_STAGES` for more) from set-up: random moves in each
     /// movement segment, every other answer as `pass_stage` gives it.
     fn soak(data: &Data, seed: u64) -> (GameState, Vec<String>) {
@@ -720,9 +760,25 @@ mod tests {
                         }
                         answer_pending(data, &mut state, &mut rng, &mut faults);
                     }
+                    if let Some(order) = random_offer(data, &state, &mut rng) {
+                        state.apply(data, player, order).unwrap();
+                        answer_pending(data, &mut state, &mut rng, &mut faults);
+                    }
                     state.apply(data, player, Order::EndSegment).unwrap();
                     through_combat(data, &mut state, &mut rng, &mut faults);
                     continue;
+                }
+                if state.pending.is_none()
+                    && state.clock.phase != Phase::MovementCombat
+                    && let Some(order) = random_offer(data, &state, &mut rng)
+                {
+                    // An offer may be stale by the time it is taken up,
+                    // but a refusal changes nothing.
+                    let before = state.clone();
+                    if let Err(e) = state.apply(data, player, order.clone()) {
+                        assert_eq!(state, before, "{order:?} refused but changed: {e}");
+                    }
+                    state.check_logistics(data).unwrap();
                 }
                 if modules.logistics_game
                     && state.pending.is_none()
