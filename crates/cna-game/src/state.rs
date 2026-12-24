@@ -274,6 +274,11 @@ pub struct Modules {
     /// printed "Tpt: See ..." brings the same trucks back (R-157).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub withdrawal_trucks: bool,
+    /// A return leaves out what its row prints as "Less" or "HQ" (4.43),
+    /// and a row naming a replacement counter means the counter it
+    /// replaces where that one is still the counter in play.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub schedule_exceptions: bool,
     /// The Commonwealth may withdraw units voluntarily in the campaign
     /// games, for withdrawal points (20.9, 64.75, R-109).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -381,6 +386,7 @@ impl Modules {
         scenario_arrivals: true,
         returning_transport: true,
         withdrawal_trucks: true,
+        schedule_exceptions: true,
         voluntary_withdrawals: true,
         absorb_by_loss_order: true,
         captured_wrecks: true,

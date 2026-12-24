@@ -119,7 +119,7 @@ fn previous(at: GameTime) -> Option<GameTime> {
     }
 }
 
-fn subtree(oa: &Oa, head: &UnitId, less: &[UnitId], out: &mut BTreeSet<UnitId>) {
+pub(crate) fn subtree(oa: &Oa, head: &UnitId, less: &[UnitId], out: &mut BTreeSet<UnitId>) {
     if less.contains(head) || !out.insert(head.clone()) {
         return;
     }
@@ -153,6 +153,14 @@ impl GameState {
             } else {
                 subtree(&data.oa, head, &row.less, &mut units);
             }
+            // The counter a replacement was never made for.
+            if let Some(old) = self.replaced_in_play(data, head) {
+                if row.hq_only.contains(head) {
+                    units.insert(old.clone());
+                } else {
+                    subtree(&data.oa, old, &row.less, &mut units);
+                }
+            }
         }
         self.pieces
             .values()
@@ -160,6 +168,23 @@ impl GameState {
             .filter(|p| p.id.unit().is_some_and(|u| units.contains(&u)))
             .map(|p| p.id.clone())
             .collect()
+    }
+
+    /// The counter `head` replaces, where that one is the counter the
+    /// game holds: replacements are not made in play.
+    pub(crate) fn replaced_in_play<'a>(
+        &self,
+        data: &'a Data,
+        head: &UnitId,
+    ) -> Option<&'a UnitId> {
+        if !self.modules.schedule_exceptions {
+            return None;
+        }
+        let old = data.oa.unit(head)?.replaces.as_ref()?;
+        let id = PieceId::from(old);
+        (!self.pieces.contains_key(&PieceId::from(head))
+            && (self.pieces.contains_key(&id) || self.withdrawn.contains_key(&id)))
+        .then_some(old)
     }
 
     /// Commonwealth units in play that fill `kind` (R-142), outside `not`.

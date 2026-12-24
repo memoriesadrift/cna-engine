@@ -80,8 +80,17 @@ impl GameState {
                 false
             };
             // (head, where, motorisation points, OA arrival cut-off, by
-            // the scenario's own row, cohesion)
-            let mut landings: Vec<(&UnitId, Location, u32, GameTime, bool, i32)> = Vec::new();
+            // the scenario's own row, cohesion, the schedule's row)
+            type Landing<'a> = (
+                &'a UnitId,
+                Location,
+                u32,
+                GameTime,
+                bool,
+                i32,
+                Option<&'a Row>,
+            );
+            let mut landings: Vec<Landing> = Vec::new();
             // Logistics Game: the first-line trucks a row brings, shared
             // among all it lands (59.42).
             let mut brought: Vec<(Vec<&UnitId>, TruckPoints)> = Vec::new();
@@ -100,7 +109,7 @@ impl GameState {
                 }
                 for head in &row.units {
                     if !named(head) {
-                        landings.push((head, at.clone(), points, now, false, 0));
+                        landings.push((head, at.clone(), points, now, false, 0, Some(row)));
                         points = 0;
                     }
                 }
@@ -133,15 +142,30 @@ impl GameState {
                         Some(Arrival::At(t)) => t.max(now),
                         _ => now,
                     };
-                    landings.push((head, place.clone(), points, cut, true, a.cohesion));
+                    landings.push((head, place.clone(), points, cut, true, a.cohesion, None));
                     points = 0;
                 }
             }
             let mut landed: Vec<(&UnitId, Vec<PieceId>)> = Vec::new();
-            for (head, at, points, cut, by_row, cohesion) in landings {
-                let pieces =
-                    setup::reinforcement(side, head, &data.oa, &data.chars, cut, at.clone())
+            for (head, at, points, cut, by_row, cohesion, row) in landings {
+                // What goes back under the old counter comes back under it.
+                let landing = self.replaced_in_play(data, head).unwrap_or(head);
+                let mut pieces =
+                    setup::reinforcement(side, landing, &data.oa, &data.chars, cut, at.clone())
                         .expect("the schedule names units of the OA sheets");
+                // "Less" and "HQ" units stay away (4.43).
+                if let Some(row) = row.filter(|r| {
+                    self.modules.schedule_exceptions
+                        && (!r.less.is_empty() || r.hq_only.contains(head))
+                }) {
+                    let mut with = std::collections::BTreeSet::new();
+                    if row.hq_only.contains(head) {
+                        with.insert(landing.clone());
+                    } else {
+                        crate::withdraw::subtree(&data.oa, landing, &row.less, &mut with);
+                    }
+                    pieces.retain(|p| p.id.unit().is_some_and(|u| with.contains(&u)));
+                }
                 let mut ids = Vec::new();
                 for mut p in pieces {
                     // A voluntary withdrawal comes back only by order.
@@ -254,6 +278,7 @@ mod tests {
     use crate::piece::PieceKind;
     use crate::state::test_support::{pass_stage, set_up};
     use cna_data::cp::Cp;
+    use cna_data::schedule::Row;
 
     fn graziani() -> Data {
         Data::load("grazianis-offensive").unwrap()
@@ -384,5 +409,73 @@ mod tests {
         // The next stage forgets the landing for the rest.
         pass_stage(&data, &mut state);
         assert!(!state.pieces[&polish].landed);
+    }
+
+    /// The full campaign with everything withdrawable standing in play,
+    /// at the OpStage given.
+    fn campaign(data: &Data, game_turn: u8, stage: u8) -> GameState {
+        let mut state = GameState::with_modules(data, 1, crate::state::Modules::LOGISTICS).unwrap();
+        crate::state::test_support::auto_place(data, &mut state);
+        state.clock.game_turn = game_turn;
+        state.clock.stage = stage;
+        state
+    }
+
+    fn land(data: &Data, state: &mut GameState, game_turn: u8, stage: u8) {
+        state.clock.game_turn = game_turn;
+        state.clock.stage = stage;
+        state.arrive(data, &mut Vec::new());
+    }
+
+    fn withdraw(data: &Data, state: &mut GameState, game_turn: u8, stage: u8) {
+        state.clock.game_turn = game_turn;
+        state.clock.stage = stage;
+        let cairo = Location::Hex(data.map.place("cairo").unwrap().hex.clone());
+        let now = GameTime::new(game_turn, stage);
+        let rows: Vec<Row> = data.schedule.withdrawals(Side::Cw, now).cloned().collect();
+        assert!(!rows.is_empty(), "a withdrawal at {game_turn}/{stage}");
+        for row in &rows {
+            for id in state.withdrawal_members(data, row) {
+                state.pieces.get_mut(&id).unwrap().location = cairo.clone();
+            }
+            // Whether the trucks can be found is another test's matter.
+            state.modules.logistics_game = false;
+            state.check_withdrawal(data, row, None, &mut Vec::new());
+            state.modules.logistics_game = true;
+        }
+    }
+
+    #[test]
+    fn a_return_leaves_out_what_the_row_prints_as_less() {
+        let data = Data::load("campaign-game").unwrap();
+        let mut state = campaign(&data, 5, 1);
+        land(&data, &mut state, 5, 1);
+        withdraw(&data, &mut state, 14, 3);
+        withdraw(&data, &mut state, 15, 2);
+        let seventh = pid("unit:cw:7-in-hq");
+        assert!(!state.pieces.contains_key(&seventh));
+        // "4 In, less 7 and 11": those two come back later by their own rows.
+        land(&data, &mut state, 28, 3);
+        assert!(state.pieces.contains_key(&pid("unit:cw:4-in-hq")));
+        assert!(!state.pieces.contains_key(&seventh));
+        assert!(!state.pieces.contains_key(&pid("unit:cw:11-in-hq")));
+        land(&data, &mut state, 30, 2);
+        assert!(state.pieces.contains_key(&seventh));
+    }
+
+    #[test]
+    fn the_32nd_army_tank_brigade_is_the_3rd_armoured_renamed() {
+        let data = Data::load("campaign-game").unwrap();
+        let mut state = campaign(&data, 15, 1);
+        land(&data, &mut state, 15, 1);
+        let old = [pid("unit:cw:3-armd-bde-hq"), pid("unit:cw:5-rtr")];
+        assert!(old.iter().all(|id| state.pieces.contains_key(id)));
+        // The errata's withdrawal at 64/2 takes the brigade, under the
+        // counter still in play; the return at 76/2 brings it back.
+        withdraw(&data, &mut state, 64, 2);
+        assert!(old.iter().all(|id| !state.pieces.contains_key(id)));
+        land(&data, &mut state, 76, 2);
+        assert!(old.iter().all(|id| state.pieces.contains_key(id)));
+        assert!(!state.pieces.contains_key(&pid("unit:cw:32-army-tank-bde-hq")));
     }
 }
