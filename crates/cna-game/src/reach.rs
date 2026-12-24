@@ -405,13 +405,20 @@ impl GameState {
             // hex is kept only where `apply` lets the stack stand and
             // pay (R-012), never for a must-attack retreat (10.36), and
             // always for a lone Rommel, who is captured there (R-140).
+            for r in &mut reaches {
+                r.short = self.retreat_shortfall(data, reason, hexes, &from_hexes, &from, &r.hex);
+            }
+            // A stack no path takes the whole way may stop where it can,
+            // or stand, whatever R-012 says: else nothing could answer.
+            let none_whole = self.modules.full_retreat && reaches.iter().all(|r| r.short > 0);
             let buy_out = reason == RetreatReason::RommelAlone
                 || (!matches!(reason, RetreatReason::MustAttack | RetreatReason::Terrain)
-                    && may_buy_out(&self.ruleset, self.retreat_path_exists(data, &from, side)));
-            reaches.retain_mut(|r| {
-                r.short = self.retreat_shortfall(data, reason, hexes, &from_hexes, &r.hex);
-                r.short == 0 || buy_out
-            });
+                    && (none_whole
+                        || may_buy_out(
+                            &self.ruleset,
+                            self.retreat_path_exists(data, &from, side),
+                        )));
+            reaches.retain(|r| r.short == 0 || buy_out);
         }
         // Two refusals that hang on the path, as `apply` makes them: fuel
         // no supply unit in range can pay, for a move or a forced retreat

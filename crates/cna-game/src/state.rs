@@ -235,6 +235,10 @@ pub struct Modules {
     /// dumps (12.5, 30.12), and coastal guns against ships (30.35).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bombardment: bool,
+    /// A retreat of *n* hexes moves at least *n* as well as ending *n*
+    /// from the enemy, each hex not retreated costing 10 % (15.82).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub full_retreat: bool,
     /// Machine-gun and heavy-weapons units (`infantry_type`, R-179) count
     /// toward a parent's Maximum Attachment Chart total but not against
     /// its infantry limit (19.5).
@@ -351,6 +355,7 @@ impl Modules {
         chariot_raid: true,
         dummy_tanks: true,
         bombardment: true,
+        full_retreat: true,
         infantry_types: true,
         substitute_arrival: true,
         scenario_arrivals: true,

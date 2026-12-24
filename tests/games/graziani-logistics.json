@@ -38,6 +38,7 @@
     "chariot_raid": true,
     "dummy_tanks": true,
     "bombardment": true,
+    "full_retreat": true,
     "infantry_types": true,
     "substitute_arrival": true,
     "scenario_arrivals": true,

@@ -14,6 +14,8 @@ mod losses;
 pub mod options;
 mod plots;
 mod retreat;
+#[cfg(test)]
+mod retreat_tests;
 pub(crate) mod segment;
 pub mod strength;
 pub mod terrain;

@@ -172,8 +172,9 @@ impl GameState {
         data.map.distance(a, b, limit).unwrap_or(limit + 1)
     }
 
-    /// How many hexes short a forced retreat ending on `end` is. The
-    /// retreat must end *n* hexes from the enemy (15.82, 10.36). Under
+    /// How many hexes short a forced retreat from `start` ending on `end`
+    /// is. The retreat must end *n* hexes from the enemy and, under
+    /// `full_retreat`, lie *n* from where it began (15.82, 10.36). Under
     /// `land_combat` a retreat of one hex (15.82, 15.34) still has to
     /// leave the adjacent hex it starts on, and units in a major city,
     /// or retreating into one, ignore the rest of a combat result.
@@ -183,6 +184,7 @@ impl GameState {
         reason: RetreatReason,
         hexes: u32,
         from: &[HexId],
+        start: &HexId,
         end: &HexId,
     ) -> u32 {
         let combat_result = matches!(
@@ -201,7 +203,12 @@ impl GameState {
             .map(|f| Self::distance(data, f, end, needed))
             .min()
             .unwrap_or(needed);
-        needed.saturating_sub(reached).min(hexes)
+        let mut short = needed.saturating_sub(reached);
+        // It moves the hexes as well: net of any wandering (15.82).
+        if self.modules.full_retreat {
+            short = short.max(hexes.saturating_sub(Self::distance(data, start, end, hexes)));
+        }
+        short.min(hexes)
     }
 
     /// `Order::Retreat` or `Pass` while a forced retreat is pending
@@ -312,7 +319,7 @@ impl GameState {
             }
             None => (start.clone(), None),
         };
-        let short = self.retreat_shortfall(data, reason, hexes, &from, &end);
+        let short = self.retreat_shortfall(data, reason, hexes, &from, &start, &end);
         if short > 0 {
             match reason {
                 RetreatReason::MustAttack | RetreatReason::Terrain => {
@@ -330,7 +337,12 @@ impl GameState {
                 _ if unfuelled => {}
                 _ => {
                     let path_exists = self.retreat_path_exists(data, &start, side);
-                    if !may_buy_out(&self.ruleset, path_exists) {
+                    let none_whole = self.modules.full_retreat
+                        && !may_buy_out(&self.ruleset, path_exists)
+                        && self
+                            .reachable(data, side, &pieces, Purpose::ForcedRetreat)
+                            .map_or(true, |o| o.iter().all(|r| r.short > 0));
+                    if !none_whole && !may_buy_out(&self.ruleset, path_exists) {
                         return Err(Illegal::new(
                             "15.82",
                             format!("the stack must retreat the full {hexes} hexes (R-012)"),
