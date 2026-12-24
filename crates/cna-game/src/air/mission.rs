@@ -96,6 +96,19 @@ impl GameState {
                 Mission::Bomb { .. } => refitted && armed && t.can.bomb,
                 Mission::Strafe { .. } => refitted && armed && t.can.strafe,
                 Mission::Recon { .. } => refitted && armed && t.can.recon,
+                Mission::ConvoyRecon { .. } => refitted && t.can.recon,
+                Mission::ConvoyCap { .. } => refitted && armed && t.can.cap,
+                // 41.75: the chart's T rating; a plane with no bomb
+                // load (the Swordfish) flies only with torpedoes.
+                Mission::ConvoyBomb { torpedoes, .. } => {
+                    refitted
+                        && armed
+                        && if *torpedoes {
+                            t.torpedo > 0
+                        } else {
+                            t.can.bomb
+                        }
+                }
             }
     }
 
@@ -237,6 +250,10 @@ impl GameState {
                 on_map(&hex)
             }
             Mission::Cap { hex, .. } | Mission::FlakSuppression { hex } => on_map(hex),
+            // A lane is no place: `air_reach` measures to it.
+            Mission::ConvoyRecon { .. }
+            | Mission::ConvoyCap { .. }
+            | Mission::ConvoyBomb { .. } => Ok(Site::Away(String::new())),
             Mission::Recon { hex } => {
                 need(enemy_in(hex, false), "42.22", "no enemy unit there")?;
                 need(
@@ -374,7 +391,8 @@ impl GameState {
                     ),
                 ));
             }
-            let distance = flight::distance(data, &f.at, &target)
+            let distance = self
+                .air_reach(data, &f.at, &target, &s.mission)
                 .ok_or_else(|| refuse("37.4", "no flight joins those places"))?;
             for id in &picks {
                 let t = self.air_type(data, *id);

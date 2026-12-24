@@ -80,7 +80,7 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-193 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): as decided (12 and 4 before Game-Turn 39, 18 and 6 from it) |
 | R-194 | supersedes R-163. Logistics Game (§48–58): not in the engine yet; Mission 6 (spec PR #148) starts each unit with full tanks and one fire as R-194 decides |
 | R-195 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): as decided: flak never fires at suppressing fighters |
-| R-196 | Air Game (§33–47): no convoy mission is built yet, so no fighter flies for or against one |
+| R-196 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): as decided: no aircraft based in Africa flies cover over a convoy; Malta's and the Mediterranean boxes' may (`cna-game::air::strategic`) |
 | R-197 | Air Game (§33–47): no night fighter rules for German types are built |
 
 # Rulings implemented as decided
@@ -270,8 +270,15 @@ it on does not do:
 | Cargo lost with a transport shot down (42.3) | a unit is flown if a transport of its sortie survives |
 | Stores and fuel to repair a plane shot down or crash-landed (45.62, R-174) | repair costs nothing |
 | Storms along a flight path (37.22) | only the take-off and target hexes are checked |
-| The strategic air war: planning, Malta raids and its construction, convoy reconnaissance, cover and bombing, bombing Tripoli, strategic recovery (§41.6, §42.5, §43–44) | none. The Axis's simplified convoy bombing (32.6) is off with the module, so **convoys arrive unbombed** (slice 4) |
-| Abstract convoys and depots (47.6, 47.14, 47.4), depot movement (47.3), aircraft carrying supply (47.35) | 32.x's convoys and supply units stand (slices 4 and 5) |
+| Malta raids and its construction and AA, bombing Tripoli, off-map facilities' rebuilding (§43–44, 41.8, 36.5) | none: of the strategic air war only planning, convoy reconnaissance, cover and bombing are played |
+| Flak from a convoy, and flak suppression over it (56.16, 41.65 E and F) | none: 56.16 counts a convoy's flak by its tons, and 47.61's convoys have no tonnage |
+| Replacement points by convoy (47.61–47.65) | convoys carry supply units, depots and motorisation points only |
+| What a successful convoy reconnaissance is told of size (42.53) | it learns the lane's supply units, depots and motorisation points (47.63); an empty lane reads as empty |
+| Which supply units or depots a 30 % result takes (47.65) | they are counted together and taken one of each in turn, a regular unit first |
+| Arming torpedoes (38.47) | a plane with a torpedo rating carries them for nothing; its torpedo rating is then its load (41.73) |
+| Depots by rail (counting two units) or coastal shipping (47.33, 47.34), and stacked beside supply units (47.82) | a depot moves by truck only, and arrivals do not check stacking |
+| Motorisation points chosen by their owner (47.53) | the most the truck tables allow is planned each Game-Turn and arrives at Cairo or the lane's port |
+| Depot movement and stacking limits (47.3x, 47.8), aircraft carrying supply (47.35) | not built (slice 5) |
 | Aircraft and pilot reinforcements, new SGSUs, withdrawals (34.7–34.8, 35.3) | the scenario's starting force is all there is (slice 5) |
 | What a port's lost efficiency and mines do (55.18, 55.27, R-172) | recorded and recovered, but nothing reads them: 32.36's supply by sea and the Benghazi diversion are not simulated |
 | Engineers clearing harbour mines (55.27) | mines stay |

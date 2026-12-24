@@ -279,6 +279,7 @@ pub(super) fn step(state: &mut GameState, rng: &mut ChaCha8Rng) {
     let player = state.to_act().expect("no soft lock: someone is to act");
     let order = match &state.pending {
         Some(Pending::Air { step, .. }) => match step {
+            AirStep::Strategic | AirStep::Convoy => Order::Pass,
             AirStep::Respond => random_response(state, player, rng),
             AirStep::Engage => random_engagement(state, rng),
             AirStep::Missions => Order::Air(AirOrder::Fly {

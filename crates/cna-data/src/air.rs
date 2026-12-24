@@ -613,6 +613,13 @@ pub struct FacilityTrucks {
 /// Everything the Air Game reads besides the land game's own data.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AirData {
+    /// The Axis Truck Production Chart (20.66a), for 47.53.
+    pub axis_trucks: Vec<TruckRow>,
+    /// The Commonwealth Truck Production Table (20.78), for 47.53.
+    pub cw_trucks: CwTrucks,
+    /// Convoy reconnaissance (42.53): planes on a lane and the two-dice
+    /// reading at or under which the Axis must answer.
+    pub convoy_recon: Vec<ConvoyReconRow>,
     pub types: BTreeMap<String, AircraftType>,
     pub refit: RefitTable,
     pub bombardment: AirBombardment,
@@ -679,6 +686,16 @@ impl AirData {
             facility_trucks.insert(side.to_owned(), trucks);
         }
         Ok(AirData {
+            axis_trucks: serde_json::from_value(
+                load_table(src, "axis-replacement-pool")?["trucks"]["rows"].clone(),
+            )
+            .context("axis-replacement-pool trucks")?,
+            cw_trucks: serde_json::from_value(load_table(src, "cw-production")?["trucks"].clone())
+                .context("cw-production trucks")?,
+            convoy_recon: serde_json::from_value(
+                load_table(src, "convoy-reconnaissance")?["rows"].clone(),
+            )
+            .context("convoy-reconnaissance")?,
             types,
             refit: typed(src, "aircraft-refit")?,
             bombardment: typed(src, "air-bombardment")?,
@@ -705,6 +722,65 @@ impl AirData {
             off_map: typed(src, "air-off-map-distances")?,
             sides,
             facility_trucks,
+        })
+    }
+}
+
+/// One truck class of the Axis chart (20.66a).
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct TruckRow {
+    pub item: String,
+    pub periods: Vec<TruckPeriod>,
+}
+
+/// The most points a turn while the period lasts.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct TruckPeriod {
+    pub max: u32,
+    pub from_turn: u8,
+    pub to_turn: Option<u8>,
+}
+
+/// The Commonwealth's die roll for trucks (20.78).
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct CwTrucks {
+    pub arrive_turns_later: u8,
+    pub rows: Vec<CwTruckRow>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct CwTruckRow {
+    pub die: u8,
+    pub turns_1_30: TruckDraw,
+    pub turns_31_107: TruckDraw,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+pub struct TruckDraw {
+    pub medium: u32,
+    pub heavy: u32,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct ConvoyReconRow {
+    pub planes: OpenSpan,
+    pub respond: u32,
+}
+
+/// `to` none for "and more".
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+pub struct OpenSpan {
+    pub from: u32,
+    pub to: Option<u32>,
+}
+
+impl AirData {
+    /// Whether `planes` over a lane get an answer on `reading` (42.53).
+    pub fn convoy_answers(&self, planes: u32, reading: u32) -> bool {
+        self.convoy_recon.iter().any(|r| {
+            planes >= r.planes.from
+                && r.planes.to.is_none_or(|t| planes <= t)
+                && reading <= r.respond
         })
     }
 }

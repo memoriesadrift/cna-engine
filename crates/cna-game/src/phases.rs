@@ -168,6 +168,9 @@ impl GameState {
                     self.mark_rommel_escort(data);
                     self.determine_initiative(data, events);
                     events.push(Event::PhaseStarted { clock });
+                    if clock.stage == 1 {
+                        self.open_strategic(data, events);
+                    }
                     return;
                 }
                 Phase::Weather => self.roll_weather(data, events),

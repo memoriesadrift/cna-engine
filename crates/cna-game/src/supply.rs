@@ -111,6 +111,8 @@ impl GameState {
             .values()
             .filter(|q| q.side == p.side && q.kind == PieceKind::SupplyUnit)
             .filter(|q| q.load.is_some_and(|l| l.ammo + l.fuel > 0))
+            // 47.14: a depot feeds only ground crews and its own trucks.
+            .filter(|q| !self.is_depot(&q.id))
             .filter(|q| q.hex().is_some_and(|h| best.contains_key(h)))
             .map(|q| q.id.clone())
             .collect()

@@ -92,6 +92,13 @@ pub(crate) fn view(state: &GameState, data: &Data, viewer: Option<Side>, open: b
         "ports": air.ports,
         "roads_cut": air.roads_cut,
         "rail_cut": air.rail_cut,
+        // 3.61: each side's strategic plan and depots are its own; the
+        // convoys at sea the Axis's, what reconnaissance has found the
+        // Commonwealth's (47.63).
+        "strategic": air.strategic.iter().filter(|s| air.squadrons.get(*s).is_some_and(|q| mine(q.side))).collect::<Vec<_>>(),
+        "convoys": if mine(Side::Axis) { air.convoys.clone() } else { Vec::new() },
+        "found": if mine(Side::Cw) { air.found.clone() } else { BTreeSet::new() },
+        "depots": air.depots.iter().filter(|id| state.is_depot(id) && state.pieces.get(*id).is_some_and(|p| mine(p.side))).collect::<Vec<_>>(),
         "tactics": air.tactics.iter().filter(|(s, _)| mine(**s)).map(|(s, t)| (s.to_string(), json!(t))).collect::<Map<String, Value>>(),
     })
 }

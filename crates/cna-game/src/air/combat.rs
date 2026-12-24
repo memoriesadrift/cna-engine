@@ -116,7 +116,7 @@ pub fn air_path(data: &Data, from: &HexId, to: &HexId) -> Vec<HexId> {
 }
 
 fn is_cap(f: &Flight) -> bool {
-    matches!(f.mission, Mission::Cap { .. })
+    matches!(f.mission, Mission::Cap { .. } | Mission::ConvoyCap { .. })
 }
 
 /// A patrol that attacks without being asked (45.14): offensive, or
@@ -356,12 +356,12 @@ impl GameState {
     /// Air-to-air among `who` (indices into `flights`) over one hex:
     /// patrol against patrol, then the spare fighters against the screened
     /// planes (45.18, 45.32).
-    fn air_fight(
+    pub(super) fn air_fight(
         &mut self,
         data: &Data,
         flights: &mut [Flight],
         who: &[usize],
-        hex: &HexId,
+        hex: Option<&HexId>,
         events: &mut Vec<Event>,
     ) {
         let planes = |state: &GameState, flights: &[Flight], side: Side, cap: bool| {
@@ -404,10 +404,12 @@ impl GameState {
             std::cmp::Ordering::Less => Side::Cw,
             std::cmp::Ordering::Equal => initiative,
         };
-        events.push(Event::Air(AirEvent::Dogfight {
-            side: attacker,
-            hex: hex.clone(),
-        }));
+        if let Some(hex) = hex {
+            events.push(Event::Air(AirEvent::Dogfight {
+                side: attacker,
+                hex: hex.clone(),
+            }));
+        }
         let (a, d) = match attacker {
             Side::Axis => (axis, cw),
             Side::Cw => (cw, axis),
@@ -578,7 +580,7 @@ impl GameState {
                 .any(|i| is_offensive(&flights[*i]) || flights[*i].night && is_cap(&flights[*i]))
                 || sky.fight.contains(&hex);
             if joined {
-                self.air_fight(data, &mut flights, &who, &hex, events);
+                self.air_fight(data, &mut flights, &who, Some(&hex), events);
             } else {
                 for i in who {
                     flights[i].planes.clear();
@@ -795,7 +797,7 @@ impl GameState {
                     hex: i.at.clone(),
                 }));
                 let mut flights = std::mem::take(&mut sky.flights);
-                self.air_fight(data, &mut flights, &who, &i.at, events);
+                self.air_fight(data, &mut flights, &who, Some(&i.at), events);
                 sky.flights = flights;
             }
         }
@@ -805,7 +807,7 @@ impl GameState {
 
     /// What taking off costs, whatever comes of it (38.x).
     pub(super) fn air_take_off(&mut self, f: &Flight) {
-        let bombs = matches!(f.mission, Mission::Bomb { .. });
+        let bombs = matches!(f.mission, Mission::Bomb { .. } | Mission::ConvoyBomb { .. });
         let air = self.air_mut();
         for id in &f.planes {
             let a = air.aircraft.get_mut(id).expect("picked");
@@ -829,6 +831,9 @@ impl GameState {
         let field = |id: &str| self.air_ref().facilities.get(id)?.at.hex().cloned();
         match mission {
             Mission::Transfer { to } | Mission::Transport { to, .. } => field(to),
+            Mission::ConvoyRecon { .. }
+            | Mission::ConvoyCap { .. }
+            | Mission::ConvoyBomb { .. } => None,
             Mission::Recon { hex }
             | Mission::Cap { hex, .. }
             | Mission::FlakSuppression { hex } => Some(hex.clone()),

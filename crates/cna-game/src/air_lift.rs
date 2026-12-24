@@ -56,6 +56,9 @@ impl GameState {
         fuel_from: Option<&PieceId>,
     ) -> Result<Vec<Event>, Illegal> {
         let refuse = |why: String| Err(Illegal::new(CASE, why));
+        if self.is_depot(id) {
+            return refuse(format!("{id}: a depot is not flown (47.35)"));
+        }
         if self.clock.phase != Phase::Organisation || !self.modules.abstract_supply {
             return refuse(format!("supply is flown in phase C, not at {}", self.clock));
         }
@@ -167,7 +170,8 @@ impl GameState {
     ) -> Result<PieceId, Illegal> {
         let side = self.pieces[id].side;
         let pays = |q: &Piece| {
-            q.side == side
+            !self.is_depot(&q.id)
+                && q.side == side
                 && q.kind == PieceKind::SupplyUnit
                 && q.location == *from
                 && q.load.is_some_and(|l| l.fuel >= LIFT_FUEL)

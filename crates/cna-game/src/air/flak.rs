@@ -29,7 +29,12 @@ fn group(m: &Mission) -> Option<u8> {
         Mission::Recon { .. } => Some(2),
         Mission::Transport { .. } => Some(3),
         // 46: patrols fly above it; suppressors are not fired on (R-195).
-        Mission::Cap { .. } | Mission::FlakSuppression { .. } | Mission::Transfer { .. } => None,
+        Mission::Cap { .. }
+        | Mission::FlakSuppression { .. }
+        | Mission::Transfer { .. }
+        | Mission::ConvoyRecon { .. }
+        | Mission::ConvoyCap { .. }
+        | Mission::ConvoyBomb { .. } => None,
     }
 }
 

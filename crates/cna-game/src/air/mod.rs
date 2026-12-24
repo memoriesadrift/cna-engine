@@ -14,6 +14,7 @@ mod ground;
 mod maintenance;
 mod mission;
 pub(crate) mod setup;
+mod strategic;
 pub(crate) mod view;
 
 #[cfg(test)]
@@ -24,10 +25,13 @@ mod tests_ashore;
 mod tests_combat;
 #[cfg(test)]
 mod tests_ground;
+#[cfg(test)]
+mod tests_strategic;
 
 pub use combat::{Abort, Intercept, Scramble, Sky, air_path};
 pub use effects::PinLevel;
 pub use ground::Port;
+pub use strategic::{Convoy, DEPOT_AMMO, DEPOT_FUEL, lane_distance};
 
 use crate::data::Data;
 use crate::event::{Event, Illegal};
@@ -317,6 +321,20 @@ pub enum Mission {
     FlakSuppression {
         hex: HexId,
     },
+    /// Looking for the convoy in a lane (42.5).
+    ConvoyRecon {
+        lane: u8,
+    },
+    /// Combat air patrol over a convoy lane (41.63).
+    ConvoyCap {
+        lane: u8,
+    },
+    /// Bombing the convoy found in a lane (41.6, 41.7).
+    ConvoyBomb {
+        lane: u8,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        torpedoes: bool,
+    },
 }
 
 /// `count` planes of one squadron from one facility on one mission.
@@ -353,6 +371,15 @@ pub enum AirOrder {
     /// The Land Support Air Phase's missions, committed in secret (39.x).
     Fly {
         sorties: Vec<Sortie>,
+    },
+    /// Strategic air planning (41.65 A, B): the squadrons held for
+    /// strategic missions this Game-Turn, and their convoy
+    /// reconnaissance.
+    Plan {
+        #[serde(default)]
+        squadrons: BTreeSet<String>,
+        #[serde(default)]
+        recon: Vec<Sortie>,
     },
     /// Tactical maintenance (38.x) of one squadron's planes, by the SGSUs
     /// where they stand.
@@ -410,6 +437,11 @@ pub enum AirOrder {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum AirStep {
+    /// Sealed, once a Game-Turn: which squadrons fly strategic missions,
+    /// and the convoy reconnaissance (41.65).
+    Strategic,
+    /// Sealed: cover and strikes over the convoy lanes.
+    Convoy,
     /// Both sides commit missions in secret.
     Missions,
     /// Sealed: interception and scramble, once the missions are up.
@@ -566,6 +598,44 @@ pub enum AirEvent {
         side: Side,
         facility: String,
     },
+    /// Convoy reconnaissance over a lane: whether there is a convoy
+    /// (42.53).
+    Scouted {
+        side: Side,
+        lane: u8,
+        found: bool,
+    },
+    /// What a successful reconnaissance learns (47.63), its side's only.
+    ConvoySighted {
+        side: Side,
+        lane: u8,
+        supply: u32,
+        depots: u32,
+        motorisation: u32,
+    },
+    /// The attack and its result, which is all the Commonwealth learns
+    /// (R-144).
+    ConvoyStruck {
+        side: Side,
+        lane: u8,
+        bomb_points: u32,
+        reading: u32,
+        percent: u32,
+    },
+    /// What the Axis lost by it (47.65, R-127).
+    ConvoyLost {
+        side: Side,
+        lane: u8,
+        supply: u32,
+        depots: u32,
+        motorisation: u32,
+    },
+    /// Motorisation points landed (47.53).
+    Motorised {
+        side: Side,
+        points: u32,
+        at: String,
+    },
 }
 
 impl AirEvent {
@@ -592,7 +662,12 @@ impl AirEvent {
             | AirEvent::Intercepted { side, .. }
             | AirEvent::Scrambled { side, .. }
             | AirEvent::Aborted { side, .. }
-            | AirEvent::Flak { side, .. } => *side,
+            | AirEvent::Flak { side, .. }
+            | AirEvent::Scouted { side, .. }
+            | AirEvent::ConvoySighted { side, .. }
+            | AirEvent::ConvoyStruck { side, .. }
+            | AirEvent::ConvoyLost { side, .. }
+            | AirEvent::Motorised { side, .. } => *side,
             AirEvent::Cancelled { .. } => Side::Axis,
         }
     }
@@ -614,6 +689,8 @@ impl AirEvent {
                 | AirEvent::Intercepted { .. }
                 | AirEvent::Cancelled { .. }
                 | AirEvent::Flak { .. }
+                | AirEvent::Scouted { .. }
+                | AirEvent::ConvoyStruck { .. }
         )
     }
 }
@@ -673,6 +750,22 @@ pub struct AirState {
     /// Each side's choices as attacker, its own secret (45.23, 45.33).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tactics: BTreeMap<Side, Tactics>,
+    /// Squadrons held for strategic missions this Game-Turn (41.65).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub strategic: BTreeSet<String>,
+    /// The Axis convoys at sea this Game-Turn, by lane (47.6), its own
+    /// secret.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub convoys: Vec<Convoy>,
+    /// Lanes where reconnaissance has found a convoy (41.64).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub found: BTreeSet<u8>,
+    /// Supply units that arrived as depots (47.14).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub depots: BTreeSet<PieceId>,
+    /// Motorisation points planned and on their way (47.53).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trucks_due: Vec<(Side, u8, u32)>,
 }
 
 impl AirState {
@@ -778,7 +871,7 @@ impl GameState {
 
     /// The sides with aircraft left. Both air steps ask exactly these, so
     /// who is asked says nothing of what their planes can do (3.61).
-    fn air_sides(&self) -> Vec<Side> {
+    pub(super) fn air_sides(&self) -> Vec<Side> {
         let air = self.air_ref();
         [Side::Axis, Side::Cw]
             .into_iter()
@@ -927,7 +1020,19 @@ impl GameState {
                     (_, Some(o @ (AirOrder::Tactics(_) | AirOrder::Fallback { .. }))) => {
                         return self.air_now(data, player, o);
                     }
+                    (AirStep::Strategic, Some(AirOrder::Plan { squadrons, recon })) => {
+                        self.air_plan(data, player, squadrons, recon)?;
+                    }
+                    (AirStep::Convoy, Some(AirOrder::Fly { sorties })) => {
+                        self.check_strikes(data, player, sorties)?;
+                        self.air_mut().committed.insert(player, sorties.clone());
+                    }
+                    (AirStep::Strategic | AirStep::Convoy, None) => {}
+                    (AirStep::Strategic | AirStep::Convoy, Some(_)) => {
+                        return Err(Illegal::new("41.65", "plan the strategic air war, or pass"));
+                    }
                     (AirStep::Missions, Some(AirOrder::Fly { sorties })) => {
+                        self.check_land_support(data, player, sorties)?;
                         self.check_sorties(data, player, sorties)?;
                         self.air_mut().committed.insert(player, sorties.clone());
                     }
@@ -991,6 +1096,16 @@ impl GameState {
                 }
                 self.pending = None;
                 match step {
+                    AirStep::Strategic => {
+                        self.air_reconnoitre_convoys(data, &mut events);
+                        self.air_ask(AirStep::Convoy);
+                        return Ok(events);
+                    }
+                    AirStep::Convoy => {
+                        // 41.65 G: back to phase A, which waits.
+                        self.air_strike_convoys(data, &mut events);
+                        return Ok(events);
+                    }
                     AirStep::Missions => {
                         // With nothing up there is nothing to answer.
                         if self.air_launch(data, &mut events) {

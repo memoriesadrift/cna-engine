@@ -230,11 +230,6 @@ impl GameState {
     /// stream of their own, seeded by the game and the turn, so bombing
     /// never shifts the dice of play. Returns the units sunk.
     fn bomb_convoy(&mut self, data: &Data, lane: u8, units: u32, events: &mut Vec<Event>) -> u32 {
-        // 47.6 replaces the simplified convoys; until the strategic air
-        // war is built they arrive unbombed.
-        if self.modules.air_game {
-            return 0;
-        }
         let west = self
             .pieces
             .values()
@@ -308,7 +303,10 @@ impl GameState {
                 .sum();
             self.planned
                 .retain(|p| !(p.side == side && p.arrives == turn));
-            if due == 0 {
+            if self.modules.air_game && side == Side::Cw {
+                any |= self.land_cw_depots(data, events);
+            }
+            if due == 0 && !(self.modules.air_game && side == Side::Axis) {
                 continue;
             }
             let mut landings: Vec<(Location, u32, u32)> = Vec::new();
@@ -324,6 +322,12 @@ impl GameState {
                     landings.push((hex("alexandria-west"), second, 0));
                     landings.push((hex("cairo"), due - second, due / 3));
                     due
+                }
+                // 47.6: the Air Game's convoys sailed, and were
+                // attacked, in the strategic air stage.
+                Side::Axis if self.modules.air_game => {
+                    any |= self.land_convoys(data, events);
+                    continue;
                 }
                 Side::Axis => {
                     let (mut left, mut held) = (due, 0);
@@ -376,7 +380,7 @@ impl GameState {
     }
 
     /// The lanes the Axis's convoys sail by this turn, in its order.
-    fn convoy_lanes_in_use(&self, data: &Data) -> Vec<u8> {
+    pub(crate) fn convoy_lanes_in_use(&self, data: &Data) -> Vec<u8> {
         if self.convoy_lanes.is_empty() {
             let tripoli = data
                 .convoy_lanes
@@ -390,7 +394,7 @@ impl GameState {
     /// Where a convoy on open `lane` lands this turn; none if its port is
     /// in Commonwealth hands (56.15, with an event): the convoy does not
     /// sail, and its share waits for the next turn's.
-    fn lane_port(
+    pub(crate) fn lane_port(
         &self,
         data: &Data,
         lane: u8,
@@ -415,14 +419,14 @@ impl GameState {
     }
 
     /// Whether `lane` may be used this Game-Turn (56.14, 55.17).
-    fn lane_open(&self, lane: &cna_data::convoy::Lane) -> bool {
+    pub(crate) fn lane_open(&self, lane: &cna_data::convoy::Lane) -> bool {
         lane.first_game_turn
             .is_none_or(|t| t <= self.clock.game_turn)
             && (!lane.activation_roll || self.bizerta_open)
     }
 
     /// `real` loaded supply units and `dummies` dummies of `side` at `at`.
-    fn land_supply(
+    pub(crate) fn land_supply(
         &mut self,
         side: Side,
         at: &crate::piece::Location,

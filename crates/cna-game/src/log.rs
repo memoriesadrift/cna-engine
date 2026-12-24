@@ -121,11 +121,21 @@ impl GameState {
                 &p.load,
                 self.modules.abstract_supply && p.kind == PieceKind::SupplyUnit,
             ) {
-                (Some(l), true) if l.ammo > MAX_AMMO || l.fuel > MAX_FUEL => bail!(
-                    "{key}: a load of {} ammunition and {} fuel is over {MAX_AMMO}/{MAX_FUEL}",
-                    l.ammo,
-                    l.fuel
-                ),
+                (Some(l), true)
+                    if l.ammo > MAX_AMMO
+                        || l.fuel
+                            > if self.air.as_ref().is_some_and(|a| a.depots.contains(&p.id)) {
+                                crate::air::DEPOT_FUEL
+                            } else {
+                                MAX_FUEL
+                            } =>
+                {
+                    bail!(
+                        "{key}: a load of {} ammunition and {} fuel is over {MAX_AMMO}/{MAX_FUEL}",
+                        l.ammo,
+                        l.fuel
+                    )
+                }
                 (Some(_), true) | (None, false) => {}
                 (Some(_), false) => bail!("{key} has a load but is not a supply unit with one"),
                 (None, true) => bail!("the supply unit {key} has no load"),

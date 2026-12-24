@@ -215,6 +215,13 @@ impl GameState {
                 format!("{id}: only Commonwealth units and supply ride the railway"),
             ));
         }
+        // 47.33 lets a depot ride as two supply units; not built.
+        if self.is_depot(id) {
+            return Err(Illegal::new(
+                "47.32",
+                format!("{id}: a depot moves by truck only"),
+            ));
+        }
         let at = p
             .hex()
             .and_then(|h| line.iter().position(|l| l == h))

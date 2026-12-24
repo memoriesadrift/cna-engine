@@ -311,6 +311,12 @@ impl GameState {
                         format!("{}: supply units are inert without abstract supply", p.id),
                     ));
                 }
+                if self.is_depot(&p.id) && p.motorised < 50 {
+                    return Err(Illegal::new(
+                        "47.31",
+                        format!("{}: a depot moves only with 50 motorisation points", p.id),
+                    ));
+                }
                 if p.motorised == 0 {
                     return Err(Illegal::new(
                         "32.31",
