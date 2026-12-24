@@ -518,4 +518,123 @@ mod tests {
         assert!(!met(Side::Cw, VictoryLevel::Tactical, "sollum"));
         assert!(report.unchecked.is_empty());
     }
+
+    fn logistics_fixture() -> PathBuf {
+        cna_data::repo_root().join("tests/games/graziani-logistics.json")
+    }
+
+    /// The Logistics Game: at the first phase C the Axis splits trucks off
+    /// a unit into a convoy, lays a dummy dump, orders half rations and
+    /// loads the convoy from a unit's trucks' hex; then both sides pass to
+    /// the end, eating, drinking and evaporating as they go.
+    fn logistics_script(data: &Data) -> GameState {
+        let mut state = GameState::with_modules(data, 7, Modules::LOGISTICS).unwrap();
+        auto_place(data, &mut state);
+        play(
+            data,
+            &mut state,
+            vec![(
+                Side::Axis,
+                Order::DeclareInitiative {
+                    player_a: Side::Axis,
+                },
+            )],
+        );
+        assert_eq!(state.clock.phase, crate::clock::Phase::Organisation);
+        let (unit, trucks) = state
+            .logistics
+            .lots
+            .iter()
+            .find(|(id, l)| {
+                let p = &state.pieces[*id];
+                p.side == Side::Axis
+                    && p.kind == crate::piece::PieceKind::Combat
+                    && p.hex().is_some()
+                    && l.trucks.medium > 1
+                    && state.dumps_at(Side::Axis, &p.location).is_empty()
+            })
+            .map(|(id, l)| (id.clone(), l.trucks))
+            .expect("a unit with trucks");
+        let events = play(
+            data,
+            &mut state,
+            vec![(
+                Side::Axis,
+                Order::DetachTrucks {
+                    piece: unit.clone(),
+                    trucks: crate::logistics::TruckPoints {
+                        medium: trucks.medium / 2,
+                        ..Default::default()
+                    },
+                    cargo: Default::default(),
+                },
+            )],
+        );
+        let convoy = events
+            .iter()
+            .find_map(|e| match e {
+                Event::TrucksMoved { to, .. } => Some(to.clone()),
+                _ => None,
+            })
+            .expect("a new convoy");
+        play(
+            data,
+            &mut state,
+            vec![
+                (
+                    Side::Axis,
+                    Order::BuildDump {
+                        piece: convoy,
+                        dummy: true,
+                    },
+                ),
+                (
+                    Side::Axis,
+                    Order::SetRations {
+                        pieces: vec![unit],
+                        half: true,
+                    },
+                ),
+            ],
+        );
+        while !state.is_over() {
+            pass_stage(data, &mut state);
+            state.check_logistics(data).unwrap();
+        }
+        state
+    }
+
+    #[test]
+    #[ignore]
+    fn regenerate_graziani_logistics_fixture() {
+        let data = Data::load("grazianis-offensive").unwrap();
+        let state = logistics_script(&data);
+        let json = serde_json::to_string_pretty(&state.to_log()).unwrap() + "\n";
+        std::fs::write(logistics_fixture(), json).unwrap();
+        println!("orders: {}", state.log.len());
+        pin(&logistics_fixture(), &state);
+    }
+
+    #[test]
+    fn the_logistics_golden_game_replays_to_its_pinned_end() {
+        let data = Data::load("grazianis-offensive").unwrap();
+        let text = std::fs::read_to_string(logistics_fixture()).unwrap();
+        let log: Log = serde_json::from_str(&text).unwrap();
+        assert!(log.modules.logistics_game);
+        let live = logistics_script(&data);
+        assert_eq!(live.to_log(), log, "the fixture is stale: regenerate it");
+        let replayed = replay(&data, &log).unwrap();
+        let json = replayed.to_json().unwrap();
+        assert_eq!(json, live.to_json().unwrap());
+        assert_eq!(sha256(&json), pinned(&logistics_fixture()));
+        assert!(replayed.is_over());
+        replayed.check_logistics(&data).unwrap();
+        // Supplies were eaten, drunk and lost to the sun on the way.
+        for side in [Side::Axis, Side::Cw] {
+            let books = replayed.logistics.ledger[&side];
+            assert!(books.spent.water > 0, "{side}");
+            assert!(books.spent.stores > 0, "{side}");
+            assert!(books.lost.fuel > 0, "{side}");
+        }
+    }
 }
