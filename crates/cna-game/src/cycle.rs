@@ -75,13 +75,21 @@ impl GameState {
     }
 
     /// A unit that takes no stacking space here (9.16): a garrison unit
-    /// in the hex it garrisons, or an anti-air unit in a major city.
+    /// in the hex it garrisons, an anti-air unit in a major city, or with
+    /// `land_gaps` on an unmotorised "0+" CPA unit.
     fn stacks_free(&self, data: &Data, piece: &Piece, hex: &HexId) -> bool {
         // Raiders have no stacking points (27.12).
         if piece.kind == PieceKind::Raider {
             return true;
         }
         if piece.garrison_of.as_ref() == Some(hex) {
+            return true;
+        }
+        // 9.16c: a "0+" CPA unit not carried by motorisation points.
+        if self.modules.land_gaps
+            && crate::organisation::carriable(piece) == Some(cna_rules::supply::Carrying::Gun)
+            && crate::organisation::riding(piece).is_none()
+        {
             return true;
         }
         let major_city = data

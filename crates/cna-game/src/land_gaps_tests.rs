@@ -113,3 +113,34 @@ fn a_bare_hq_caught_in_a_zoc_is_one_prisoner_point_3_36() {
         assert_eq!(held, points, "{events:?}");
     }
 }
+
+// 9.16c: a "0+" CPA unit that is not motorised has no stacking points.
+#[test]
+fn an_unmotorised_0_plus_unit_takes_no_stacking_space_9_16c() {
+    let data = graziani();
+    let mut state = moving(&data, 3, Side::Cw);
+    let id = pid("unit:cw:4-rha");
+    state.pieces.get_mut(&id).unwrap().cpa = Some(cna_data::characteristics::Rating {
+        value: Some(0),
+        mark: Some(cna_data::characteristics::Mark::Motorisable),
+        raw: "0+".into(),
+    });
+    state.stand_alone(&id);
+    let at = hex("C3019");
+    for p in state.pieces.values_mut() {
+        if p.hex() == Some(&at) {
+            p.location = Location::Eliminated;
+        }
+    }
+    state.pieces.get_mut(&id).unwrap().location = Location::Hex(at.clone());
+    let own = cna_rules::stacking::points(&data.stacking, state.pieces[&id].equivalent);
+    assert!(own > 0, "{id}");
+    state.modules.land_gaps = false;
+    assert_eq!(state.stacked(&data, &at), own);
+    state.modules.land_gaps = true;
+    assert_eq!(state.stacked(&data, &at), 0);
+    // Motorised, it counts again.
+    let p = state.pieces.get_mut(&id).unwrap();
+    p.motorised = p.toe;
+    assert_eq!(state.stacked(&data, &at), own);
+}
