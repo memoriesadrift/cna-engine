@@ -291,3 +291,27 @@ fn a_convoy_in_a_box_leaves_it_in_the_truck_convoy_phase_8_8() {
     );
     let _ = TruckPoints::default();
 }
+
+#[test]
+fn the_58_4_example_of_losses_from_convoys_and_attached_trucks() {
+    // Light, medium, heavy; in convoy then attached: 50, 100 and 50 Truck
+    // Points, 40 Light and 10 Medium of them in convoy; 10% is 20.
+    let sizes = [40, 10, 10, 90, 0, 50];
+    assert_eq!(super::ports::proportional(&sizes, 20), [4, 1, 1, 9, 0, 5]);
+}
+
+#[test]
+fn the_55_14_example_of_a_reduced_benghazi() {
+    let data = Data::load("grazianis-offensive").unwrap();
+    let mut state = planning(&data, 7);
+    state
+        .logistics
+        .sea
+        .closures
+        .entry("benghazi".into())
+        .or_default()
+        .blocked = 2;
+    assert_eq!(state.port_level(&data, "benghazi"), 1);
+    // 2,500 tons at level 3 of 3; a third of it, rounded up, at level 1.
+    assert_eq!(state.port_capacity(&data, "benghazi"), 834 * 24);
+}

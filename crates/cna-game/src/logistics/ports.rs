@@ -185,6 +185,23 @@ fn less(a: Stock, b: Stock) -> Stock {
     out
 }
 
+/// `lose` shared among holdings in proportion to their sizes, the odd
+/// points to the largest remainders (58.42, R-092).
+pub(super) fn proportional(sizes: &[u32], lose: u32) -> Vec<u32> {
+    let of: u32 = sizes.iter().sum();
+    if of == 0 {
+        return vec![0; sizes.len()];
+    }
+    let mut take: Vec<u32> = sizes.iter().map(|n| n * lose / of).collect();
+    let mut order: Vec<usize> = (0..sizes.len()).collect();
+    order.sort_by_key(|i| (std::cmp::Reverse(sizes[*i] * lose % of), *i));
+    let owed = lose - take.iter().sum::<u32>();
+    for i in order.into_iter().take(owed as usize) {
+        take[i] += 1;
+    }
+    take
+}
+
 impl GameState {
     /// A port's current Efficiency Level (55.12, 55.25).
     pub fn port_level(&self, data: &Data, port: &str) -> u32 {
@@ -707,13 +724,7 @@ impl GameState {
             if lose == 0 {
                 continue;
             }
-            let mut take: Vec<u32> = sizes.iter().map(|n| n * lose / of).collect();
-            let mut order: Vec<usize> = (0..sizes.len()).collect();
-            order.sort_by_key(|i| (std::cmp::Reverse(sizes[*i] * lose % of), *i));
-            let owed = lose - take.iter().sum::<u32>();
-            for i in order.into_iter().take(owed as usize) {
-                take[i] += 1;
-            }
+            let take = proportional(&sizes, lose);
             let mut gone = TruckPoints::default();
             for ((c, convoy), n) in shares.iter().zip(take) {
                 for _ in 0..n {
