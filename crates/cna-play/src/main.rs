@@ -37,7 +37,7 @@ enum Cmd {
         #[arg(long)]
         logistics: bool,
         /// Play with the Air Game (unfinished; not built for Operation
-        /// Brevity). Not with `--logistics`.
+        /// Brevity). With `--logistics` it draws on those stocks.
         #[arg(long)]
         air: bool,
         #[arg(short, long, default_value = "state.json")]

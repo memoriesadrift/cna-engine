@@ -164,9 +164,10 @@ the Axis's naval convoys and truck reinforcements, ports, coastal ships,
 the Commonwealth's shipping and railway, and barrage of dumps. It starts in
 every scenario except Operation Brevity, which has its own sequence of
 play. It is not complete: production, replacement points by convoy,
-building in play and the Air Game are missing, and `NOT_SIMULATED.md` lists
-each gap. It is not one of the modules a new game turns on by itself, and
-it has not been combined with the Air Game.
+and building in play are missing, and `NOT_SIMULATED.md` lists each gap. It
+is not one of the modules a new game turns on by itself. With `--air` too,
+the two unfinished games are played together: air supply comes from its
+stocks, and the air strikes its convoys, ports and stores.
 
 ## Probes
 
