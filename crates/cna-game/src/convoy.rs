@@ -128,7 +128,7 @@ impl GameState {
     /// and attached, boxes included (32.5x): fractions down, taken from
     /// the pools on its rear map (the Commonwealth's map E, the Axis's map
     /// A and the boxes) in key order, and no further than they hold.
-    fn motorisation_losses(&mut self, data: &Data, events: &mut Vec<Event>) {
+    pub(crate) fn motorisation_losses(&mut self, data: &Data, events: &mut Vec<Event>) {
         let turn = u32::from(self.clock.game_turn);
         if !data.calendar.starts_month(turn) {
             return;
@@ -169,6 +169,22 @@ impl GameState {
                     lost += n;
                 }
                 pools.retain(|_, p| *p > 0);
+            }
+            // 32.57: any on the rear sheet may be taken, carried ones too.
+            if self.modules.land_gaps {
+                for piece in self.pieces.values_mut().filter(|p| p.side == side) {
+                    let in_rear = match &piece.location {
+                        crate::piece::Location::Hex(h) => rear(&h.to_string()),
+                        crate::piece::Location::Box(_) => side == Side::Axis,
+                        _ => false,
+                    };
+                    if in_rear {
+                        let n = owed.min(piece.motorised);
+                        piece.motorised -= n;
+                        owed -= n;
+                        lost += n;
+                    }
+                }
             }
             events.push(Event::MotorisationLost {
                 side,
@@ -290,7 +306,13 @@ impl GameState {
             let mut landings: Vec<(Location, u32, u32)> = Vec::new();
             let sailed = match side {
                 Side::Cw => {
-                    let second = due / 3;
+                    // 32.42: only of more than three may some land at
+                    // Alexandria.
+                    let second = if due > 3 || !self.modules.land_gaps {
+                        due / 3
+                    } else {
+                        0
+                    };
                     landings.push((hex("alexandria-west"), second, 0));
                     landings.push((hex("cairo"), due - second, due / 3));
                     due

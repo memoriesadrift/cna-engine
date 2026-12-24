@@ -1,6 +1,7 @@
 //! The land-game cases `Modules::land_gaps` puts right, each cited.
 
 use crate::construction::{Item, Minefield, Project};
+use crate::convoy::Planned;
 use crate::data::Data;
 use crate::event::Event;
 use crate::movement::test_support::{hex, moving, pid};
@@ -298,5 +299,67 @@ fn an_hq_takes_in_escaped_prisoners_28_24() {
         state.prisoners.entry(Side::Axis).or_default().insert(at, 3);
         state.escape_unguarded(&data, &mut Vec::new());
         assert_eq!(state.escaped.get(&Side::Cw).copied(), on.then_some(3));
+    }
+}
+
+// 32.42: three supply units are not "more than three", so all go to Cairo.
+#[test]
+fn three_supply_units_all_arrive_at_cairo_32_42() {
+    let data = graziani();
+    for (on, at_cairo) in [(true, 3), (false, 2)] {
+        let mut state = moving(&data, 3, Side::Cw);
+        state.modules.abstract_supply = true;
+        state.modules.land_gaps = on;
+        state.clock.stage = 1;
+        let turn = state.clock.game_turn;
+        state.planned = vec![Planned {
+            side: Side::Cw,
+            arrives: turn,
+            units: 3,
+        }];
+        let before: Vec<_> = state.pieces.keys().cloned().collect();
+        state.supply_arrivals(&data, &mut Vec::new());
+        let cairo = data.map.place("cairo").unwrap().hex.clone();
+        let real = state
+            .pieces
+            .values()
+            .filter(|p| !before.contains(&p.id) && p.kind == PieceKind::SupplyUnit)
+            .filter(|p| p.hex() == Some(&cairo))
+            .count();
+        assert_eq!(real, at_cairo);
+    }
+}
+
+// 32.57: a month's losses fall on motorisation anywhere in the rear,
+// carried points too once no pool is left.
+#[test]
+fn motorisation_losses_reach_carried_points_32_57() {
+    let data = graziani();
+    for on in [true, false] {
+        let mut state = moving(&data, 3, Side::Cw);
+        state.modules.abstract_supply = true;
+        state.modules.land_gaps = on;
+        state.motorisation.clear();
+        for p in state.pieces.values_mut() {
+            p.motorised = 0;
+        }
+        let id = pid("unit:cw:4-rha");
+        state.put(&id, Location::Hex(hex("E3613")));
+        state.pieces.get_mut(&id).unwrap().motorised = 100;
+        state.clock.game_turn = (2..100)
+            .find(|t| {
+                data.calendar.starts_month(u32::from(*t)) && {
+                    state.clock.game_turn = *t;
+                    let mut probe = state.clone();
+                    let mut events = Vec::new();
+                    probe.motorisation_losses(&data, &mut events);
+                    events
+                        .iter()
+                        .any(|e| matches!(e, Event::MotorisationLost { side: Side::Cw, .. }))
+                }
+            })
+            .expect("some month costs the Commonwealth points");
+        state.motorisation_losses(&data, &mut Vec::new());
+        assert_eq!(state.pieces[&id].motorised < 100, on);
     }
 }
