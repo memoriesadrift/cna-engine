@@ -199,6 +199,12 @@ impl Game {
         {
             view["convoy_suggestion"] = json!(self.state.suggested_convoys(self.data, turn));
         }
+        if own
+            && self.state.clock.phase == cna_game::clock::Phase::Organisation
+            && let Some(side) = self.state.to_act()
+        {
+            view["harbour_engineers"] = json!(self.state.harbour_engineers(self.data, side));
+        }
         if self.state.clock.phase == cna_game::clock::Phase::Rail {
             view["railway"] = json!(self.state.railhead_hexes(self.data));
         }

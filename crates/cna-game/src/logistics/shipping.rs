@@ -496,6 +496,17 @@ impl GameState {
         Ok(port)
     }
 
+    /// The units of `side`'s that may work a harbour now: engineers in a
+    /// port their side holds, in phase C (55.22, 55.26). For the UI.
+    pub fn harbour_engineers(&self, data: &Data, side: Side) -> Vec<PieceId> {
+        self.pieces
+            .values()
+            .filter(|p| p.side == side)
+            .filter(|p| self.harbour_engineer(data, side, &p.id, "55.22").is_ok())
+            .map(|p| p.id.clone())
+            .collect()
+    }
+
     /// Takes `cost` from what lies in `piece`'s hex, or refuses (55.22).
     fn pay_in_hex(
         &mut self,

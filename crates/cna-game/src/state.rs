@@ -59,9 +59,11 @@ pub enum Pending {
     /// Combat step 3: the non-phasing side may retreat before assault
     /// (13.x) until it passes.
     RetreatBeforeAssault { side: Side },
+    /// The Logistics Game: the Axis plans the cargo of the Game-Turn's
+    /// convoys (56.2), or passes and ships nothing.
+    ConvoyPlan { side: Side },
     /// A stack must retreat `hexes` hexes from `from` (15.82, 10.36),
     /// or stand and pay where the ruleset lets it (R-012).
-    ConvoyPlan { side: Side },
     ForcedRetreat {
         side: Side,
         pieces: Vec<PieceId>,

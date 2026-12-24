@@ -241,3 +241,27 @@ fn one_opstage_a_month_the_line_hauls_water_54_34() {
     other.clock.stage = 3;
     assert!(other.railway_hauls_water(&data));
 }
+
+#[test]
+fn only_engineers_in_their_own_ports_are_offered_harbour_work_55_22() {
+    let data = data();
+    let mut state = game(&data);
+    at(&mut state, Phase::Organisation, Side::Axis);
+    let offered = state.harbour_engineers(&data, Side::Axis);
+    assert!(!offered.is_empty(), "Graziani has Axis engineers in a port");
+    for piece in &offered {
+        // Every one offered is accepted as an engineer: no 55.26 refusal for that.
+        let mut trial = state.clone();
+        if let Err(e) = trial.apply(
+            &data,
+            Side::Axis,
+            Order::ClearPort { piece: piece.clone() },
+        ) {
+            assert!(!e.reason.contains("engineer") || e.reason.contains("Benghazi"), "{e:?}");
+        }
+    }
+    // Outside phase C nobody is offered, nor is the other side.
+    assert!(state.harbour_engineers(&data, Side::Cw).iter().all(|p| !offered.contains(p)));
+    state.clock.phase = Phase::TruckConvoy;
+    assert!(state.harbour_engineers(&data, Side::Axis).is_empty());
+}
