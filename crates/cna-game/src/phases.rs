@@ -3,6 +3,7 @@
 //! this mission passes through. `advance` runs the clock from wherever it
 //! stands to the next moment that waits for an order.
 
+use crate::piece::PieceId;
 use crate::clock::Phase;
 use crate::data::Data;
 use crate::event::{Event, Illegal};
@@ -268,11 +269,26 @@ impl GameState {
         waiting
     }
 
+    /// A victory's reorganisation points (6.24), which a unit that rode
+    /// the railway this stage does not earn (8.73).
+    pub(crate) fn victory_rp(&mut self, id: &PieceId) {
+        if self.modules.land_gaps && self.railed.contains(id) {
+            return;
+        }
+        if let Some(p) = self.pieces.get_mut(id) {
+            p.cohesion.victory();
+        }
+    }
+
     /// The bookkeeping between OpStages: unspent CP are lost (6.16), a
     /// unit that spent none rests (6.24), reserve ends (18.2x), and
     /// engaged markers come off (15.81).
     pub(crate) fn start_stage(&mut self) {
-        self.railed.clear();
+        // A unit that rode the railway earns no rest this stage (8.73).
+        let mut railed = std::mem::take(&mut self.railed);
+        if !self.modules.land_gaps {
+            railed.clear();
+        }
         self.field_rolled.clear();
         self.destroyed_rolled.clear();
         for w in self.broken_down.values_mut().flatten() {
@@ -284,7 +300,7 @@ impl GameState {
         self.rail_supply_way = None;
         self.blockship_fired = false;
         for p in self.pieces.values_mut() {
-            if p.cp_spent == Cp::ZERO {
+            if p.cp_spent == Cp::ZERO && !railed.contains(&p.id) {
                 p.cohesion.rest();
             }
             p.cp_spent = Cp::ZERO;

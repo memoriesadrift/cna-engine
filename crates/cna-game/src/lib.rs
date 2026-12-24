@@ -30,6 +30,8 @@ mod fuel;
 mod fuzz;
 mod golden;
 mod guards;
+#[cfg(test)]
+mod land_gaps_tests;
 mod limits;
 pub mod log;
 pub mod movement;

@@ -305,7 +305,7 @@ impl GameState {
                 && p.toe == 0
                 && !self.friendly_combat_in(&hex, side, &[])
             {
-                self.capture(&id, side.other(), &hex, events);
+                self.capture_bare(data, &id, side.other(), &hex, events);
             }
         }
     }
@@ -348,8 +348,40 @@ impl GameState {
             {
                 continue;
             }
-            self.capture(&id, phasing, &hex, events);
+            self.capture_bare(data, &id, phasing, &hex, events);
         }
+    }
+
+    /// `capture` for a piece with no strength caught in a ZOC (10.29). An
+    /// HQ so taken is one Prisoner Point (3.36).
+    fn capture_bare(
+        &mut self,
+        data: &Data,
+        id: &PieceId,
+        captor: Side,
+        hex: &HexId,
+        events: &mut Vec<Event>,
+    ) {
+        let hq_point = self.modules.land_gaps
+            && self.pieces[id].kind == PieceKind::Hq
+            && self.pieces[id].toe == 0;
+        self.capture(id, captor, hex, events);
+        if !hq_point {
+            return;
+        }
+        // It goes to the unit that holds the HQ in its ZOC, as a
+        // surrender's prisoners stand with their captor (28.0).
+        let at = data
+            .map
+            .neighbours(hex)
+            .into_iter()
+            .find(|n| {
+                self.holder(n) == Some(captor)
+                    && self.could_exert(data, n)
+                    && self.reaches(data, n, hex)
+            })
+            .unwrap_or_else(|| hex.clone());
+        self.capture_prisoners(data, captor, &at, 1, events);
     }
 
     /// A combat unit of `pieces` entering `hex` captures the enemy

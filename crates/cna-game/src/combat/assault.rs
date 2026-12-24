@@ -1543,9 +1543,7 @@ impl GameState {
         if cleared {
             // A hex cleared is a victory for every attacker (6.24).
             for id in &attacker_ids {
-                if let Some(p) = self.pieces.get_mut(id) {
-                    p.cohesion.victory();
-                }
+                self.victory_rp(id);
             }
             let from = attackers.iter().map(|c| c.hex.clone()).collect();
             self.retreat_lone_rommel(target, d_roll.retreat, from, &mut events);
@@ -1630,11 +1628,7 @@ impl GameState {
             },
         );
         for c in attackers {
-            self.pieces
-                .get_mut(&c.piece)
-                .expect("listed")
-                .cohesion
-                .victory();
+            self.victory_rp(&c.piece);
         }
         self.charge_assault_cp(attackers, target, probe, false, events);
         let from = attackers.iter().map(|c| c.hex.clone()).collect();

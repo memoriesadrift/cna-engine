@@ -48,7 +48,8 @@
     "blind_barrage": true,
     "setup_stacking": true,
     "land_combat": true,
-    "zoc_terrain_cost": true
+    "zoc_terrain_cost": true,
+    "land_gaps": true
   },
   "seed": 7,
   "orders": [

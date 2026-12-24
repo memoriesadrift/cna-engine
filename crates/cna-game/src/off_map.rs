@@ -150,7 +150,8 @@ impl GameState {
                 return Err(Illegal::new("8.8x", format!("{id} is not {player}'s")));
             }
             self.able_to_move(p)?;
-            if p.landed {
+            // 8.86 as corrected in 2021: an arrival may move at once.
+            if p.landed && !self.modules.land_gaps {
                 return Err(Illegal::new(
                     "8.8x",
                     format!("{id} landed this OpStage and may not leave its box until the next"),

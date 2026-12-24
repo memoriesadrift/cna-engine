@@ -287,6 +287,14 @@ pub struct Modules {
     /// ZOC itself adds nothing (10.22). Off, such a step costs no CP.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub zoc_terrain_cost: bool,
+    /// Land-game cases the engine got wrong or left out after
+    /// `land_combat`: arrivals at Tunis and Tripoli move at once (8.86, as
+    /// corrected in 2021); no reorganisation points for a unit that rode
+    /// the railway (8.73); an HQ with no strength caught in a ZOC is a
+    /// Prisoner Point (3.36); unmotorised 0+ CPA units take no stacking
+    /// points (9.16c).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub land_gaps: bool,
 }
 
 impl Modules {
@@ -331,6 +339,7 @@ impl Modules {
         setup_stacking: true,
         land_combat: true,
         zoc_terrain_cost: true,
+        land_gaps: true,
     };
 
     pub(crate) fn is_default(&self) -> bool {
