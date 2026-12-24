@@ -841,7 +841,7 @@ impl GameState {
                     .map(|(f, _)| f.squadron.as_str()),
             );
             here.insert(&s.squadron);
-            if here.len() as u32 > base.level {
+            if self.facility_over(&s.from, &here) {
                 return Err(Illegal::new(
                     "37.24",
                     format!("{} can handle {} squadrons a stage", s.from, base.level),

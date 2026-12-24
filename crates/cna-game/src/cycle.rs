@@ -117,7 +117,8 @@ impl GameState {
             .collect();
         let mut formations: BTreeSet<PieceId> = BTreeSet::new();
         let mut sp = 0;
-        for p in &in_hex {
+        let free = self.free_at_facilities(data, hex, &in_hex);
+        for p in in_hex.iter().filter(|p| !free.contains(&p.id)) {
             match self.top_parent(p, hex) {
                 Some(hq) => {
                     formations.insert(hq.id.clone());
@@ -144,6 +145,37 @@ impl GameState {
         sp
     }
 
+    /// Whether a hex outside a major city holds more than five companies
+    /// or batteries of no stacking value that are under no parent (9.25).
+    fn over_small_units(&self, data: &Data, hex: &HexId) -> Option<Illegal> {
+        if !self.modules.small_units
+            || data
+                .map
+                .hex(hex)
+                .is_some_and(|h| h.terrain == cna_data::map::Terrain::MajorCity)
+        {
+            return None;
+        }
+        let n = self
+            .pieces
+            .values()
+            .filter(|p| {
+                p.hex() == Some(hex)
+                    && p.kind == PieceKind::Combat
+                    && p.parent.is_none()
+                    && p.attached_to.is_none()
+                    && p.equivalent.is_some()
+                    && cna_rules::stacking::points(&data.stacking, p.equivalent) == 0
+            })
+            .count();
+        (n > 5).then(|| {
+            Illegal::new(
+                "9.25",
+                format!("{hex} holds {n} independent companies and batteries, over five"),
+            )
+        })
+    }
+
     /// Whether a hex is over its terrain's ceiling (9.14), or over a
     /// set-up overfill's allowance where that is higher (R-189). With §32 on, no
     /// road or track stacking limit applies (32.9), and the engine has
@@ -151,6 +183,9 @@ impl GameState {
     pub fn over_ceiling_at(&self, data: &Data, hex: &HexId) -> Option<Illegal> {
         let terrain = data.map.hex(hex).expect("pieces stand on hexes").terrain;
         let ceiling = data.terrain.ceiling(terrain.name()).unwrap_or(0);
+        if let Some(over) = self.over_small_units(data, hex) {
+            return Some(over);
+        }
         let sp = self.stacked(data, hex);
         // A hex the set-up overfilled holds up to its allowance (R-189).
         let allowed = self.stack_allowance.get(hex).copied().unwrap_or(0);
@@ -398,6 +433,37 @@ mod tests {
 
     fn graziani() -> Data {
         Data::load("grazianis-offensive").unwrap()
+    }
+
+    #[test]
+    fn six_independent_companies_may_not_share_a_hex_9_25() {
+        let data = graziani();
+        let mut state = GameState::with_modules(&data, 1, crate::state::Modules::ALL).unwrap();
+        let model = state
+            .pieces
+            .values()
+            .find(|p| p.kind == crate::piece::PieceKind::Combat)
+            .unwrap()
+            .clone();
+        let at = hex("B1010");
+        state.pieces.clear();
+        for i in 0..6 {
+            let mut p = model.clone();
+            p.id = crate::piece::PieceId::from(format!("company-{i}"));
+            p.equivalent = Some(cna_data::characteristics::Equivalent::Company);
+            p.parent = None;
+            p.attached_to = None;
+            p.location = Location::Hex(at.clone());
+            if i < 5 {
+                state.pieces.insert(p.id.clone(), p);
+                continue;
+            }
+            assert!(state.over_ceiling_at(&data, &at).is_none());
+            state.pieces.insert(p.id.clone(), p);
+        }
+        assert_eq!(state.over_ceiling_at(&data, &at).unwrap().case, "9.25");
+        state.modules.small_units = false;
+        assert!(state.over_ceiling_at(&data, &at).is_none());
     }
 
     fn snapshot(state: &GameState) -> String {

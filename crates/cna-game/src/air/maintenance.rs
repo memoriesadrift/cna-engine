@@ -211,7 +211,7 @@ impl GameState {
         let mut done = false;
         for facility in facilities {
             let mut planes = self.air_wanting(squadron, &facility, service);
-            if planes.is_empty() || !self.air_ref().has_room(&facility, squadron) {
+            if planes.is_empty() || !self.facility_room(&facility, squadron) {
                 continue;
             }
             let Some((sgsu, left)) = self.air_hand(squadron, &facility, service) else {

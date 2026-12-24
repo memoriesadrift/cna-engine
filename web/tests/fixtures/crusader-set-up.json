@@ -56,7 +56,13 @@
     "zoc_terrain_cost": true,
     "land_gaps": true,
     "training": true,
-    "voluntary_surrender": true
+    "voluntary_surrender": true,
+    "production": true,
+    "tank_delivery": true,
+    "works_in_play": true,
+    "small_units": true,
+    "prisoner_rules": true,
+    "air_extras": true
   },
   "clock": {
     "game_turn": 57,
@@ -158,6 +164,36 @@
       "opstage": 1
     }
   },
+  "squadrons": [
+    {
+      "id": 1,
+      "side": "cw",
+      "at": {
+        "hex": "E1730"
+      }
+    },
+    {
+      "id": 2,
+      "side": "cw",
+      "at": {
+        "hex": "E1730"
+      }
+    },
+    {
+      "id": 3,
+      "side": "cw",
+      "at": {
+        "hex": "E1730"
+      }
+    },
+    {
+      "id": 4,
+      "side": "axis",
+      "at": {
+        "hex": "A4827"
+      }
+    }
+  ],
   "fortifications": {
     "C4220": 1,
     "C4221": 1,

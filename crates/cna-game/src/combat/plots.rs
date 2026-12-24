@@ -161,7 +161,9 @@ impl GameState {
             let facility = self.facility(player, &f.target);
             if facility.is_none()
                 && self.modules.bombardment
-                && f.target.as_str().starts_with("fort:")
+                && ["fort:", "road:", "rail:"]
+                    .iter()
+                    .any(|p| f.target.as_str().starts_with(p))
             {
                 return Err(Illegal::new("12.51", "no such fortification"));
             }

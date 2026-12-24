@@ -912,6 +912,30 @@ impl GameState {
         });
     }
 
+    /// A raid's one truck point from a convoy, with what no longer fits
+    /// aboard (27.91).
+    pub(crate) fn raid_trucks(&mut self, data: &Data, id: &PieceId) {
+        let have = self.truck_points(id);
+        // 27.58: the raided side chooses, and gives up what it can best
+        // spare.
+        let light = u32::from(have.light > 0);
+        let medium = u32::from(light == 0 && have.medium > 0);
+        let heavy = u32::from(light + medium == 0 && have.heavy > 0);
+        let gone = TruckPoints {
+            light,
+            medium,
+            heavy,
+        };
+        let side = self.pieces[id].side;
+        let mut lost = Stock {
+            fuel: self.strip_trucks(data, id, gone),
+            ..Stock::default()
+        };
+        lost.add(self.overflow(data, id));
+        self.ledger_mut(side).lost.add(lost);
+        self.after_trucks_left(id);
+    }
+
     /// The trucks of units giving themselves up go over to the captor as
     /// a convoy at `at`, with what they carry (32.56, 50.16, 51.16).
     pub(crate) fn capture_trucks_of(

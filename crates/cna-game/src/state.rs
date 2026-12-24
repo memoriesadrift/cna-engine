@@ -62,6 +62,8 @@ pub enum Pending {
     /// The Logistics Game: the Axis plans the cargo of the Game-Turn's
     /// convoys (56.2), or passes and ships nothing.
     ConvoyPlan { side: Side },
+    /// The captor may move prisoners it has just taken (28.12).
+    ShiftPrisoners { side: Side, hex: HexId, points: u32 },
     /// A step of the Land Support Air Phase (33.0, `air_game`): the sides
     /// still to answer, in order.
     Air {
@@ -94,6 +96,7 @@ impl Pending {
             | Pending::Reaction { side, .. }
             | Pending::RetreatBeforeAssault { side }
             | Pending::ConvoyPlan { side }
+            | Pending::ShiftPrisoners { side, .. }
             | Pending::ForcedRetreat { side, .. } => *side,
             Pending::Sealed { waiting, .. } | Pending::Air { waiting, .. } => waiting[0],
         }
@@ -336,11 +339,35 @@ pub struct Modules {
     /// A player may surrender a hex's units to an adjacent enemy (17.5).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub voluntary_surrender: bool,
+    /// Replacement points planned from the Axis pool and the
+    /// Commonwealth production tables (20.6, 20.7), and 64.74.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub production: bool,
+    /// The Tank Delivery Squadrons, the German repair squad and separate
+    /// repair rolls by nation (22.6, 22.7, 22.14).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tank_delivery: bool,
+    /// Roads, railway, pipeline, air and repair facilities built in play
+    /// and paid for in a logistics game, and barrage of roads and
+    /// railways (24.5–24.8, 36.x, 52.24, 12.53).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub works_in_play: bool,
+    /// No more than five unattached companies or batteries of no
+    /// stacking value in a hex outside a major city (9.25).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub small_units: bool,
     /// The Logistics Game (48.0): supply points held by units, trucks and
     /// dumps in place of §32's supply units. Never with
     /// `abstract_supply`, and not in [`Modules::ALL`]: it is unfinished.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub logistics_game: bool,
+    /// The captor's three-hex shift, 40 prisoners to a hex and escapees
+    /// walking home (28.12, 28.14, 28.24).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub prisoner_rules: bool,
+    /// Malta's fields counted in planes, not squadrons (44.14).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub air_extras: bool,
     /// The Air Game (§33–47) with abstract logistics: aircraft,
     /// squadrons and air facilities; unfinished, so not in `ALL`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -397,6 +424,12 @@ impl Modules {
         land_gaps: true,
         training: true,
         voluntary_surrender: true,
+        production: true,
+        works_in_play: true,
+        small_units: true,
+        tank_delivery: true,
+        prisoner_rules: true,
+        air_extras: true,
         logistics_game: false,
         // Unfinished: a game opts in (`--air`).
         air_game: false,
@@ -588,6 +621,18 @@ pub struct GameState {
         deserialize_with = "repaired_by_hex"
     )]
     pub repaired: Repaired,
+    /// What play has built and broken (24.5x–24.8x).
+    #[serde(default, skip_serializing_if = "crate::works::Works::is_empty")]
+    pub works: crate::works::Works,
+    /// The repair squadrons (22.6, 22.7).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub squadrons: Vec<crate::squadrons::Squadron>,
+    /// Planned replacement points and those in training (20.6, 20.7).
+    #[serde(
+        default,
+        skip_serializing_if = "crate::production::Production::is_empty"
+    )]
+    pub production: crate::production::Production,
     /// Pieces that rode the railway this OpStage: once each (8.7x), and
     /// two supply units at most (32.3x).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
@@ -653,6 +698,9 @@ pub struct GameState {
     /// (28.13).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub marched: BTreeSet<HexId>,
+    /// Prisoners just taken, still to be placed by their captor (28.12).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fresh_prisoners: Vec<(Side, HexId, u32)>,
     /// Each warship's port record (30.1x), with the fleet module on.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fleet: BTreeMap<PieceId, crate::fleet::PortRecord>,
@@ -859,6 +907,13 @@ impl GameState {
             destroyed_tanks: BTreeMap::new(),
             destroyed_rolled: BTreeSet::new(),
             repaired: BTreeMap::new(),
+            production: Default::default(),
+            works: Default::default(),
+            squadrons: if modules.tank_delivery {
+                crate::squadrons::set_up(data)
+            } else {
+                Vec::new()
+            },
             railed: BTreeSet::new(),
             training: BTreeMap::new(),
             prisoners: BTreeMap::new(),
@@ -874,6 +929,7 @@ impl GameState {
             escapees: BTreeMap::new(),
             escaped: BTreeMap::new(),
             marched: BTreeSet::new(),
+            fresh_prisoners: Vec::new(),
             fleet: BTreeMap::new(),
             fleet_strikes: BTreeMap::new(),
             chariot_raid: BTreeMap::new(),
@@ -982,9 +1038,11 @@ impl GameState {
         self.drop_orphan_dummy_tanks(&mut events);
         self.tighten_limits(data, turn, &mut events);
         self.air_after_order(data, &mut events);
+        self.catch_squadrons(data, &mut events);
         self.air_open_due(data, &mut events);
         self.record_control(&events);
         self.settle_logistics(data, &mut events);
+        self.raise_prisoner_shift(data);
         self.log.push(LoggedOrder { player, order });
         Ok(events)
     }
@@ -999,6 +1057,10 @@ impl GameState {
             Pending::PlaceArrivals { side } => Illegal::new(
                 "20.1x",
                 format!("{side} must first place its arriving units"),
+            ),
+            Pending::ShiftPrisoners { side, hex, .. } => Illegal::new(
+                "28.12",
+                format!("{side} must first place the prisoners taken in {hex}"),
             ),
             Pending::DeclareZoc { side, hexes, .. } => Illegal::new(
                 "10.16",
@@ -1167,6 +1229,53 @@ impl GameState {
             (Some(Pending::Air { .. }), _) => Err(self.pending_refusal().expect("pending")),
             (None, Order::Air(a)) => self.air_now(data, player, a),
             (_, Order::Air(_)) => Err(Illegal::new("33.0", "no air step is pending")),
+            (
+                None,
+                Order::PlanReplacements {
+                    nation,
+                    item,
+                    points,
+                    stage,
+                    port,
+                },
+            ) => self.plan_replacements(data, player, nation, item, *points, *stage, port),
+            (
+                None,
+                Order::MoveReplacements {
+                    from,
+                    path,
+                    name,
+                    points,
+                },
+            ) => self.move_replacements(data, player, from, path, name, *points),
+            (
+                None,
+                Order::MoveSquadron {
+                    squadron,
+                    path,
+                    tow,
+                },
+            ) => self.move_squadron(data, player, *squadron, path, tow),
+            (
+                None,
+                Order::SquadronReserve {
+                    squadron,
+                    name,
+                    points,
+                    load,
+                },
+            ) => self.squadron_reserve(data, player, *squadron, name, *points, *load),
+            (None, Order::SquadronRepair { squadron, weapon }) => {
+                self.squadron_repair(data, player, *squadron, weapon)
+            }
+            (
+                None,
+                Order::StartWork {
+                    work,
+                    hex,
+                    builders,
+                },
+            ) => self.start_work(data, player, *work, hex, builders),
             (Some(Pending::DeclareZoc { .. }), Order::DeclareZoc { exerting }) => {
                 self.declare_zoc(data, player, exerting)
             }
@@ -1340,6 +1449,16 @@ impl GameState {
                     exclude,
                 },
             ) => self.patrol(data, player, sources, target, exclude),
+            (Some(Pending::ShiftPrisoners { .. }), Order::ShiftPrisoners { path, points }) => {
+                self.shift_prisoners(data, player, path, *points)
+            }
+            (Some(Pending::ShiftPrisoners { .. }), Order::Pass) => self.end_prisoner_shift(data),
+            (Some(Pending::ShiftPrisoners { .. }), _) => {
+                Err(self.pending_refusal().expect("pending"))
+            }
+            (_, Order::ShiftPrisoners { .. }) => {
+                Err(Illegal::new("28.12", "no prisoners wait to be moved"))
+            }
             (None, Order::MarchPrisoners { from, path, points }) => {
                 self.march_prisoners(data, player, from, path, *points)
             }
@@ -1378,6 +1497,9 @@ impl GameState {
             }
             (None, Order::RaidDump { piece, target }) => {
                 self.raid_dump(data, player, piece, target)
+            }
+            (None, Order::Raid { piece, hex, target }) => {
+                self.raid(data, player, piece, hex, *target)
             }
             (None, Order::TrySpot { piece }) => self.try_spot(data, player, piece),
             (None, Order::Surrender { hex, into, destroy }) => {

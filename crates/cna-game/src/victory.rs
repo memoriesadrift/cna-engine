@@ -347,6 +347,23 @@ fn points(data: &Data, state: &GameState, victory: &Victory, report: &mut Victor
         cw: totals.cw * 2 + halves,
     };
     totals.cw += halves.div_euclid(2);
+    // 64.74: a point for each Replacement Point allotted and never used.
+    let (mut doubled, unused) = (
+        doubled,
+        if campaign && state.modules.production {
+            (
+                state.unused_replacements(data, Side::Axis),
+                state.unused_replacements(data, Side::Cw),
+            )
+        } else {
+            (0, 0)
+        },
+    );
+    let unused = (unused.0 as i32, unused.1 as i32);
+    totals.axis += unused.0;
+    totals.cw += unused.1;
+    doubled.axis += unused.0 * 2;
+    doubled.cw += unused.1 * 2;
     let (winner, margin) = if doubled.axis >= doubled.cw {
         (Side::Axis, totals.axis - totals.cw)
     } else {
@@ -805,6 +822,8 @@ mod tests {
     fn matruh_alone(load: Option<crate::piece::Load>) -> (Data, GameState, PieceId) {
         let data = Data::load("campaign-game").unwrap();
         let mut state = crusader_set_up(&data);
+        // 64.74's points have their own test below.
+        state.modules.production = false;
         for p in state.pieces.values_mut() {
             if p.hex().is_some() {
                 p.location = Location::Eliminated;
@@ -838,6 +857,15 @@ mod tests {
             .iter()
             .find(|s| s.objective == "mersa-matruh")
             .unwrap()
+    }
+
+    #[test]
+    fn replacement_points_never_used_score_in_a_campaign_64_74() {
+        let (data, mut state, _) = matruh_alone(None);
+        state.modules.production = true;
+        let without = i32::try_from(state.unused_replacements(&data, Side::Axis)).unwrap();
+        assert!(without > 0);
+        assert_eq!(evaluate(&data, &state).points.unwrap().axis, without);
     }
 
     #[test]

@@ -180,6 +180,9 @@ const STATE_FILTERS: &[&str] = &[
     "guards",
     "motorisation",
     "repaired",
+    "production",
+    "squadrons",
+    "works",
     "pending_motorisation",
     "motorisation_to_place",
     "works_to_place",
@@ -334,6 +337,60 @@ pub fn view_for(
     if !voluntary.is_empty() {
         obj.insert("voluntary_options".into(), json!(voluntary));
     }
+    let raids = viewer
+        .map(|side| state.raid_options(data, side))
+        .unwrap_or_default();
+    if !raids.is_empty() {
+        let rows: Vec<Value> = raids
+            .iter()
+            .map(|(p, hex, target)| json!({"piece": p, "hex": hex, "target": target}))
+            .collect();
+        obj.insert("raid_options".into(), json!(rows));
+    }
+    let building = viewer
+        .map(|side| state.building_options(data, side))
+        .unwrap_or_default();
+    if !building.is_empty() {
+        obj.insert("building_options".into(), json!(building));
+    }
+    // Where the viewer may move the prisoners it has just taken (28.12).
+    let shifts = viewer
+        .map(|side| state.shift_options(data, side))
+        .unwrap_or_default();
+    if !shifts.is_empty() {
+        obj.insert("shift_options".into(), json!(shifts));
+    }
+    let squadron_moves = viewer
+        .map(|side| state.squadron_moves(data, side))
+        .unwrap_or_default();
+    if !squadron_moves.is_empty() {
+        obj.insert("squadron_moves".into(), json!(squadron_moves));
+        let towing = viewer.map(|side| state.squadron_tow_moves(data, side));
+        obj.insert(
+            "squadron_tow_moves".into(),
+            json!(towing.unwrap_or_default()),
+        );
+    }
+    let squadron_repairs = viewer
+        .map(|side| state.squadron_repairs(data, side))
+        .unwrap_or_default();
+    if !squadron_repairs.is_empty() {
+        obj.insert("squadron_repairs".into(), json!(squadron_repairs));
+    }
+    // What the viewer may plan from its production charts now (20.6,
+    // 20.7).
+    let moves = viewer
+        .map(|side| state.replacement_moves(data, side))
+        .unwrap_or_default();
+    if !moves.is_empty() {
+        obj.insert("replacement_moves".into(), json!(moves));
+    }
+    let plans = viewer
+        .map(|side| state.production_options(data, side))
+        .unwrap_or_default();
+    if !plans.is_empty() {
+        obj.insert("production_options".into(), json!(plans));
+    }
     // The Commonwealth viewer's withdrawal picks it may make now, among
     // its own units (20.82, R-154).
     let picks = viewer
@@ -444,6 +501,38 @@ pub fn view_for(
             .and_then(Value::as_str)
             .is_some_and(|s| names.iter().any(|n| n == s))
     };
+    // Work under way is its builder's alone; what is built is on the
+    // board.
+    if let Some(m) = v
+        .get_mut("works")
+        .and_then(|w| w.get_mut("projects"))
+        .and_then(Value::as_object_mut)
+    {
+        m.retain(|_, p| !p.as_object().is_some_and(&side_is_enemy));
+    }
+    // A squadron's counter shows where it is, not what it holds.
+    if let Some(list) = v.get_mut("squadrons").and_then(Value::as_array_mut) {
+        for s in list.iter_mut().filter_map(Value::as_object_mut) {
+            if side_is_enemy(s) {
+                s.remove("reserve");
+                s.remove("towed");
+                s.remove("moved");
+            }
+        }
+    }
+    // Replacement planning is its owner's business (20.21); only the
+    // Commonwealth is sent trucks by dice.
+    if let Some(m) = v.get_mut("production").and_then(Value::as_object_mut) {
+        for key in ["lots", "training"] {
+            if let Some(list) = m.get_mut(key).and_then(Value::as_array_mut) {
+                list.retain(|e| !e.as_object().is_some_and(&side_is_enemy));
+            }
+        }
+        m.remove("moved");
+        if enemies.contains(&Side::Cw) {
+            m.remove("trucks");
+        }
+    }
     if let Some(m) = v.get_mut("minefields").and_then(Value::as_object_mut) {
         for field in m.values_mut().filter_map(Value::as_object_mut) {
             let revealed = field.get("revealed").and_then(Value::as_bool) == Some(true);

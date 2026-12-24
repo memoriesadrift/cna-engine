@@ -55,7 +55,13 @@
     "land_gaps": true,
     "training": true,
     "voluntary_surrender": true,
-    "logistics_game": true
+    "production": true,
+    "tank_delivery": true,
+    "works_in_play": true,
+    "small_units": true,
+    "logistics_game": true,
+    "prisoner_rules": true,
+    "air_extras": true
   },
   "seed": 7,
   "orders": [

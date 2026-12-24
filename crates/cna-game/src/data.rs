@@ -73,6 +73,9 @@ pub struct Data {
     pub fleet: cna_data::fleet::FleetSchedule,
     /// Ports, convoys, coastal ships and weights (54.5, 55.3, 56.x).
     pub shipping: cna_data::shipping::ShippingTables,
+    pub production: cna_data::production::ProductionTables,
+    pub road_bombardment: cna_data::convoy::BombardmentGroup,
+    pub rail_bombardment: cna_data::convoy::BombardmentGroup,
     /// The Air Game's charts and set-up (`air_game`).
     pub air: cna_data::air::AirData,
     /// The scenario's roads and railroads built at set-up.
@@ -137,6 +140,9 @@ impl Data {
             logistics: cna_data::logistics::LogisticsTables::load_from(src)?,
             fleet: cna_data::fleet::FleetSchedule::load_from(src)?,
             shipping: cna_data::shipping::ShippingTables::load_from(src)?,
+            production: cna_data::production::ProductionTables::load_from(src)?,
+            road_bombardment: cna_data::convoy::BombardmentGroup::load_line(src, false)?,
+            rail_bombardment: cna_data::convoy::BombardmentGroup::load_line(src, true)?,
             air: cna_data::air::AirData::load_from(src, slug)?,
             air_fields: Default::default(),
         };

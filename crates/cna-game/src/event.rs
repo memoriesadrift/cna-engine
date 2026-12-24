@@ -1002,6 +1002,23 @@ pub enum Event {
         rejoined: u32,
         escapees: u32,
     },
+    /// The captor moved prisoners it had just taken (28.12).
+    PrisonersShifted {
+        side: Side,
+        from: HexId,
+        to: HexId,
+        points: u32,
+    },
+    /// `side`'s escapees walked toward friends (28.24): `points` are
+    /// left of them, `lost` died of thirst.
+    EscapeesWalked {
+        side: Side,
+        from: HexId,
+        to: HexId,
+        points: u32,
+        lost: u32,
+        rejoined: bool,
+    },
     /// `side`'s units entered `hex` and freed `points` of their own men
     /// held prisoner there (28.24, 28.26).
     PrisonersFreed {
@@ -1016,6 +1033,114 @@ pub enum Event {
         weapon: String,
         points: u32,
         cp: Cp,
+    },
+    /// Replacement points planned (20.63, 20.72).
+    ReplacementsPlanned {
+        side: Side,
+        name: String,
+        points: u32,
+        turn: u8,
+        port: String,
+    },
+    /// Planned points ashore, with OpStages still to train (20.43).
+    ReplacementsArrived {
+        side: Side,
+        hex: HexId,
+        name: String,
+        points: u32,
+        training: u8,
+    },
+    /// Points that have finished training (20.43).
+    ReplacementsTrained {
+        side: Side,
+        hex: HexId,
+        name: String,
+        points: u32,
+    },
+    ReplacementsMoved {
+        side: Side,
+        path: Vec<HexId>,
+        name: String,
+        points: u32,
+    },
+    /// The Commonwealth's production dice (20.73, 20.78).
+    ProductionRolled {
+        side: Side,
+        turn: u8,
+        trucks: crate::logistics::TruckPoints,
+        infantry: u32,
+    },
+    /// Produced trucks reach Cairo (20.76, 58.43).
+    ProductionTrucks {
+        side: Side,
+        hex: HexId,
+        trucks: crate::logistics::TruckPoints,
+    },
+    SquadronMoved {
+        side: Side,
+        squadron: u8,
+        path: Vec<HexId>,
+        /// Tank points taken in tow.
+        towed: u32,
+    },
+    SquadronReserve {
+        side: Side,
+        squadron: u8,
+        name: String,
+        points: u32,
+        load: bool,
+    },
+    SquadronRepaired {
+        side: Side,
+        squadron: u8,
+        hex: HexId,
+        weapon: String,
+        dice: Vec<u8>,
+        repaired: u32,
+    },
+    /// A squadron caught alone by the enemy (22.63).
+    SquadronEliminated {
+        side: Side,
+        squadron: u8,
+        hex: HexId,
+        returns: u8,
+    },
+    /// A raider's roll against a pipeline, field or convoy (27.91).
+    TargetRaided {
+        side: Side,
+        piece: PieceId,
+        hex: HexId,
+        target: crate::raids::RaidKind,
+        roll: u8,
+        hit: bool,
+    },
+    WorkBegun {
+        side: Side,
+        work: crate::works::Work,
+        hex: HexId,
+    },
+    /// Built, or lost because its builders left (24.11).
+    WorkEnded {
+        side: Side,
+        work: crate::works::Work,
+        hex: HexId,
+        built: bool,
+    },
+    /// What construction spent in a logistics game (24.12).
+    WorksSupplied {
+        side: Side,
+        hex: HexId,
+        stock: crate::logistics::Stock,
+    },
+    /// A barrage's roll against a road or railway (12.53).
+    LineShelled {
+        side: Side,
+        firers: Vec<PieceId>,
+        hex: HexId,
+        rail: bool,
+        points: u32,
+        reading: u8,
+        cut: bool,
     },
     /// The scenario's last OpStage is over (60.22): each side's level
     /// and what was checked (60.8).

@@ -26,8 +26,9 @@ struct Zocs {
 }
 
 /// All that can change the railway's working hexes in play: the rail cut
-/// from the air (41.3), and the modules that say where it runs.
-type RailKey = (BTreeSet<HexId>, bool, bool);
+/// from the air (41.3), the track laid in play (24.67), and the modules
+/// that say where it runs.
+type RailKey = (BTreeSet<HexId>, Vec<HexId>, bool, bool);
 
 /// The railway hexes found joined, by which question was asked and whose.
 type Rails = BTreeMap<(bool, Side), (RailKey, Arc<BTreeSet<HexId>>)>;
@@ -204,13 +205,14 @@ impl GameState {
         let none = BTreeSet::new();
         let cut = self.air.as_ref().map_or(&none, |a| &a.rail_cut);
         let flags = (self.modules.roads_built, self.modules.rail_ends);
-        if let Some(((was, roads, ends), hexes)) = self
+        if let Some(((was, laid, roads, ends), hexes)) = self
             .hex_index
             .rails
             .lock()
             .expect("unpoisoned")
             .get(&(whole, side))
             && was == cut
+            && *laid == self.works.railway
             && (*roads, *ends) == flags
         {
             return hexes.clone();
@@ -218,7 +220,10 @@ impl GameState {
         let hexes = Arc::new(find());
         self.hex_index.rails.lock().expect("unpoisoned").insert(
             (whole, side),
-            ((cut.clone(), flags.0, flags.1), hexes.clone()),
+            (
+                (cut.clone(), self.works.railway.clone(), flags.0, flags.1),
+                hexes.clone(),
+            ),
         );
         hexes
     }

@@ -72,6 +72,39 @@ mod tests {
             .collect()
     }
 
+    /// An answer to a prisoner shift (28.12): at random, and always one
+    /// that serves where a hex is over 40 (28.14).
+    fn shift_answer(
+        data: &Data,
+        state: &GameState,
+        side: Side,
+        points: u32,
+        rng: &mut ChaCha8Rng,
+    ) -> Order {
+        let serves = |o: &Order| state.clone().apply(data, side, o.clone()).is_ok();
+        let paths = state.shift_options(data, side);
+        let shift = pick(rng, &paths)
+            .filter(|_| rng.next_u32() & 1 == 0)
+            .map(|path| Order::ShiftPrisoners {
+                path,
+                points: 1 + rng.next_u32() % points,
+            });
+        match shift {
+            Some(o) if serves(&o) => o,
+            _ if serves(&Order::Pass) => Order::Pass,
+            _ => paths
+                .into_iter()
+                .flat_map(|path| {
+                    (1..=points).rev().map(move |points| Order::ShiftPrisoners {
+                        path: path.clone(),
+                        points,
+                    })
+                })
+                .find(serves)
+                .expect("some shift serves"),
+        }
+    }
+
     /// Answers what the non-phasing player owes mid-move: ZOC at random
     /// (10.16); a reaction (8.5x), half the time, by one eligible unit
     /// to a hex `reachable` offers it, else declined. A reaction `apply`
@@ -87,6 +120,9 @@ mod tests {
         while let Some(p) = state.pending.clone() {
             let side = p.side();
             let order = match p {
+                Pending::ShiftPrisoners { points, .. } => {
+                    shift_answer(data, state, side, points, rng)
+                }
                 Pending::ConvoyPlan { .. } => {
                     let turn = *state.logistics.sea.open.keys().next().expect("open");
                     let shipments = state.suggested_convoys(data, turn);
@@ -239,6 +275,12 @@ mod tests {
                         }
                     }
                     if try_order(data, state, side, order, &what, faults) {
+                        continue;
+                    }
+                }
+                Some(Pending::ShiftPrisoners { side, points, .. }) => {
+                    let order = shift_answer(data, state, side, points, rng);
+                    if try_order(data, state, side, order, "a prisoner shift", faults) {
                         continue;
                     }
                 }
@@ -684,6 +726,46 @@ mod tests {
         faults
     }
 
+    /// One of the building, raid, replacement and squadron orders on
+    /// offer to the player to act, taken at random.
+    fn random_offer(data: &Data, state: &GameState, rng: &mut ChaCha8Rng) -> Option<Order> {
+        let side = state.to_act()?;
+        let mut offers: Vec<Order> = Vec::new();
+        offers.extend(
+            state
+                .building_options(data, side)
+                .into_iter()
+                .map(|o| Order::StartWork {
+                    work: o.work,
+                    hex: o.hex,
+                    builders: o.builders,
+                }),
+        );
+        offers.extend(
+            state
+                .raid_options(data, side)
+                .into_iter()
+                .map(|(piece, hex, target)| Order::Raid { piece, hex, target }),
+        );
+        offers.extend(state.squadron_moves(data, side).into_iter().filter_map(
+            |(squadron, paths)| {
+                let path = pick(rng, &paths)?;
+                Some(Order::MoveSquadron {
+                    squadron,
+                    path,
+                    tow: Vec::new(),
+                })
+            },
+        ));
+        offers.extend(
+            state
+                .squadron_repairs(data, side)
+                .into_iter()
+                .map(|(squadron, weapon, _)| Order::SquadronRepair { squadron, weapon }),
+        );
+        pick(rng, &offers)
+    }
+
     /// Plays `STAGES` OpStages (`CNA_SOAK_STAGES` for more) from set-up: random moves in each
     /// movement segment, every other answer as `pass_stage` gives it.
     fn soak(data: &Data, seed: u64) -> (GameState, Vec<String>) {
@@ -720,9 +802,25 @@ mod tests {
                         }
                         answer_pending(data, &mut state, &mut rng, &mut faults);
                     }
+                    if let Some(order) = random_offer(data, &state, &mut rng) {
+                        state.apply(data, player, order).unwrap();
+                        answer_pending(data, &mut state, &mut rng, &mut faults);
+                    }
                     state.apply(data, player, Order::EndSegment).unwrap();
                     through_combat(data, &mut state, &mut rng, &mut faults);
                     continue;
+                }
+                if state.pending.is_none()
+                    && state.clock.phase != Phase::MovementCombat
+                    && let Some(order) = random_offer(data, &state, &mut rng)
+                {
+                    // An offer may be stale by the time it is taken up,
+                    // but a refusal changes nothing.
+                    let before = state.clone();
+                    if let Err(e) = state.apply(data, player, order.clone()) {
+                        assert_eq!(state, before, "{order:?} refused but changed: {e}");
+                    }
+                    state.check_logistics(data).unwrap();
                 }
                 if modules.logistics_game
                     && state.pending.is_none()
@@ -756,6 +854,9 @@ mod tests {
                 }
                 let order = match &state.pending {
                     Some(Pending::DeclareZoc { .. }) => Order::DeclareZoc { exerting: vec![] },
+                    Some(Pending::ShiftPrisoners { points, .. }) => {
+                        shift_answer(data, &state, player, *points, &mut rng)
+                    }
                     Some(Pending::PlaceArrivals { .. }) => first_arrival(data, &state),
                     Some(Pending::ConvoyPlan { .. }) => {
                         let turn = *state.logistics.sea.open.keys().next().expect("open");

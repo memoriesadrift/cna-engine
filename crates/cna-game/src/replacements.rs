@@ -18,6 +18,9 @@ impl GameState {
     /// class fits a recce unit of that class (R-125); a model the unit
     /// lists fits it; any tank fits a unit with tanks.
     pub(crate) fn fits(&self, data: &Data, piece: &Piece, weapon: &str) -> bool {
+        if let Some(fits) = self.fits_class(data, piece, weapon) {
+            return fits;
+        }
         if let Some(fits) = self.fits_captured(data, piece, weapon) {
             return fits;
         }

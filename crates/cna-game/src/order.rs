@@ -346,12 +346,58 @@ pub enum Order {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         exclude: Vec<PieceId>,
     },
+    /// The captor moves `points` of the prisoners it has just taken
+    /// along `path`, up to three hexes (28.12); Pass leaves the rest.
+    ShiftPrisoners { path: Vec<HexId>, points: u32 },
     /// Phase H: `points` of the player's prisoners in `from` walk `path`
     /// (28.13).
     MarchPrisoners {
         from: HexId,
         path: Vec<HexId>,
         points: u32,
+    },
+    /// Phase C of OpStage 1: `points` of a production chart's row to
+    /// arrive two (Axis) or four (Commonwealth) Game-Turns on, at
+    /// `port` (20.63, 20.72).
+    PlanReplacements {
+        nation: String,
+        item: String,
+        points: u32,
+        stage: u8,
+        port: String,
+    },
+    /// Truck convoy phase: waiting replacement points move (20.46).
+    MoveReplacements {
+        from: HexId,
+        path: Vec<HexId>,
+        name: String,
+        points: u32,
+    },
+    /// Truck convoy phase: a repair squadron moves, perhaps with tank
+    /// points in tow (22.63, 22.65).
+    MoveSquadron {
+        squadron: u8,
+        path: Vec<HexId>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        tow: Vec<crate::squadrons::Tow>,
+    },
+    /// Phase C: waiting tank points into or out of a squadron's reserve
+    /// (22.64).
+    SquadronReserve {
+        squadron: u8,
+        name: String,
+        points: u32,
+        load: bool,
+    },
+    /// Repair phase: a squadron tries the destroyed tanks in its hex
+    /// (22.62).
+    SquadronRepair { squadron: u8, weapon: String },
+    /// Phase C: `builders` in `hex` begin a road, railway, pipeline, air
+    /// or repair facility (24.5x–24.8x, 36.x, 52.24).
+    StartWork {
+        work: crate::works::Work,
+        hex: HexId,
+        builders: Vec<PieceId>,
     },
     /// Phase C: `builders` in `hex` begin building `item` (24.1x).
     Build {
@@ -395,6 +441,13 @@ pub enum Order {
     /// hex of enemy supply unit `target` (its alias, to the raider's
     /// side), spends 5 CP to raid it as a supply dump (27.55, R-149).
     RaidDump { piece: PieceId, target: PieceId },
+    /// A raider in its movement segment raids the pipeline, air facility
+    /// or truck convoy in or next to its hex (27.91).
+    Raid {
+        piece: PieceId,
+        hex: HexId,
+        target: crate::raids::RaidKind,
+    },
     /// The phasing player's movement segment: combat unit `piece`, told
     /// of an enemy raider in the hex it entered and still there, spends
     /// 1 CP to try to spot it (27.42–27.44).

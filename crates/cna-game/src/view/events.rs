@@ -187,6 +187,7 @@ pub fn events_for(
                     | Event::RommelRaided { .. }
                     | Event::RaiderFormed { .. }
                     | Event::DumpRaided { .. }
+                    | Event::TargetRaided { .. }
                     | Event::SpotTried { .. }
                     | Event::Air(crate::air::AirEvent::Raided { .. })
             );
@@ -326,6 +327,8 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         | E::MinefieldRemoved { .. }
         | E::SetUpWorkVoided { .. }
         | E::PrisonersEscaped { .. }
+        | E::PrisonersShifted { .. }
+        | E::EscapeesWalked { .. }
         | E::PrisonersFreed { .. }
         | E::BizertaOpened
         // 16.5x: what a patrol learns is its sanctioned breach of 3.61.
@@ -372,7 +375,20 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         | E::LossOrderSet { piece, .. }
         | E::Trained { piece, .. } => Own(of(piece)),
         // The captor learns what it took and what was spoilt.
-        E::ConvoyAllowance { side, .. }
+        E::SquadronMoved { side, .. }
+        | E::SquadronReserve { side, .. }
+        | E::SquadronRepaired { side, .. }
+        | E::SquadronEliminated { side, .. }
+        |         E::WorkBegun { side, .. }
+        | E::WorkEnded { side, .. }
+        | E::WorksSupplied { side, .. }
+        |         E::ReplacementsPlanned { side, .. }
+        | E::ReplacementsArrived { side, .. }
+        | E::ReplacementsTrained { side, .. }
+        | E::ReplacementsMoved { side, .. }
+        | E::ProductionRolled { side, .. }
+        | E::ProductionTrucks { side, .. }
+        |         E::ConvoyAllowance { side, .. }
         | E::ConvoysPlanned { side, .. }
         | E::TrucksScheduled { side, .. }
         | E::TrucksLanded { side, .. }
@@ -391,7 +407,9 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         E::DumpCaptured { piece, .. } => Reduced(of(piece), &["lost"]),
         // The fire is seen; which units made it and what a dump held are
         // not.
-        E::FortificationBombarded { side, .. } | E::DumpBombarded { side, .. } => {
+        E::FortificationBombarded { side, .. }
+        | E::DumpBombarded { side, .. }
+        | E::LineShelled { side, .. } => {
             Reduced(Some(*side), &["firers"])
         }
         E::ShipShelled { side, .. } => Reduced(Some(*side), &["firers"]),
@@ -473,6 +491,7 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         // 27.56 reveals a dump's type and the raid its dice and survival;
         // what a real unit held (its losses are 10 % of it) and the
         // guards' raw strength (a function of TOE, 3.61) stay its owner's.
+        E::TargetRaided { side, .. } => Reduced(Some(*side), &[]),
         E::DumpRaided { target, .. } => {
             Reduced(of(target), &["ammo_lost", "fuel_lost", "guard_strength"])
         }
@@ -1197,6 +1216,48 @@ mod tests {
             for viewer in [Some(Side::Axis), Some(Side::Cw), None] {
                 assert_eq!(events_for(s, &a, events, viewer, true), whole);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod new_events_tests {
+    use super::*;
+    use crate::data::Data;
+    use cna_data::scenario::Side;
+
+    /// What production, the repair squadrons, building and supplies spent
+    /// on it tell is the owner's alone.
+    #[test]
+    fn building_and_replacement_events_stay_with_their_side() {
+        let data = Data::load("operation-crusader").unwrap();
+        let state = GameState::new(&data, 1).unwrap();
+        let aliases = Aliases::new([1; 32]);
+        let hex = cna_data::map::HexId::parse("C4807").unwrap();
+        let events = [
+            Event::SquadronEliminated {
+                side: Side::Axis,
+                squadron: 0,
+                hex: hex.clone(),
+                returns: 9,
+            },
+            Event::WorkBegun {
+                side: Side::Axis,
+                work: crate::works::Work::Road,
+                hex: hex.clone(),
+            },
+            Event::WorksSupplied {
+                side: Side::Axis,
+                hex,
+                stock: Default::default(),
+            },
+        ];
+        for e in &events {
+            let e = std::slice::from_ref(e);
+            let mine = events_for(&state, &aliases, e, Some(Side::Axis), false);
+            let theirs = events_for(&state, &aliases, e, Some(Side::Cw), false);
+            assert_eq!(mine.len(), 1, "{e:?}");
+            assert!(theirs.is_empty(), "{e:?}: {theirs:?}");
         }
     }
 }

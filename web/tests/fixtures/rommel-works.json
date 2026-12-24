@@ -56,7 +56,13 @@
     "zoc_terrain_cost": true,
     "land_gaps": true,
     "training": true,
-    "voluntary_surrender": true
+    "voluntary_surrender": true,
+    "production": true,
+    "tank_delivery": true,
+    "works_in_play": true,
+    "small_units": true,
+    "prisoner_rules": true,
+    "air_extras": true
   },
   "clock": {
     "game_turn": 26,
@@ -81,6 +87,15 @@
   },
   "initiative": null,
   "player_a": null,
+  "squadrons": [
+    {
+      "id": 1,
+      "side": "axis",
+      "at": {
+        "box": "tripoli"
+      }
+    }
+  ],
   "works_to_place": [
     {
       "side": "cw",
