@@ -9,9 +9,26 @@ use crate::event::{Event, Illegal};
 
 use crate::state::{GameState, Weather};
 use cna_data::cp::Cp;
-use cna_data::scenario::Side;
+use cna_data::scenario::{PlayedPhase, Sequence, Side};
 use cna_data::time::GameTime;
 use cna_data::weather::WeatherKind;
+
+/// The name a scenario's `sequence` gives a phase.
+fn played(phase: Phase) -> PlayedPhase {
+    match phase {
+        Phase::InitiativeDeclaration => PlayedPhase::InitiativeDeclaration,
+        Phase::Weather => PlayedPhase::Weather,
+        Phase::Organisation => PlayedPhase::Organisation,
+        Phase::Arrival => PlayedPhase::Arrival,
+        Phase::CwFleet => PlayedPhase::CwFleet,
+        Phase::ReserveDesignation => PlayedPhase::ReserveDesignation,
+        Phase::MovementCombat => PlayedPhase::MovementCombat,
+        Phase::TruckConvoy => PlayedPhase::TruckConvoy,
+        Phase::Rail => PlayedPhase::Rail,
+        Phase::Repair => PlayedPhase::Repair,
+        Phase::Patrol => PlayedPhase::Patrol,
+    }
+}
 
 impl GameState {
     /// The first moment of play after set-up.
@@ -124,6 +141,16 @@ impl GameState {
                 events.push(Event::GameOver { report });
                 return;
             }
+            if let Some(seq) = &data.scenario.sequence
+                && !seq.phases.contains(&played(clock.phase))
+            {
+                self.pass_over(data, seq, events);
+                if self.pending.is_some() {
+                    return;
+                }
+                self.clock = clock.end_phase();
+                continue;
+            }
             if clock.phase == Phase::Organisation {
                 self.settle_substitutes(data, events);
             }
@@ -154,6 +181,9 @@ impl GameState {
                 Phase::Arrival => {
                     if !self.arrive(data, events) {
                         events.push(Event::PhaseSkipped { clock });
+                    }
+                    if self.await_arrivals(data, events) {
+                        return;
                     }
                 }
                 // Phase C opens for supply under the module, and for
@@ -208,6 +238,34 @@ impl GameState {
             }
             self.clock = self.clock.next();
         }
+    }
+
+    /// A phase the scenario's sequence leaves out. In place of phase A
+    /// the stage still turns over and Player A is the sequence's; in
+    /// place of phase D the scenario's own arrivals still land.
+    fn pass_over(&mut self, data: &Data, seq: &Sequence, events: &mut Vec<Event>) {
+        match self.clock.phase {
+            Phase::InitiativeDeclaration => {
+                self.start_stage();
+                self.initiative = Some(data.scenario.initiative.map_or(seq.player_a, |i| i.side));
+                self.player_a = Some(seq.player_a);
+            }
+            Phase::Arrival => {
+                self.arrive(data, events);
+                self.await_arrivals(data, events);
+            }
+            _ => {}
+        }
+    }
+
+    /// Stops for a side to place its arriving units, if it has any.
+    fn await_arrivals(&mut self, data: &Data, events: &mut Vec<Event>) -> bool {
+        self.pending = self.next_arrivals(data);
+        let waiting = self.pending.is_some();
+        if waiting {
+            events.push(Event::PhaseStarted { clock: self.clock });
+        }
+        waiting
     }
 
     /// The bookkeeping between OpStages: unspent CP are lost (6.16), a

@@ -23,7 +23,7 @@ mod tests {
     use crate::log::replay;
     use crate::order::{Fire, Order};
     use crate::piece::{Location, PieceId};
-    use crate::state::test_support::auto_place;
+    use crate::state::test_support::{auto_place, first_arrival};
     use crate::state::{GameState, Modules, Pending};
     use crate::view::{Aliases, view_for};
     use cna_data::map::HexId;
@@ -339,7 +339,7 @@ mod tests {
 
     /// The quiet answer for the step: nothing fired, nothing assigned,
     /// the segment ended, the phase passed.
-    fn quiet(state: &GameState, side: Side) -> Order {
+    fn quiet(data: &Data, state: &GameState, side: Side) -> Order {
         use crate::combat::SealedStep;
         match &state.pending {
             Some(Pending::Sealed { step, .. }) => match step {
@@ -350,6 +350,7 @@ mod tests {
                 },
             },
             Some(Pending::DeclareZoc { .. }) => Order::DeclareZoc { exerting: vec![] },
+            Some(Pending::PlaceArrivals { .. }) => first_arrival(data, state),
             Some(_) => Order::Pass,
             None if state.clock.phase == Phase::InitiativeDeclaration => {
                 Order::DeclareInitiative { player_a: side }
@@ -456,7 +457,7 @@ mod tests {
                 }
             }
             let Some(side) = state.to_act() else { break };
-            let order = quiet(&state, side);
+            let order = quiet(data, &state, side);
             let run = catch_unwind(AssertUnwindSafe(|| {
                 let mut s = state.clone();
                 s.apply(data, side, order.clone()).map(|_| s)

@@ -8,6 +8,8 @@ mod attachment;
 pub mod blind;
 mod blockship;
 pub mod breakdown;
+#[cfg(test)]
+mod brevity_tests;
 mod built;
 mod campaign;
 mod captured;

@@ -73,6 +73,34 @@ pub enum Locator {
     /// A hex holding a unit of this kind once the rest of the side's
     /// set-up is placed (R-135, Rommel).
     StackedWith(StackedWith),
+    /// A rectangle of one sheet's hex numbers, each bound inclusive: the
+    /// rows run south to north and the columns west to east.
+    Bounds(Bounds),
+}
+
+/// The bounds of a `bounds` locator; a bound not given is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bounds {
+    pub sheet: char,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_row: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_row: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_col: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_col: Option<u8>,
+}
+
+impl Bounds {
+    pub fn contains(&self, hex: &HexId) -> bool {
+        hex.sheet() == self.sheet
+            && self.min_row.is_none_or(|v| hex.row() >= v)
+            && self.max_row.is_none_or(|v| hex.row() <= v)
+            && self.min_col.is_none_or(|v| hex.col() >= v)
+            && self.max_col.is_none_or(|v| hex.col() <= v)
+    }
 }
 
 /// What a `stacked_with` locator stacks with.
@@ -80,6 +108,8 @@ pub enum Locator {
 #[serde(rename_all = "kebab-case")]
 pub enum StackedWith {
     GermanUnit,
+    /// Any other unit of the same side.
+    FriendlyUnit,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,6 +187,8 @@ struct PlacementRaw {
     #[serde(skip_serializing_if = "Option::is_none")]
     stacked_with: Option<StackedWith>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    bounds: Option<Bounds>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     not_within: Option<NotWithin>,
     #[serde(skip_serializing_if = "Option::is_none")]
     apart: Option<u32>,
@@ -219,6 +251,12 @@ impl TryFrom<PlacementRaw> for Placement {
         if let Some(w) = r.stacked_with {
             found.push(Locator::StackedWith(w));
         }
+        if let Some(b) = r.bounds {
+            if !('A'..='E').contains(&b.sheet) {
+                bail!("placement: bad bounds sheet {:?}", b.sheet);
+            }
+            found.push(Locator::Bounds(b));
+        }
         if found.is_empty() {
             bail!("placement: needs a locator");
         }
@@ -258,6 +296,7 @@ impl From<Placement> for PlacementRaw {
                 Locator::WestOf(h) => r.west_of = Some(h),
                 Locator::AirFacility => r.air_facility = Some(true),
                 Locator::StackedWith(w) => r.stacked_with = Some(w),
+                Locator::Bounds(b) => r.bounds = Some(b),
             }
         }
         r
@@ -452,6 +491,9 @@ pub struct SideSetup {
     /// schedule rows do not apply in this scenario.
     #[serde(default)]
     pub arrivals: Vec<ScenarioArrival>,
+    /// Hexes that must each hold a unit of this side once it has set up.
+    #[serde(default)]
+    pub must_occupy: Vec<HexId>,
 }
 
 /// Units that enter play at `at` in the placement's hexes, each with its
@@ -465,6 +507,9 @@ pub struct ScenarioArrival {
     /// First-line trucks that come with them.
     #[serde(default)]
     pub trucks: Option<Trucks>,
+    /// The cohesion level the arriving units start at (6.2x).
+    #[serde(default)]
+    pub cohesion: i32,
     #[serde(default)]
     pub notes: Vec<String>,
 }
@@ -637,12 +682,45 @@ pub struct Abstractions {
 pub enum VictoryKind {
     Levels,
     Points,
+    /// Levels by how many of a list of hexes one side controls, control
+    /// being the last occupation.
+    Control,
+}
+
+/// A `control` victory: `counted` wins the highest level whose `min` hexes
+/// it controls at the end, else `otherwise` happens.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Control {
+    pub hexes: Vec<HexId>,
+    /// Who controls a hex nobody has occupied yet.
+    pub initial: Side,
+    pub counted: Side,
+    pub levels: Vec<ControlLevel>,
+    pub otherwise: ControlResult,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ControlLevel {
+    pub min: usize,
+    pub level: VictoryLevel,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ControlResult {
+    pub side: Side,
+    pub level: VictoryLevel,
 }
 
 /// A level of victory, lowest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum VictoryLevel {
+    /// A win the scenario gives no grade to.
+    Victory,
+    Marginal,
     Tactical,
     Decisive,
     Strategic,
@@ -651,6 +729,8 @@ pub enum VictoryLevel {
 impl fmt::Display for VictoryLevel {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            VictoryLevel::Victory => "victory",
+            VictoryLevel::Marginal => "marginal",
             VictoryLevel::Tactical => "tactical",
             VictoryLevel::Decisive => "decisive",
             VictoryLevel::Strategic => "strategic",
@@ -798,6 +878,9 @@ pub struct Victory {
     pub levels: Vec<Level>,
     #[serde(default)]
     pub points: Vec<PointsObjective>,
+    /// The hexes and ladder of a `control` victory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub control: Option<Control>,
     #[serde(default)]
     pub margins: Vec<Margin>,
     /// Levels by the ratio of the larger total to the smaller (64.76),
@@ -853,6 +936,49 @@ pub struct Scenario {
     #[serde(default)]
     pub sides: BTreeMap<Side, SideSetup>,
     pub abstractions: Option<Abstractions>,
+    /// The part of the sequence of play the scenario runs; none, all of it.
+    #[serde(default)]
+    pub sequence: Option<Sequence>,
+    /// Rules modules the scenario leaves out, by the engine's names.
+    #[serde(default)]
+    pub modules_off: Vec<String>,
+    /// The only map sheets in play; empty, all of them.
+    #[serde(default)]
+    pub playable_sheets: Vec<char>,
+    /// Foot infantry and 0+ guns move as motorised (R-123's allowances).
+    #[serde(default)]
+    pub motorised_infantry: bool,
+}
+
+/// A phase of the OpStage a `sequence` may list, by the clock's names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PlayedPhase {
+    InitiativeDeclaration,
+    Weather,
+    Organisation,
+    Arrival,
+    CwFleet,
+    ReserveDesignation,
+    MovementCombat,
+    TruckConvoy,
+    Rail,
+    Repair,
+    Patrol,
+}
+
+/// A restricted sequence of play.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sequence {
+    /// The phases that are played; the rest are passed over. The
+    /// scenario's own arrivals land whether or not `arrival` is listed.
+    pub phases: Vec<PlayedPhase>,
+    /// Who is Player A every OpStage where no initiative is declared.
+    pub player_a: Side,
+    /// Whether the Reinforcement Schedule's rows arrive.
+    #[serde(default)]
+    pub scheduled_arrivals: bool,
 }
 
 /// The scenario's set-up works (`construction`, 59.12): its fortification
@@ -999,6 +1125,7 @@ impl Scenario {
             broken_down: Vec::new(),
             release: None,
             arrivals: Vec::new(),
+            must_occupy: Vec::new(),
         };
         self.sides.get(&side).unwrap_or(&EMPTY)
     }

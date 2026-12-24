@@ -607,6 +607,12 @@ impl GameState {
         to: &HexId,
     ) -> Result<&'a cna_data::map::Hex, Illegal> {
         let side = mover.side;
+        if !data.in_play(to) {
+            return Err(Illegal::new(
+                "8.1x",
+                format!("{to} is off the map this scenario plays on"),
+            ));
+        }
         let Some(hex) = data.map.hex(to) else {
             return Err(Illegal::new("8.1x", format!("{to}: not on the map")));
         };

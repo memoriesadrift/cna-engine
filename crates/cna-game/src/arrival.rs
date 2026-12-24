@@ -18,7 +18,7 @@ use crate::piece::Location;
 use crate::setup;
 use crate::state::GameState;
 use cna_data::oa::{Arrival, UnitId};
-use cna_data::scenario::{OffMapBox, Side};
+use cna_data::scenario::{Locator, OffMapBox, Side};
 use cna_data::schedule::Row;
 use cna_data::time::GameTime;
 
@@ -40,11 +40,18 @@ impl GameState {
                 Side::Axis => Location::Box(OffMapBox::Tripoli),
             };
             let own = &data.scenario.side(side).arrivals;
-            let own = if self.modules.scenario_arrivals {
+            // A scenario with its own sequence of play has no saves from
+            // before its arrivals: they need no module.
+            let own = if self.modules.scenario_arrivals || data.scenario.sequence.is_some() {
                 own.as_slice()
             } else {
                 &[]
             };
+            let scheduled = data
+                .scenario
+                .sequence
+                .as_ref()
+                .is_none_or(|s| s.scheduled_arrivals);
             // A unit a scenario arrival names, or one under it on its OA
             // sheet, comes only by that arrival.
             let named = |unit: &UnitId| {
@@ -63,15 +70,15 @@ impl GameState {
                 false
             };
             // (head, where, motorisation points, OA arrival cut-off, by
-            // the scenario's own row)
-            let mut landings: Vec<(&UnitId, Location, u32, GameTime, bool)> = Vec::new();
-            for row in data.schedule.arrivals(side, now) {
+            // the scenario's own row, cohesion)
+            let mut landings: Vec<(&UnitId, Location, u32, GameTime, bool, i32)> = Vec::new();
+            for row in data.schedule.arrivals(side, now).filter(|_| scheduled) {
                 // A return brings back the transport that left on the
                 // withdrawals it names (R-157), with its first unit.
                 let mut points = self.transport_back(row);
                 for head in &row.units {
                     if !named(head) {
-                        landings.push((head, at.clone(), points, now, false));
+                        landings.push((head, at.clone(), points, now, false, 0));
                         points = 0;
                     }
                 }
@@ -79,9 +86,13 @@ impl GameState {
             for a in own.iter().filter(|a| a.at == now) {
                 let place = setup::resolve(&a.placement, &data.map)
                     .expect("cna's arrival placements are on the map");
+                // A rectangle of hexes is the owner's to choose in (the
+                // pending pieces are placed by order); anything else is
+                // one hex or box.
                 assert!(
-                    !matches!(place, Location::Pending(_)),
-                    "an arrival lands in one hex or box: {:?}",
+                    !matches!(place, Location::Pending(_))
+                        || matches!(a.placement.sole(), Some(Locator::Bounds(_))),
+                    "an arrival lands in one hex or box, or within bounds: {:?}",
                     a.placement
                 );
                 // The motorisation points come once, with the first unit.
@@ -97,11 +108,11 @@ impl GameState {
                         Some(Arrival::At(t)) => t.max(now),
                         _ => now,
                     };
-                    landings.push((head, place.clone(), points, cut, true));
+                    landings.push((head, place.clone(), points, cut, true, a.cohesion));
                     points = 0;
                 }
             }
-            for (head, at, points, cut, by_row) in landings {
+            for (head, at, points, cut, by_row, cohesion) in landings {
                 let pieces =
                     setup::reinforcement(side, head, &data.oa, &data.chars, cut, at.clone())
                         .expect("the schedule names units of the OA sheets");
@@ -123,6 +134,12 @@ impl GameState {
                         p.location = at.clone();
                     }
                     p.landed = true;
+                    if by_row {
+                        p.cohesion.level = cohesion;
+                    }
+                    if data.scenario.motorised_infantry {
+                        crate::organisation::motorise_by_scenario(&mut p);
+                    }
                     ids.push(p.id.clone());
                     self.pieces.insert(p.id.clone(), p);
                 }
@@ -138,12 +155,15 @@ impl GameState {
                         .entry(key)
                         .or_default() += points;
                 }
+                // An owner-placed unit's `Arrived` comes as it is placed.
                 if !ids.is_empty() {
                     any = true;
-                    events.push(Event::Arrived {
-                        pieces: ids,
-                        at: at.clone(),
-                    });
+                    if !matches!(at, Location::Pending(_)) {
+                        events.push(Event::Arrived {
+                            pieces: ids,
+                            at: at.clone(),
+                        });
+                    }
                 }
             }
         }
@@ -201,7 +221,13 @@ mod tests {
             for side in [Side::Axis, Side::Cw] {
                 for a in &data.scenario.side(side).arrivals {
                     let at = setup::resolve(&a.placement, &data.map).unwrap();
-                    assert!(!matches!(at, Location::Pending(_)), "{slug}: {a:?}");
+                    // A rectangle of hexes is the owner's to choose in
+                    // (the pieces wait and are placed by order).
+                    assert!(
+                        !matches!(at, Location::Pending(_))
+                            || matches!(a.placement.sole(), Some(Locator::Bounds(_))),
+                        "{slug}: {a:?}"
+                    );
                     for head in &a.units {
                         let pieces = setup::reinforcement(
                             side,

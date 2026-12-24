@@ -21,7 +21,7 @@ mod tests {
     use crate::order::Order;
     use crate::piece::{PieceId, PieceKind};
     use crate::reach::Purpose;
-    use crate::state::test_support::place_pieces;
+    use crate::state::test_support::{first_arrival, place_pieces};
     use crate::state::{GameState, Modules, Pending};
     use cna_data::map::HexId;
     use cna_data::scenario::Side;
@@ -203,6 +203,25 @@ mod tests {
 
     /// Takes every offer `side`, to act, has now.
     fn offers(data: &Data, state: &GameState, side: Side, tally: &mut Tally) {
+        // Where each arriving unit may land.
+        if matches!(state.pending, Some(Pending::PlaceArrivals { .. })) {
+            let waiting = state
+                .pieces
+                .values()
+                .filter(|p| p.side == side && p.is_pending());
+            for p in waiting {
+                for hex in sample(&state.placements(data, &p.id), 4) {
+                    let order = Order::Place {
+                        piece: p.id.clone(),
+                        hex: hex.clone(),
+                    };
+                    let what = format!("{} in {hex}", p.id);
+                    tally.take(data, state, side, "arrival", &what, order);
+                }
+            }
+            return;
+        }
+
         for o in sample(&state.patrol_options(data, side), 6) {
             for target in sample(&o.targets, 3) {
                 let order = Order::Patrol {
@@ -344,7 +363,7 @@ mod tests {
     }
 
     /// The quiet answer for the step, as `fuzz` gives it.
-    fn quiet(state: &GameState, side: Side) -> Order {
+    fn quiet(data: &Data, state: &GameState, side: Side) -> Order {
         use crate::combat::SealedStep;
         match &state.pending {
             Some(Pending::Sealed { step, .. }) => match step {
@@ -355,6 +374,7 @@ mod tests {
                 },
             },
             Some(Pending::DeclareZoc { .. }) => Order::DeclareZoc { exerting: vec![] },
+            Some(Pending::PlaceArrivals { .. }) => first_arrival(data, state),
             Some(_) => Order::Pass,
             None if state.clock.phase == Phase::InitiativeDeclaration => {
                 Order::DeclareInitiative { player_a: side }
@@ -385,7 +405,7 @@ mod tests {
                 }
             }
             offers(data, &state, side, &mut tally);
-            let order = quiet(&state, side);
+            let order = quiet(data, &state, side);
             state
                 .apply(data, side, order.clone())
                 .unwrap_or_else(|e| panic!("{} {order:?}: {e:?}", state.clock));

@@ -41,6 +41,21 @@ pub(crate) fn riding(p: &Piece) -> Option<Carrying> {
         .flatten()
 }
 
+/// A scenario's `motorised_infantry`: a foot unit moves on its own at
+/// the allowance motorisation points would give it, 20 carrying infantry
+/// and 15 a gun (R-123).
+pub(crate) fn motorise_by_scenario(p: &mut Piece) {
+    let Some(carrying) = carriable(p) else {
+        return;
+    };
+    let cpa = if carrying == Carrying::Gun { 15 } else { 20 };
+    p.cpa = Some(cna_data::characteristics::Rating {
+        value: Some(cpa),
+        mark: None,
+        raw: cpa.to_string(),
+    });
+}
+
 impl GameState {
     /// `Order::AttachMotorisation` for a foot combat unit (32.54, R-123):
     /// one point per TOE point from its hex's pool, in phase C; units

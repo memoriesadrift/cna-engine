@@ -36,6 +36,9 @@ pub enum Weather {
 pub enum Pending {
     /// This side has pieces with a free placement to make (59.2).
     SetUp { side: Side },
+    /// This side has arriving units to place in their arrival's area
+    /// before play goes on (20.1x).
+    PlaceArrivals { side: Side },
     /// The non-phasing side must say which of these hexes exert a ZOC
     /// (10.16); `at_start` when asked as a movement segment opens, so
     /// contact is fixed once it answers (R-003).
@@ -76,6 +79,7 @@ impl Pending {
     pub fn side(&self) -> Side {
         match self {
             Pending::SetUp { side }
+            | Pending::PlaceArrivals { side }
             | Pending::DeclareZoc { side, .. }
             | Pending::Reaction { side, .. }
             | Pending::RetreatBeforeAssault { side }
@@ -331,6 +335,23 @@ impl Modules {
 
     pub(crate) fn is_default(&self) -> bool {
         *self == Modules::default()
+    }
+
+    /// `self` with the modules named in `off` turned off, by their field
+    /// names (a scenario's `modules_off`). An unknown name is an error.
+    pub fn without(self, off: &[String]) -> Result<Modules> {
+        if off.is_empty() {
+            return Ok(self);
+        }
+        let known = serde_json::to_value(Modules::ALL)?;
+        let mut map = serde_json::to_value(self)?;
+        for name in off {
+            if known.get(name).is_none() {
+                anyhow::bail!("no rules module is named {name:?}");
+            }
+            map[name.as_str()] = false.into();
+        }
+        Ok(serde_json::from_value(map)?)
     }
 }
 
@@ -628,6 +649,10 @@ pub struct GameState {
     /// The scenario's last OpStage is over (60.22): the victory report
     /// (60.8), and nothing more is legal.
     pub over: Option<VictoryReport>,
+    /// A `control` victory's hexes, each with the side that controls it:
+    /// the last whose combat units occupied it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub control: BTreeMap<HexId, Side>,
     pub rng: GameRng,
     pub log: Vec<LoggedOrder>,
 }
@@ -642,6 +667,7 @@ impl GameState {
 
     /// `new` with the rules modules named.
     pub fn with_modules(data: &Data, seed: u64, modules: Modules) -> Result<GameState> {
+        let modules = modules.without(&data.scenario.modules_off)?;
         let mut setup = setup::expand(&data.scenario, &data.oa, &data.chars, &data.map, modules)?;
         if modules.abstract_supply {
             setup::thin_anti_air(&mut setup, &data.weapons)?;
@@ -662,6 +688,12 @@ impl GameState {
                 }
                 (None, None) => {}
             }
+        }
+        if data.scenario.motorised_infantry {
+            setup
+                .pieces
+                .iter_mut()
+                .for_each(crate::organisation::motorise_by_scenario);
         }
         let pieces = setup
             .pieces
@@ -743,6 +775,7 @@ impl GameState {
             shifted: BTreeSet::new(),
             combat: CombatSegment::default(),
             over: None,
+            control: BTreeMap::new(),
             rng: GameRng::new(seed),
             log: Vec::new(),
         };
@@ -754,6 +787,7 @@ impl GameState {
         state.place_broken_down_starts(data);
         state.attach_where_stacked(None);
         state.spread_places(data);
+        state.start_control(data);
         state.pending = state.next_set_up_with(data);
         if state.pending.is_none() {
             state.start_play(data);
@@ -815,6 +849,7 @@ impl GameState {
         self.unassign_orphans(&mut events);
         self.drop_orphan_dummy_tanks(&mut events);
         self.tighten_limits(data, turn, &mut events);
+        self.record_control(&events);
         self.log.push(LoggedOrder { player, order });
         Ok(events)
     }
@@ -826,6 +861,10 @@ impl GameState {
             Pending::SetUp { side } => {
                 Illegal::new("59.2", format!("{side} still has pieces to place"))
             }
+            Pending::PlaceArrivals { side } => Illegal::new(
+                "20.1x",
+                format!("{side} must first place its arriving units"),
+            ),
             Pending::DeclareZoc { side, hexes, .. } => Illegal::new(
                 "10.16",
                 format!("{side} must first say whether {hexes:?} exert a ZOC"),
@@ -877,6 +916,12 @@ impl GameState {
             }
             (Some(Pending::SetUp { .. }), Order::Pass) => self.decline_works(data, player),
             (Some(Pending::SetUp { .. }), _) => Err(self.pending_refusal().expect("pending")),
+            (Some(Pending::PlaceArrivals { .. }), Order::Place { piece, hex }) => {
+                self.place_arrival(data, player, piece, hex)
+            }
+            (Some(Pending::PlaceArrivals { .. }), _) => {
+                Err(self.pending_refusal().expect("pending"))
+            }
             (Some(Pending::DeclareZoc { .. }), Order::DeclareZoc { exerting }) => {
                 self.declare_zoc(data, player, exerting)
             }
@@ -1111,7 +1156,10 @@ pub(crate) mod test_support {
         // hand: Axis supply on sheet C stays in Libya where it can (later
         // scenarios set the Axis up in Egypt); the Commonwealth's on sheet
         // D goes next to Mersa Matruh (D3714).
+        // A scenario that says which hexes must be held keeps the Axis
+        // where its area puts them.
         if piece.side == Side::Axis
+            && data.scenario.side(Side::Axis).must_occupy.is_empty()
             && v.iter()
                 .any(|h| map.country(h) == Some(cna_data::map::Country::Libya))
         {
@@ -1149,6 +1197,7 @@ pub(crate) mod test_support {
                 continue;
             }
             let order = match &state.pending {
+                Some(Pending::PlaceArrivals { .. }) => first_arrival(data, state),
                 Some(Pending::DeclareZoc { .. }) => Order::DeclareZoc { exerting: vec![] },
                 _ if state.clock.phase == crate::clock::Phase::InitiativeDeclaration => {
                     Order::DeclareInitiative { player_a: player }
@@ -1158,6 +1207,23 @@ pub(crate) mod test_support {
             events.extend(state.apply(data, player, order).unwrap());
         }
         events
+    }
+
+    /// The next arriving unit onto the first hex it may take.
+    pub fn first_arrival(data: &Data, state: &GameState) -> Order {
+        let side = state.to_act().unwrap();
+        state
+            .pieces
+            .values()
+            .filter(|p| p.side == side && p.is_pending())
+            .find_map(|p| {
+                let hex = state.placements(data, &p.id).into_iter().next()?;
+                Some(Order::Place {
+                    piece: p.id.clone(),
+                    hex,
+                })
+            })
+            .expect("an arriving unit with somewhere to go")
     }
 
     /// Ends the movement segment and answers every combat step that

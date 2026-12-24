@@ -4,15 +4,16 @@
 //! checked and what the data could only state in prose.
 
 use crate::data::Data;
+use crate::event::Event;
 use crate::piece::PieceId;
 use crate::state::GameState;
 use cna_data::map::HexId;
 use cna_data::scenario::{
-    Level, Locator, Objective, Side, SupplyTrace, Victory, VictoryKind, VictoryLevel,
+    Control, Level, Locator, Objective, Side, SupplyTrace, Victory, VictoryKind, VictoryLevel,
 };
 use cna_rules::movement::{Mobility, Step, Weather, step_cost};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// What the end of the game found.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,6 +120,12 @@ pub fn evaluate(data: &Data, state: &GameState) -> VictoryReport {
     };
     if victory.kind == VictoryKind::Points {
         points(data, state, victory, &mut report);
+        return report;
+    }
+    if victory.kind == VictoryKind::Control {
+        if let Some(c) = &victory.control {
+            control(data, state, c, &mut report);
+        }
         return report;
     }
     for level in &victory.levels {
@@ -387,9 +394,103 @@ fn points(data: &Data, state: &GameState, victory: &Victory, report: &mut Victor
     report.points = Some(totals);
 }
 
+/// A `control` victory: the hexes each side controls, and the level the
+/// counted side's number reaches.
+fn control(data: &Data, state: &GameState, c: &Control, report: &mut VictoryReport) {
+    let mut totals = Points { axis: 0, cw: 0 };
+    for hex in &c.hexes {
+        let holder = state.control.get(hex).copied().unwrap_or(c.initial);
+        match holder {
+            Side::Axis => totals.axis += 1,
+            Side::Cw => totals.cw += 1,
+        }
+        let name = data
+            .map
+            .places()
+            .find(|p| p.hexes.contains(hex))
+            .map_or_else(|| hex.to_string(), |p| p.id.clone());
+        report.scored.push(Scored {
+            objective: name,
+            hexes: vec![hex.clone()],
+            holder: Some(holder),
+            points: i32::from(holder == c.counted),
+            unsupplied: Vec::new(),
+        });
+    }
+    let held = c
+        .hexes
+        .iter()
+        .filter(|h| state.control.get(h).copied().unwrap_or(c.initial) == c.counted)
+        .count();
+    let (side, level) = c
+        .levels
+        .iter()
+        .filter(|l| held >= l.min)
+        .max_by_key(|l| l.min)
+        .map_or((c.otherwise.side, c.otherwise.level), |l| {
+            (c.counted, l.level)
+        });
+    match side {
+        Side::Axis => report.axis = Some(level),
+        Side::Cw => report.cw = Some(level),
+    }
+    report.points = Some(totals);
+}
+
+impl GameState {
+    /// The control hexes at the start of play.
+    pub(crate) fn start_control(&mut self, data: &Data) {
+        let Some(c) = data
+            .scenario
+            .victory
+            .as_ref()
+            .and_then(|v| v.control.as_ref())
+        else {
+            return;
+        };
+        self.control = c.hexes.iter().map(|h| (h.clone(), c.initial)).collect();
+        self.record_control(&[]);
+    }
+
+    /// Takes note of who occupies each control hex: a combat unit that
+    /// moved into it during the order, then the side standing there.
+    pub(crate) fn record_control(&mut self, events: &[Event]) {
+        if self.control.is_empty() {
+            return;
+        }
+        for e in events {
+            if let Event::Moved { pieces, to, .. } = e
+                && self.control.contains_key(to)
+                && let Some(p) = pieces
+                    .iter()
+                    .filter_map(|id| self.pieces.get(id))
+                    .find(|p| self.is_combatant(p))
+            {
+                let side = p.side;
+                self.control.insert(to.clone(), side);
+            }
+        }
+        let mut here: BTreeMap<HexId, BTreeSet<Side>> = BTreeMap::new();
+        for p in self.pieces.values() {
+            if let Some(h) = p.hex()
+                && self.control.contains_key(h)
+                && self.is_combatant(p)
+            {
+                here.entry(h.clone()).or_default().insert(p.side);
+            }
+        }
+        for (h, sides) in here {
+            if sides.len() == 1 {
+                self.control.insert(h, *sides.first().expect("one"));
+            }
+        }
+    }
+}
+
 /// A level cna names, or none (a draw).
 fn named(level: &str) -> Option<VictoryLevel> {
     match level {
+        "marginal" => Some(VictoryLevel::Marginal),
         "tactical" => Some(VictoryLevel::Tactical),
         "decisive" => Some(VictoryLevel::Decisive),
         "strategic" => Some(VictoryLevel::Strategic),

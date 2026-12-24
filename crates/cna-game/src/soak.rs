@@ -13,7 +13,7 @@ mod tests {
     use crate::order::{Allocation, Assignment, Fire, Order};
     use crate::piece::{PieceId, PieceKind};
     use crate::reach::Purpose;
-    use crate::state::test_support::auto_place;
+    use crate::state::test_support::{auto_place, first_arrival};
     use crate::state::{GameState, Modules, Pending};
     use cna_data::map::HexId;
     use cna_data::scenario::Side;
@@ -490,6 +490,7 @@ mod tests {
                 }
                 let order = match &state.pending {
                     Some(Pending::DeclareZoc { .. }) => Order::DeclareZoc { exerting: vec![] },
+                    Some(Pending::PlaceArrivals { .. }) => first_arrival(data, &state),
                     _ if state.clock.phase == Phase::InitiativeDeclaration => {
                         Order::DeclareInitiative { player_a: player }
                     }

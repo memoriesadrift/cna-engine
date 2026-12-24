@@ -689,6 +689,11 @@ pub(crate) fn resolve(p: &Placement, map: &Map) -> Result<Location> {
                     }
                 }
             }
+            Locator::Bounds(b) => {
+                if map.sheet(b.sheet).is_none() {
+                    bail!("sheet {}: not on the map", b.sheet);
+                }
+            }
             Locator::Box(_)
             | Locator::Region(_)
             | Locator::AirFacility

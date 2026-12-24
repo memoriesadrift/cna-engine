@@ -188,6 +188,23 @@ mission, and the engine neither models nor approximates them.
 | Patrol identification of barrage targets (12.2x) | with `blind_barrage` on (new games), a unit a patrol describes, or that meets the firer's units in a close assault, may be named; any other is fired at by its number (R-182's row). Without the module the firer names any target in the hex |
 | Formations in the size table (15.53, 15.55) | a piece counts as the formation of the topmost HQ it is attached under on its own hex (a whole division, a brigade, or one size smaller as a shell), whether or not the rest of that formation joins the assault (`cna-game::combat::assault`) |
 
+# Training scenarios from outside the SPI rulebook
+
+A scenario may bring its own restricted sequence of play, its own set of
+modules, a play area, hexes its set-up must hold, owner-placed
+reinforcements and a victory by hexes controlled (`cna-data`'s
+`Scenario`; Operation Brevity is the one that uses them). What that
+leaves out or decides:
+
+| Rule | As played |
+|---|---|
+| Sequence of play | only the listed phases run. In place of phase A the stage turns over (6.24's rest included) with the scenario's Player A, and in place of phase D the scenario's own `arrivals` land. Weather is always normal, nobody is designated reserve, and the Reinforcement Schedule does not arrive |
+| Modules | `modules_off` names modules the scenario turns off however the game is started; a game cannot turn them on again |
+| Owner-placed arrivals (a `bounds` placement) | the side places each arriving unit on a hex of the rectangle that holds no enemy and obeys stacking and the other placement limits (`Pending::PlaceArrivals`); it cannot take a placement back. A unit with no legal hex stays off the map and is asked for again at the next arrivals |
+| Play area (`playable_sheets`) | no move, reaction, retreat or placement-by-bounds leaves those sheets |
+| Control victory | a hex belongs to the side whose combat units last moved into or stood in it; with both sides in it, it stays as it was |
+| Operation Brevity's page | nothing of its air or supply rules is played; breakdown and trucks, which the page does not mention, are not played either, so infantry walks unless the scenario's `motorised_infantry` is set |
+
 # The browser UI enforces nothing (Mission 3)
 
 `web/` draws the engine's `view()` and sends `Order` JSON back; it holds

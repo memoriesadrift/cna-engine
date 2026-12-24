@@ -24,7 +24,9 @@ impl GameState {
         let Location::Pending(placement) = &p.location else {
             return Vec::new();
         };
-        if self.pending != Some(Pending::SetUp { side: p.side }) || self.to_act() != Some(p.side) {
+        let setting_up = self.pending == Some(Pending::SetUp { side: p.side });
+        let arriving = self.pending == Some(Pending::PlaceArrivals { side: p.side });
+        if !(setting_up || arriving) || self.to_act() != Some(p.side) {
             return Vec::new();
         }
         let mut v: Vec<HexId> = area(data, placement)
@@ -85,6 +87,11 @@ impl GameState {
         let (Some(hex), Location::Pending(_)) = (p.hex().cloned(), &f.location) else {
             return refuse("not placed at set-up");
         };
+        if let Some(alone) = self.left_alone_without(&fresh, piece, &hex) {
+            return refuse(&format!(
+                "take back {alone} first: it must stand with another unit"
+            ));
+        }
         let unit = piece.unit();
         for q in self.pieces.values_mut() {
             if unit.is_some() && q.attached_to == unit {
@@ -155,6 +162,30 @@ impl GameState {
                 format!("{piece} starts with a German unit; {hex} holds none"),
             ));
         }
+        if placement
+            .locators
+            .contains(&Locator::StackedWith(StackedWith::FriendlyUnit))
+            && !self.pieces.values().any(|q| {
+                q.side == player
+                    && q.id != *piece
+                    && matches!(q.kind, PieceKind::Combat | PieceKind::Hq)
+                    && q.hex() == Some(hex)
+            })
+        {
+            return Err(Illegal::new(
+                "59.2",
+                format!("{piece} starts with another unit; {hex} holds none"),
+            ));
+        }
+        if self.pending == Some(Pending::PlaceArrivals { side: player })
+            && self
+                .pieces
+                .values()
+                .any(|q| q.side != player && q.kind.holds_ground() && q.hex() == Some(hex))
+        {
+            return Err(Illegal::new("20.1x", format!("{hex} holds enemy units")));
+        }
+        self.occupation_refusal(data, player, piece, hex)?;
         // `together`: the first of the block placed chooses the hex.
         if let Some(g) = p.group
             && let Some(mate) = self
@@ -248,6 +279,135 @@ impl GameState {
             ));
         }
         Ok(())
+    }
+
+    /// A scenario's `must_occupy`: a placement is refused when the units
+    /// still to place could no longer fill the required hexes left empty.
+    fn occupation_refusal(
+        &self,
+        data: &Data,
+        player: Side,
+        piece: &PieceId,
+        hex: &HexId,
+    ) -> Result<(), Illegal> {
+        if self.pending != Some(Pending::SetUp { side: player }) {
+            return Ok(());
+        }
+        let required = &data.scenario.side(player).must_occupy;
+        let empty: Vec<&HexId> = required
+            .iter()
+            .filter(|h| {
+                *h != hex
+                    && !self.pieces.values().any(|q| {
+                        q.side == player
+                            && matches!(q.kind, PieceKind::Combat | PieceKind::Hq)
+                            && q.hex() == Some(h)
+                    })
+            })
+            .collect();
+        // A unit that needs company cannot be the first into a hex.
+        let free = self
+            .pieces
+            .values()
+            .filter(|q| q.side == player && q.id != *piece)
+            .filter(|q| matches!(q.kind, PieceKind::Combat | PieceKind::Hq))
+            .filter(|q| match &q.location {
+                Location::Pending(p) => {
+                    !p.locators
+                        .contains(&Locator::StackedWith(StackedWith::FriendlyUnit))
+                        && empty.iter().any(|h| allowed(data, p, h))
+                }
+                _ => false,
+            })
+            .count();
+        if empty.len() > free {
+            let names: Vec<String> = empty.iter().map(ToString::to_string).collect();
+            return Err(Illegal::new(
+                "59.2",
+                format!(
+                    "each of {} needs a unit, and too few would be left to place",
+                    names.join(", ")
+                ),
+            ));
+        }
+        Ok(())
+    }
+
+    /// A unit at `hex` that must stand with another and would have none
+    /// once `leaving` is taken back. `fresh` is the set-up as built.
+    fn left_alone_without(
+        &self,
+        fresh: &GameState,
+        leaving: &PieceId,
+        hex: &HexId,
+    ) -> Option<PieceId> {
+        let here: Vec<&PieceId> = self
+            .pieces
+            .values()
+            .filter(|q| q.hex() == Some(hex) && q.id != *leaving)
+            .filter(|q| matches!(q.kind, PieceKind::Combat | PieceKind::Hq))
+            .map(|q| &q.id)
+            .collect();
+        let [only] = here.as_slice() else {
+            return None;
+        };
+        let needs_company = matches!(
+            fresh.pieces.get(*only).map(|p| &p.location),
+            Some(Location::Pending(p))
+                if p.locators.contains(&Locator::StackedWith(StackedWith::FriendlyUnit))
+        );
+        needs_company.then(|| (*only).clone())
+    }
+
+    /// `Order::Place` for an arriving unit; the last one placed lets the
+    /// sequence of play go on.
+    pub(crate) fn place_arrival(
+        &mut self,
+        data: &Data,
+        player: Side,
+        piece: &PieceId,
+        hex: &HexId,
+    ) -> Result<Vec<Event>, Illegal> {
+        self.check_place(data, player, piece, hex)?;
+        self.pieces.get_mut(piece).expect("checked").location = Location::Hex(hex.clone());
+        self.attach_where_stacked(Some(std::slice::from_ref(piece)));
+        let mut events = vec![Event::Arrived {
+            pieces: vec![piece.clone()],
+            at: Location::Hex(hex.clone()),
+        }];
+        self.pending = self.next_arrivals(data);
+        if self.pending.is_none() {
+            self.clock = self.clock.next();
+            self.advance(data, &mut events);
+        }
+        Ok(events)
+    }
+
+    /// The first side, Axis then Commonwealth, with an arriving unit
+    /// that has somewhere to go.
+    pub(crate) fn next_arrivals(&mut self, data: &Data) -> Option<Pending> {
+        for side in [Side::Axis, Side::Cw] {
+            let waiting: Vec<PieceId> = self
+                .pieces
+                .values()
+                .filter(|p| p.side == side && p.is_pending())
+                .map(|p| p.id.clone())
+                .collect();
+            self.pending = Some(Pending::PlaceArrivals { side });
+            let placeable = waiting.iter().any(|id| {
+                let Location::Pending(placement) = &self.pieces[id].location else {
+                    return false;
+                };
+                area(data, placement)
+                    .iter()
+                    .any(|h| self.check_place(data, side, id, h).is_ok())
+            });
+            self.pending = None;
+            if placeable {
+                return Some(Pending::PlaceArrivals { side });
+            }
+        }
+        None
     }
 
     /// 32.1x: with the abstract supply module on, at most five supply
@@ -344,6 +504,7 @@ fn in_locator(data: &Data, locator: &Locator, hex: &HexId, near: &mut Near) -> b
         }
         // Needs the state: `check_place` looks at the hex's units.
         Locator::StackedWith(_) => true,
+        Locator::Bounds(b) => b.contains(hex),
         // Resolved at expansion; never pending.
         Locator::Box(_) | Locator::AirFacility => false,
     }

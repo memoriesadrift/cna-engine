@@ -78,6 +78,12 @@ impl Data {
         Data::load_from(slug, &Fs, cna_data::rules_commit()?)
     }
 
+    /// Whether the scenario's play area holds `hex` (`playable_sheets`).
+    pub fn in_play(&self, hex: &cna_data::map::HexId) -> bool {
+        let sheets = &self.scenario.playable_sheets;
+        sheets.is_empty() || sheets.contains(&hex.sheet())
+    }
+
     /// The same from any `Source`, with the `vendor/cna` commit the
     /// source's files came from.
     pub fn load_from(slug: &str, src: &dyn Source, rules_commit: String) -> Result<Data> {
