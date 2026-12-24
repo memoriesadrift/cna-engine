@@ -438,18 +438,6 @@ impl GameState {
                     format!("{} flies at most {ready} planes a stage", s.squadron),
                 ));
             }
-            if data.air.types[&air.aircraft[&picks[0]].type_id].class == AircraftClass::Fighter
-                && *total > air.pilots_of(&s.squadron)
-            {
-                return Err(refuse(
-                    "34.23",
-                    format!(
-                        "{} has pilots for {} planes",
-                        s.squadron,
-                        air.pilots_of(&s.squadron)
-                    ),
-                ));
-            }
             let here = busy
                 .entry(&s.from)
                 .or_insert_with(|| f.busy.iter().map(String::as_str).collect());

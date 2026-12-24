@@ -353,3 +353,144 @@ fn tactics_are_set_in_any_air_step_and_kept_secret_45_23() {
     assert!(sees(Side::Axis)["axis"].is_object());
     assert!(sees(Side::Cw).get("axis").is_none());
 }
+
+/// Every Commonwealth gun-class unit at D3714 with anti-aircraft points
+/// and one supply unit beside it holding `ammo`; nothing else of theirs
+/// is near.
+fn gun_line(state: &mut GameState, ammo: u32) -> (Vec<PieceId>, PieceId) {
+    let data = data();
+    let at = hex("D3714");
+    let guns: Vec<PieceId> = state
+        .pieces
+        .values()
+        .filter(|p| p.side == Side::Cw && p.kind == PieceKind::Combat && p.toe > 0)
+        .filter(|p| state.is_gun_unit(data, p))
+        .filter(|p| {
+            let mut one = state.clone();
+            one.pieces.get_mut(&p.id).unwrap().location = Location::Hex(at.clone());
+            let mut lone = one.clone();
+            for q in lone.pieces.values_mut() {
+                if q.id != p.id && q.hex() == Some(&at) {
+                    q.location = Location::Eliminated;
+                }
+            }
+            let fire = lone.air_aa_points(data, Side::Cw, &at, false);
+            fire.heavy + fire.light > 0
+        })
+        .map(|p| p.id.clone())
+        .take(3)
+        .collect();
+    assert_eq!(guns.len(), 3);
+    let dump = state
+        .pieces
+        .values()
+        .find(|p| p.side == Side::Cw && p.kind == PieceKind::SupplyUnit)
+        .map(|p| p.id.clone())
+        .unwrap();
+    for p in state.pieces.values_mut() {
+        if p.side == Side::Cw {
+            p.location = Location::Eliminated;
+        }
+    }
+    for id in &guns {
+        state.pieces.get_mut(id).unwrap().location = Location::Hex(at.clone());
+    }
+    let p = state.pieces.get_mut(&dump).unwrap();
+    p.location = Location::Hex(at);
+    p.load = Some(crate::piece::Load { ammo, fuel: 5 });
+    (guns, dump)
+}
+
+fn ammo_of(state: &GameState, id: &PieceId) -> u32 {
+    state.pieces[id].load.unwrap().ammo
+}
+
+fn volley(state: &mut GameState) -> Vec<Event> {
+    let flights = vec![flight(state, SM79, 9, raid())];
+    let mut events = Vec::new();
+    state.air_flak(data(), flights, false, &mut events);
+    events
+}
+
+#[test]
+fn a_gun_unit_pays_one_ammunition_point_for_each_target_group_47_21() {
+    let mut state = game(1);
+    let (guns, dump) = gun_line(&mut state, 20);
+    let events = volley(&mut state);
+    assert_eq!(ammo_of(&state, &dump), 20 - guns.len() as u32);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::Air(AirEvent::Flak { .. })))
+    );
+    // 3.61: the raider hears of the fire, not of who paid for it.
+    let aliases = crate::view::Aliases::new([3; 32]);
+    let seen = crate::view::events_for(&state, &aliases, &events, Some(Side::Axis), false);
+    let seen = serde_json::Value::from(seen).to_string().to_lowercase();
+    assert!(
+        seen.contains("flak") && !seen.contains("ammunition"),
+        "{seen}"
+    );
+}
+
+#[test]
+fn without_ammunition_a_gun_unit_does_not_fire_47_21() {
+    let mut state = game(1);
+    let (guns, dump) = gun_line(&mut state, 0);
+    let events = volley(&mut state);
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::Air(AirEvent::Flak { .. }))),
+        "{events:?}"
+    );
+    assert_eq!(ammo_of(&state, &dump), 0);
+    // Two points: two of the three guns.
+    state
+        .pieces
+        .get_mut(&dump)
+        .unwrap()
+        .load
+        .as_mut()
+        .unwrap()
+        .ammo = 2;
+    volley(&mut state);
+    assert_eq!(state.pieces[&dump].load.unwrap().ammo, 0, "{guns:?}");
+}
+
+#[test]
+fn guns_hold_their_fire_at_the_reserve_their_owner_sets_46_27() {
+    let mut state = game(1);
+    let (_, dump) = gun_line(&mut state, 12);
+    state
+        .air_now(data(), Side::Cw, &AirOrder::FlakReserve { ammo: 11 })
+        .unwrap();
+    volley(&mut state);
+    assert_eq!(ammo_of(&state, &dump), 11);
+    // 3.61: the enemy does not learn of it.
+    let aliases = crate::view::Aliases::new([3; 32]);
+    let seen = |side| {
+        crate::view::view_for(&state, data(), &aliases, Some(side), false).unwrap()["air"]
+            ["flak_reserve"]
+            .clone()
+    };
+    assert_eq!(seen(Side::Cw)["cw"], 11);
+    assert_eq!(seen(Side::Axis), serde_json::json!({}));
+}
+
+#[test]
+fn a_fighter_without_a_named_pilot_has_a_zero_rated_one_34_83_40_16() {
+    let mut state = game(1);
+    let squadron = state
+        .air_ref()
+        .squadrons
+        .iter()
+        .find(|(_, s)| !s.pilots.is_empty())
+        .map(|(id, _)| id.clone())
+        .unwrap();
+    let named = state.air_ref().pilots_of(&squadron);
+    // A zero-rated pilot lost takes nobody off the roster.
+    state.air_pilot_lost(&squadron, 0, false);
+    assert_eq!(state.air_ref().pilots_of(&squadron), named);
+    assert!(state.air_ref().pilots_lost.is_empty());
+}

@@ -265,7 +265,7 @@ it on does not do:
 | Dive bombers (45.34, 45.36) | treated as other bombers |
 | Planes without ammunition holding fire (45.17) | a mission needs armed planes, and arming is not spent by air combat |
 | Holding anti-aircraft fire, and dividing it among target groups (46.2x) | every gun of the hex fires once, at the largest group |
-| Flak ammunition (47.21) and printed map and box flak (R-111) | none is paid or added; Malta's points are recorded only |
+| Printed box flak (R-111) | not added. Flak ammunition is paid (47.21): 1 point per gun-class unit per volley, automatically, down to the reserve its owner sets (46.27) |
 | Flak along a flight path | only at the target hex |
 | Cargo lost with a transport shot down (42.3) | a unit is flown if a transport of its sortie survives |
 | Stores and fuel to repair a plane shot down or crash-landed (45.62, R-174) | repair costs nothing |

@@ -190,14 +190,11 @@ impl GameState {
             return;
         };
         let side = s.side;
-        let rating = if s.pilots.contains_key(&rating) {
-            rating
-        } else {
-            match s.pilots.keys().next() {
-                Some(r) => *r,
-                None => return,
-            }
-        };
+        // A zero-rated pilot is one of an unlimited supply (40.16): no one
+        // leaves the roster.
+        if !s.pilots.contains_key(&rating) {
+            return;
+        }
         let n = s.pilots.get_mut(&rating).expect("present");
         *n -= 1;
         if *n == 0 {
@@ -706,17 +703,6 @@ impl GameState {
                 return Err(Illegal::new(
                     "40.31",
                     format!("{}: only {} planes can scramble", s.squadron, picks.len()),
-                ));
-            }
-            let pilots = air.pilots_of(&s.squadron);
-            let up = taken
-                .iter()
-                .filter(|id| air.aircraft[*id].squadron == s.squadron)
-                .count() as u32;
-            if up + s.count > pilots {
-                return Err(Illegal::new(
-                    "34.23",
-                    format!("{} has pilots for {pilots} planes", s.squadron),
                 ));
             }
             let distance =

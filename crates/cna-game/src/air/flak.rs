@@ -2,14 +2,19 @@
 //! suppression (40.7x).
 //!
 //! All a side's guns in the hex fire at its enemy's largest target group
-//! (the rules let the firer divide them), and no flak ammunition is paid
-//! (47.21).
+//! (the rules let the firer divide them). Each gun-class unit that fires
+//! pays 1 ammunition point from a supply unit in range (47.21), and does
+//! not fire without it; other units with anti-aircraft ratings, air
+//! facilities and Malta pay nothing. The owner may have its guns leave a
+//! reserve in each supply unit (46.27: it need not fire).
 
 use super::mission::Flight;
 use super::{AirEvent, Mission};
+use crate::ammo::AmmoPayment;
 use crate::combat::strength::Class;
 use crate::data::Data;
 use crate::event::Event;
+use crate::piece::PieceId;
 use crate::state::GameState;
 use cna_data::air::{AircraftClass, FacilityType};
 use cna_data::map::HexId;
@@ -39,18 +44,57 @@ fn group(m: &Mission) -> Option<u8> {
     }
 }
 
+/// The anti-aircraft fire a side can put up in a hex, and what firing it
+/// would cost in ammunition (47.21).
+#[derive(Debug, Default)]
+pub(crate) struct AaFire {
+    pub heavy: u32,
+    pub light: u32,
+    pub bill: Vec<AmmoPayment>,
+}
+
 impl GameState {
-    /// The AA points `side` has at `hex`: heavy and light, those only
-    /// guns may bring to bear on level bombers (46.22) left out when
-    /// `guns_only`.
+    /// The supply unit that would pay `gun`'s one point (47.21), none
+    /// where every one in range is down to its owner's reserve.
+    fn air_flak_supply(
+        &self,
+        data: &Data,
+        side: Side,
+        gun: &PieceId,
+        bill: &[AmmoPayment],
+    ) -> Option<PieceId> {
+        let reserve = self
+            .air
+            .as_ref()
+            .and_then(|a| a.flak_reserve.get(&side).copied())
+            .unwrap_or(0);
+        let here = self.pieces[gun].hex()?;
+        self.supply_in_range(data, gun)
+            .into_iter()
+            .filter(|q| {
+                let billed = bill.iter().filter(|b| b.from == *q).count() as u32;
+                let stock = self.pieces[q].load.map_or(0, |l| l.ammo);
+                stock.saturating_sub(billed) > reserve
+            })
+            .min_by_key(|q| {
+                let at = self.pieces[q].hex().expect("in range means on the map");
+                (Self::distance(data, here, at, 64), q.clone())
+            })
+    }
+
+    /// The AA `side` can fire at `hex`: heavy and light, those only guns
+    /// may bring to bear on level bombers (46.22) left out when
+    /// `guns_only`, and the gun-class units with nothing to fire with
+    /// left out too (47.21).
     pub(crate) fn air_aa_points(
         &self,
         data: &Data,
         side: Side,
         hex: &HexId,
         guns_only: bool,
-    ) -> (u32, u32) {
-        let (mut heavy, mut light) = (0, 0);
+    ) -> AaFire {
+        let mut fire = AaFire::default();
+        let mut units: Vec<(u32, u32, &PieceId, bool)> = Vec::new();
         for p in self
             .pieces
             .values()
@@ -59,6 +103,7 @@ impl GameState {
             let (Some(nation), Some(code)) = (p.nation, p.id_code.as_deref()) else {
                 continue;
             };
+            let (mut heavy, mut light) = (0, 0);
             for part in self.parts(data, p) {
                 if guns_only && !(part.flak || part.class == Class::Gun) {
                     continue;
@@ -88,8 +133,27 @@ impl GameState {
                     light += points;
                 }
             }
+            if heavy + light > 0 {
+                units.push((heavy, light, &p.id, self.is_gun_unit(data, p)));
+            }
         }
-        (heavy, light)
+        // The strongest first, so that short ammunition goes furthest.
+        units.sort_by_key(|(h, l, id, _)| (std::cmp::Reverse(h + l), *id));
+        for (heavy, light, id, gun) in units {
+            if gun {
+                let Some(from) = self.air_flak_supply(data, side, id, &fire.bill) else {
+                    continue;
+                };
+                fire.bill.push(AmmoPayment {
+                    piece: id.clone(),
+                    from,
+                    ammo: 1,
+                });
+            }
+            fire.heavy += heavy;
+            fire.light += light;
+        }
+        fire
     }
 
     /// 41.33: TOE points of anti-aircraft units destroyed by bombing.
@@ -166,7 +230,11 @@ impl GameState {
                 continue;
             }
             let strafing = target == 0;
-            let (heavy, mut light) = self.air_aa_points(data, side.other(), &hex, !strafing);
+            let AaFire {
+                heavy,
+                mut light,
+                bill,
+            } = self.air_aa_points(data, side.other(), &hex, !strafing);
             // 36.18: a field or basin has a point of its own against
             // strafers.
             let field = self.air_ref().facilities.values().any(|f| {
@@ -205,6 +273,7 @@ impl GameState {
             let Some((destroyed, aborted)) = volley else {
                 continue;
             };
+            self.spend_ammo(bill, events);
             events.push(Event::Air(AirEvent::Flak {
                 side: side.other(),
                 hex: hex.clone(),

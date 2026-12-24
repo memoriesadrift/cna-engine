@@ -101,6 +101,7 @@ pub(crate) fn view(state: &GameState, data: &Data, viewer: Option<Side>, open: b
         "depots": air.depots.iter().filter(|id| state.is_depot(id) && state.pieces.get(*id).is_some_and(|p| mine(p.side))).collect::<Vec<_>>(),
         "raid": if mine(Side::Axis) { air.raid.clone() } else { None },
         "raid_allowance": if mine(Side::Axis) { state.air_raid_allowance() } else { BTreeMap::new() },
+        "flak_reserve": air.flak_reserve.iter().filter(|(s, _)| mine(**s)).map(|(s, n)| (s.to_string(), json!(n))).collect::<Map<String, Value>>(),
         "tactics": air.tactics.iter().filter(|(s, _)| mine(**s)).map(|(s, t)| (s.to_string(), json!(t))).collect::<Map<String, Value>>(),
     })
 }

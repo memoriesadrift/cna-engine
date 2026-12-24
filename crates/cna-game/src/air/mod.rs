@@ -420,6 +420,11 @@ pub enum AirOrder {
     /// How this side's fighters are allocated when they attack (45.2,
     /// 45.3): it stands until changed.
     Tactics(Tactics),
+    /// Ammunition this side's guns leave in each supply unit rather than
+    /// fire it at aircraft (46.27, 47.21): it stands until changed.
+    FlakReserve {
+        ammo: u32,
+    },
     /// What a ground crew does when the enemy comes (35.12).
     Fallback {
         sgsu: String,
@@ -787,6 +792,10 @@ pub struct AirState {
     /// Each side's choices as attacker, its own secret (45.23, 45.33).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tactics: BTreeMap<Side, Tactics>,
+    /// What each side's guns keep back from anti-aircraft fire (47.21),
+    /// its own secret.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub flak_reserve: BTreeMap<Side, u32>,
     /// Squadrons held for strategic missions this Game-Turn (41.65).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub strategic: BTreeSet<String>,
@@ -1011,6 +1020,15 @@ impl GameState {
                 self.air_mut().tactics.insert(player, *t);
                 Ok(Vec::new())
             }
+            AirOrder::FlakReserve { ammo } => {
+                let air = self.air_mut();
+                if *ammo == 0 {
+                    air.flak_reserve.remove(&player);
+                } else {
+                    air.flak_reserve.insert(player, *ammo);
+                }
+                Ok(Vec::new())
+            }
             AirOrder::Fallback { sgsu, to } => self.air_fallback(data, player, sgsu, to.as_ref()),
             AirOrder::MoveSgsu { sgsu, to } => self.air_move_sgsu(data, player, sgsu, to),
             AirOrder::Raid {
@@ -1064,7 +1082,14 @@ impl GameState {
                 }
                 match (step, order) {
                     // Standing choices: given in any step, which goes on.
-                    (_, Some(o @ (AirOrder::Tactics(_) | AirOrder::Fallback { .. }))) => {
+                    (
+                        _,
+                        Some(
+                            o @ (AirOrder::Tactics(_)
+                            | AirOrder::Fallback { .. }
+                            | AirOrder::FlakReserve { .. }),
+                        ),
+                    ) => {
                         return self.air_now(data, player, o);
                     }
                     (

@@ -371,6 +371,7 @@ pub(crate) fn build(data: &Data) -> Result<AirState> {
             pilots_lost: BTreeMap::new(),
             malta_aa: 0,
             tactics: BTreeMap::new(),
+            flak_reserve: BTreeMap::new(),
             strategic: BTreeSet::new(),
             convoys: Vec::new(),
             found: BTreeSet::new(),
