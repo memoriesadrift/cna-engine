@@ -128,9 +128,7 @@ mod tests {
                     state
                         .pieces
                         .values()
-                        .filter(|p| {
-                            p.side == s && p.location != crate::piece::Location::Eliminated
-                        })
+                        .filter(|p| p.side == s && p.location != crate::piece::Location::Eliminated)
                         .count()
                 };
                 writeln!(
@@ -162,7 +160,12 @@ mod tests {
                 }
             }
             let Some(events) = done else {
-                writeln!(log, "STUCK at {} {:?}: {refused:?}", state.clock, state.pending).unwrap();
+                writeln!(
+                    log,
+                    "STUCK at {} {:?}: {refused:?}",
+                    state.clock, state.pending
+                )
+                .unwrap();
                 break;
             };
             orders += 1;

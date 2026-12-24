@@ -53,10 +53,7 @@ impl GameState {
                 })
             }
             // 52.22: every working railroad hex is Commonwealth pipeline.
-            None => {
-                side == Side::Cw
-                    && self.cw_rail_pipeline(data).contains(hex)
-            }
+            None => side == Side::Cw && self.cw_rail_pipeline(data).contains(hex),
         };
         // 52.25: laid pipeline fed from a railway hex that is cut off
         // carries nothing.

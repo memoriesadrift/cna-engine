@@ -172,11 +172,7 @@ impl GameState {
 
     /// The counter `head` replaces, where that one is the counter the
     /// game holds: replacements are not made in play.
-    pub(crate) fn replaced_in_play<'a>(
-        &self,
-        data: &'a Data,
-        head: &UnitId,
-    ) -> Option<&'a UnitId> {
+    pub(crate) fn replaced_in_play<'a>(&self, data: &'a Data, head: &UnitId) -> Option<&'a UnitId> {
         if !self.modules.schedule_exceptions {
             return None;
         }
@@ -1128,7 +1124,12 @@ mod tests {
         let mut state = logistics_game(&data, false);
         let r = row(&data, 13, 3);
         let ids = bare(&mut state, &data, "unit:cw:5-in-hq");
-        state.logistics.lots.entry(ids[1].clone()).or_default().trucks = trucks(0, 0, 8);
+        state
+            .logistics
+            .lots
+            .entry(ids[1].clone())
+            .or_default()
+            .trucks = trucks(0, 0, 8);
         let before = cw_trucks(&state);
         check(&mut state, &data, &r, None);
         settle_and_check(&mut state, &data);

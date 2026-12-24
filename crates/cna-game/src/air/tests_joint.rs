@@ -2,7 +2,6 @@
 
 use super::tests::{conserved, data, step};
 use super::*;
-use std::collections::BTreeSet;
 use crate::event::Event;
 use crate::log::replay;
 use crate::logistics::{Consignment, Shipment, Stock, Supply, TruckPoints};
@@ -12,6 +11,7 @@ use crate::state::test_support::auto_place;
 use crate::view::{Aliases, events_for, view_for};
 use rand_chacha::ChaCha8Rng;
 use rand_core::SeedableRng;
+use std::collections::BTreeSet;
 
 fn joint() -> Modules {
     let mut m = Modules::LOGISTICS;

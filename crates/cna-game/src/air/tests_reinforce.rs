@@ -306,9 +306,7 @@ fn no_plane_lands_at_a_full_off_map_base_34_81_b() {
         .air_ref()
         .aircraft
         .values()
-        .find(|a| {
-            state.air_ref().squadrons[&a.squadron].side == Side::Cw && a.type_id != FULMAR
-        })
+        .find(|a| state.air_ref().squadrons[&a.squadron].side == Side::Cw && a.type_id != FULMAR)
         .map(|a| a.squadron.clone())
         .unwrap();
     let air = state.air_mut();

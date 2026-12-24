@@ -483,7 +483,11 @@ mod tests {
         assert!(old.iter().all(|id| !state.pieces.contains_key(id)));
         land(&data, &mut state, 76, 2);
         assert!(old.iter().all(|id| state.pieces.contains_key(id)));
-        assert!(!state.pieces.contains_key(&pid("unit:cw:32-army-tank-bde-hq")));
+        assert!(
+            !state
+                .pieces
+                .contains_key(&pid("unit:cw:32-army-tank-bde-hq"))
+        );
     }
 
     #[test]
