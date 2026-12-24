@@ -65,7 +65,7 @@ pub(crate) fn view(state: &GameState, data: &Data, viewer: Option<Side>, open: b
             json!({
                 "side": f.side, "squadron": f.squadron, "from": f.from,
                 "hex": f.to, "mission": f.mission, "night": f.night,
-                "planes": f.planes.len(),
+                "planes": f.planes.len(), "fought": f.fought,
             })
         })
         .collect();

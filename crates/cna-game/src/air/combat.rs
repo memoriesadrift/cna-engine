@@ -115,6 +115,21 @@ pub fn air_path(data: &Data, from: &HexId, to: &HexId) -> Vec<HexId> {
     path
 }
 
+/// Fighters on offensive patrol by day in each hex, by side (40.23).
+fn patrol_strength(flights: &[Flight]) -> BTreeMap<(Side, HexId), usize> {
+    let mut out = BTreeMap::new();
+    for f in flights {
+        if is_offensive(f)
+            && !f.night
+            && !f.scrambled
+            && let Some(at) = &f.to
+        {
+            *out.entry((f.side, at.clone())).or_default() += f.planes.len();
+        }
+    }
+    out
+}
+
 fn is_cap(f: &Flight) -> bool {
     matches!(
         f.mission,
@@ -400,6 +415,16 @@ impl GameState {
             }
             out
         };
+        // 39.31: whoever is in this has seen action.
+        let joined = [Side::Axis, Side::Cw].iter().all(|s| {
+            who.iter()
+                .any(|i| flights[*i].side == *s && !flights[*i].planes.is_empty())
+        });
+        if joined {
+            for &i in who {
+                flights[i].fought = true;
+            }
+        }
         let initiative = self.initiative.unwrap_or(Side::Axis);
         let axis = planes(self, flights, Side::Axis, true);
         let cw = planes(self, flights, Side::Cw, true);
@@ -475,7 +500,7 @@ impl GameState {
     /// Whether `flights[i]` may turn back from `hex` (39.35–39.37).
     fn air_may_abort(&self, data: &Data, flights: &[Flight], i: usize, hex: &HexId) -> bool {
         let f = &flights[i];
-        if is_offensive(f) {
+        if f.fought || is_offensive(f) {
             return false;
         }
         let patrols = |side: Side| {
@@ -505,6 +530,36 @@ impl GameState {
         })
     }
 
+    /// Whether `flights[i]` can only turn back from `hex` behind a fighter
+    /// screen (39.36).
+    fn air_needs_screen(&self, data: &Data, flights: &[Flight], i: usize, hex: &HexId) -> bool {
+        let f = &flights[i];
+        let best = flights
+            .iter()
+            .filter(|g| g.side != f.side && is_cap(g) && in_the_fight(g, hex))
+            .flat_map(|g| &g.planes)
+            .map(|id| self.air_type(data, *id).maneuver)
+            .max();
+        !is_cap(f)
+            && best.is_some_and(|best| {
+                f.planes.iter().any(|id| {
+                    let t = self.air_type(data, *id);
+                    t.class != AircraftClass::Fighter && t.maneuver <= best
+                })
+            })
+    }
+
+    /// Whether a mission `side` would turn back at `abort.hex` has already
+    /// been in air-to-air combat (39.31).
+    pub(super) fn air_has_fought(&self, side: Side, abort: &Abort) -> bool {
+        self.air_ref().sky.iter().flat_map(|s| &s.flights).any(|f| {
+            f.side == side
+                && f.fought
+                && f.squadron == abort.squadron
+                && in_the_fight(f, &abort.hex)
+        })
+    }
+
     /// Aborts, then air-to-air wherever it is joined (45.14). What is left
     /// goes on to its mission.
     pub(super) fn air_engagements(
@@ -522,19 +577,20 @@ impl GameState {
             }
         }
         // 40.23, 40.26: an air ZOC must be used on an enemy next door.
+        // It takes three fighters in the hex, whatever their squadrons.
+        let strength = patrol_strength(&flights);
         for i in 0..flights.len() {
             // No air zone of control by night (41.46).
-            if !is_offensive(&flights[i])
-                || flights[i].night
-                || flights[i].planes.len() < 3
-                || flights[i].scrambled
-            {
+            if !is_offensive(&flights[i]) || flights[i].night || flights[i].scrambled {
                 continue;
             }
             let Some(at) = flights[i].to.clone() else {
                 continue;
             };
             let side = flights[i].side;
+            if strength.get(&(side, at.clone())).copied().unwrap_or(0) < 3 {
+                continue;
+            }
             let enemy_at = |h: &HexId| {
                 flights
                     .iter()
@@ -553,28 +609,51 @@ impl GameState {
                 flights[i].to = Some(h);
             }
         }
-        let mut turned: BTreeSet<usize> = BTreeSet::new();
+        let mut asked = Vec::new();
         for (side, aborts) in &sky.abort {
             for abort in aborts {
-                for i in 0..flights.len() {
-                    let f = &flights[i];
-                    if f.side != *side
-                        || f.squadron != abort.squadron
-                        || !in_the_fight(f, &abort.hex)
+                for (i, f) in flights.iter().enumerate() {
+                    if f.side == *side
+                        && f.squadron == abort.squadron
+                        && in_the_fight(f, &abort.hex)
                     {
-                        continue;
-                    }
-                    let allowed = self.air_may_abort(data, &flights, i, &abort.hex);
-                    events.push(Event::Air(AirEvent::Aborted {
-                        side: *side,
-                        squadron: abort.squadron.clone(),
-                        hex: abort.hex.clone(),
-                        allowed,
-                    }));
-                    if allowed {
-                        turned.insert(i);
+                        asked.push((i, abort));
                     }
                 }
+            }
+        }
+        // The screened are judged first, then the fighters screening them.
+        asked.sort_by_key(|(i, _)| is_cap(&flights[*i]));
+        let mut turned: BTreeSet<usize> = BTreeSet::new();
+        let mut relied: BTreeSet<(Side, &HexId)> = BTreeSet::new();
+        for (i, abort) in asked {
+            let side = flights[i].side;
+            let mut allowed = self.air_may_abort(data, &flights, i, &abort.hex);
+            if allowed && self.air_needs_screen(data, &flights, i, &abort.hex) {
+                relied.insert((side, &abort.hex));
+            }
+            // 39.37: a screen that is relied on stays.
+            if allowed && is_cap(&flights[i]) && relied.contains(&(side, &abort.hex)) {
+                let patrols = |side: Side| {
+                    flights.iter().enumerate().filter(move |(_, g)| {
+                        g.side == side && is_cap(g) && in_the_fight(g, &abort.hex)
+                    })
+                };
+                let left: usize = patrols(side)
+                    .filter(|(j, _)| *j != i && !turned.contains(j))
+                    .map(|(_, g)| g.planes.len())
+                    .sum();
+                let enemy: usize = patrols(side.other()).map(|(_, g)| g.planes.len()).sum();
+                allowed = left * 4 >= enemy;
+            }
+            events.push(Event::Air(AirEvent::Aborted {
+                side,
+                squadron: abort.squadron.clone(),
+                hex: abort.hex.clone(),
+                allowed,
+            }));
+            if allowed {
+                turned.insert(i);
             }
         }
         for i in turned {
@@ -625,7 +704,7 @@ impl GameState {
     }
 
     /// The hex a flight's base stands in, if on the map.
-    fn air_base_hex(&self, f: &Flight) -> Option<HexId> {
+    pub(super) fn air_base_hex(&self, f: &Flight) -> Option<HexId> {
         self.air_ref().facilities.get(&f.from)?.at.hex().cloned()
     }
 
@@ -637,6 +716,7 @@ impl GameState {
             return Vec::new();
         };
         let mut out = BTreeSet::new();
+        let strength = patrol_strength(&sky.flights);
         let mine = sky
             .flights
             .iter()
@@ -644,7 +724,7 @@ impl GameState {
         for patrol in mine {
             let Some(at) = &patrol.to else { continue };
             let mut cover = vec![at.clone()];
-            if patrol.planes.len() >= 3 {
+            if strength.get(&(side, at.clone())).copied().unwrap_or(0) >= 3 {
                 cover.extend(data.map.neighbours(at));
             }
             for enemy in &sky.flights {
@@ -745,6 +825,7 @@ impl GameState {
                     to: Some(s.hex.clone()),
                     night: false,
                     scrambled: true,
+                    fought: false,
                 },
                 need,
             ));

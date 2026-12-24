@@ -1241,6 +1241,12 @@ impl GameState {
                         sky.respond.insert(player, answer);
                     }
                     (AirStep::Engage, Some(AirOrder::Engage { fight, abort })) => {
+                        if let Some(a) = abort.iter().find(|a| self.air_has_fought(player, a)) {
+                            return Err(Illegal::new(
+                                "39.31",
+                                format!("{} has been in combat and cannot turn back", a.squadron),
+                            ));
+                        }
                         let sky = self.air_mut().sky.as_mut().expect("missions up");
                         sky.fight.extend(fight.iter().cloned());
                         sky.abort.insert(player, abort.iter().cloned().collect());

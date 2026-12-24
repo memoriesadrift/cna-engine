@@ -38,6 +38,9 @@ pub struct Flight {
     /// Went up in answer to the enemy (40.3x).
     #[serde(default)]
     pub scrambled: bool,
+    /// Has been in air-to-air combat, so cannot be turned back (39.31).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fought: bool,
 }
 
 impl GameState {
@@ -490,6 +493,7 @@ impl GameState {
                 to: self.air_mission_hex(&s.mission),
                 night: s.night,
                 scrambled: false,
+                fought: false,
             });
         }
         let mut landing: BTreeMap<HexId, usize> = BTreeMap::new();

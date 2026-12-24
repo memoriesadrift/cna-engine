@@ -265,7 +265,12 @@ fn random_engagement(state: &GameState, rng: &mut ChaCha8Rng) -> Order {
         if pick(rng, 2) == 0 {
             fight.push(hex.clone());
         }
-        if pick(rng, 8) == 0 {
+        // 39.31: a mission that has fought is not offered.
+        let turn_back = Abort {
+            squadron: f.squadron.clone(),
+            hex: hex.clone(),
+        };
+        if !state.air_has_fought(f.side, &turn_back) && pick(rng, 8) == 0 {
             abort.push(Abort {
                 squadron: f.squadron.clone(),
                 hex,
@@ -775,6 +780,7 @@ fn a_crash_landing_accounts_for_every_plane_and_pilot_37_23() {
             to: Some(hex("C4021")),
             night: false,
             scrambled: false,
+            fought: false,
         };
         // Its base gone and nothing else in range: down it comes.
         let air = state.air_mut();

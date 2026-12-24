@@ -38,6 +38,7 @@ fn flight(state: &GameState, type_id: &str, n: usize, mission: Mission) -> Fligh
         mission,
         night: false,
         scrambled: false,
+        fought: false,
     };
     state.air_crew(data(), std::slice::from_mut(&mut f));
     f
@@ -493,4 +494,136 @@ fn a_fighter_without_a_named_pilot_has_a_zero_rated_one_34_83_40_16() {
     state.air_pilot_lost(&squadron, 0, false);
     assert_eq!(state.air_ref().pilots_of(&squadron), named);
     assert!(state.air_ref().pilots_lost.is_empty());
+}
+
+/// 39.31: once a mission has been in air-to-air combat it cannot be
+/// turned back.
+#[test]
+fn a_mission_that_has_fought_cannot_abort_39_31() {
+    let mut state = game(1);
+    let raiders = flight(&state, SM79, 6, raid());
+    let patrol = flight(&state, GLADIATOR, 3, cap(true));
+    let mut sky = Sky {
+        flights: vec![raiders.clone(), patrol.clone()],
+        ..Sky::default()
+    };
+    sky.respond.insert(
+        Side::Cw,
+        (
+            vec![Intercept {
+                squadron: patrol.squadron.clone(),
+                target: hex("D3714"),
+                at: hex("D3613"),
+            }],
+            vec![],
+        ),
+    );
+    state.air_mut().sky = Some(sky);
+    let mut events = Vec::new();
+    state.air_respond(data(), &mut events);
+    let sky = state.air_ref().sky.clone().unwrap();
+    let met = sky.flights.iter().find(|f| f.side == Side::Axis).unwrap();
+    assert!(met.fought);
+    let mut aborting = sky.clone();
+    aborting.abort.insert(
+        Side::Axis,
+        [Abort {
+            squadron: raiders.squadron.clone(),
+            hex: hex("D3714"),
+        }]
+        .into_iter()
+        .collect(),
+    );
+    events.clear();
+    state.air_engagements(data(), aborting.flights.clone(), &aborting, &mut events);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::Air(AirEvent::Aborted { allowed: false, .. })))
+    );
+    // The order itself is refused: the owner knows its planes have fought.
+    state.pending = Some(crate::state::Pending::Air {
+        step: AirStep::Engage,
+        waiting: vec![Side::Axis],
+    });
+    let order = crate::order::Order::Air(AirOrder::Engage {
+        fight: Vec::new(),
+        abort: vec![Abort {
+            squadron: raiders.squadron.clone(),
+            hex: hex("D3714"),
+        }],
+    });
+    let e = state.apply(data(), Side::Axis, order).unwrap_err();
+    assert_eq!(e.case, "39.31");
+}
+
+/// 39.37: fighters a bomber relies on as its screen may not turn back
+/// with it.
+#[test]
+fn a_screen_that_is_relied_on_may_not_abort_39_37() {
+    let mut state = game(1);
+    let flights = vec![
+        flight(&state, SM79, 6, raid()),
+        flight(&state, CR42, 3, cap(false)),
+        flight(&state, GLADIATOR, 9, cap(false)),
+    ];
+    let abort = |f: &Flight| Abort {
+        squadron: f.squadron.clone(),
+        hex: hex("D3714"),
+    };
+    let mut sky = Sky::default();
+    sky.abort.insert(
+        Side::Axis,
+        [abort(&flights[0]), abort(&flights[1])]
+            .into_iter()
+            .collect(),
+    );
+    let mut events = Vec::new();
+    state.air_engagements(data(), flights.clone(), &sky, &mut events);
+    let allowed = |squadron: &str, events: &[Event]| {
+        events.iter().any(|e| {
+            matches!(e, Event::Air(AirEvent::Aborted { squadron: s, allowed: true, .. }) if s == squadron)
+        })
+    };
+    assert!(allowed(&flights[0].squadron, &events), "{events:?}");
+    assert!(!allowed(&flights[1].squadron, &events), "{events:?}");
+    // Alone, the fighters may go if their rating allows.
+    let mut sky = Sky::default();
+    sky.abort
+        .insert(Side::Axis, [abort(&flights[1])].into_iter().collect());
+    events.clear();
+    state.air_engagements(data(), flights.clone(), &sky, &mut events);
+    assert!(allowed(&flights[1].squadron, &events), "{events:?}");
+}
+
+/// 40.23: it is three fighters on offensive patrol in the hex, however
+/// many squadrons they come from, that hold the hexes around it.
+#[test]
+fn two_small_patrols_together_hold_the_hexes_around_40_23() {
+    let mut state = game(1);
+    let data = data();
+    let raiders = flight(&state, SM79, 6, raid());
+    let base = state.air_base_hex(&raiders).unwrap();
+    let path = combat::air_path(data, &base, &hex("D3714"));
+    // A hex beside the path and not on it.
+    let beside = path[1..path.len() - 1]
+        .iter()
+        .flat_map(|h| data.map.neighbours(h))
+        .find(|h| !path.contains(h) && !data.map.adjacent(h, &hex("D3714")))
+        .unwrap();
+    let mut one = flight(&state, GLADIATOR, 2, cap(true));
+    one.to = Some(beside.clone());
+    let mut two = flight(&state, GLADIATOR, 4, cap(true));
+    two.planes.drain(..2);
+    two.to = Some(beside.clone());
+    state.air_mut().sky = Some(Sky {
+        flights: vec![raiders.clone(), one.clone()],
+        ..Sky::default()
+    });
+    assert!(state.air_intercepts(data, Side::Cw).is_empty(), "two only");
+    state.air_mut().sky = Some(Sky {
+        flights: vec![raiders, one, two],
+        ..Sky::default()
+    });
+    assert!(!state.air_intercepts(data, Side::Cw).is_empty());
 }
