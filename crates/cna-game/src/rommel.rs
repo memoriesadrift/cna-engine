@@ -434,7 +434,7 @@ mod tests {
             state.mobility(&data, p),
             cna_rules::movement::Mobility::Foot
         );
-        let (cap, case, _) = state.voluntary_cap(&foot).unwrap();
+        let (cap, case, _) = state.voluntary_cap(&data, &foot).unwrap();
         assert_eq!((cap, case), (Cp::whole(15), "8.1x"));
     }
 

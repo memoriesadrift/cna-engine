@@ -180,6 +180,11 @@ impl GameState {
             }
         };
         let pieces = &owned[..];
+        // Without water its vehicles go nowhere (52.51); a forced
+        // retreat is settled above with fuel.
+        if self.modules.logistics_game && purpose != Purpose::ForcedRetreat {
+            self.check_water_to_move(data, pieces)?;
+        }
         let _indexed = self.index_hexes();
         let mover = self.mover(data, pieces, purpose);
         let (start_in_zoc, start_flagged) = match self.start(
@@ -251,7 +256,7 @@ impl GameState {
             Purpose::Move => pieces
                 .iter()
                 .filter_map(|id| {
-                    self.voluntary_cap(id)
+                    self.voluntary_cap(data, id)
                         .map(|(cap, _, _)| cap.saturating_sub(self.pieces[id].cp_own_half()))
                 })
                 .min(),

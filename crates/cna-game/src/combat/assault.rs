@@ -303,7 +303,18 @@ impl GameState {
     fn raw_sum(&self, data: &Data, commits: &[Commit], kind: Kind) -> u32 {
         commits
             .iter()
-            .map(|c| self.raw_points(data, &self.pieces[&c.piece], kind, c.points))
+            .map(|c| {
+                let raw = self.raw_points(data, &self.pieces[&c.piece], kind, c.points);
+                // Without water a unit defends at half (52.51, 52.52).
+                if kind == Kind::Defence
+                    && self.phasing() != Some(self.pieces[&c.piece].side)
+                    && self.without_water(data, &c.piece)
+                {
+                    raw.div_ceil(2)
+                } else {
+                    raw
+                }
+            })
             .sum()
     }
 
@@ -1228,7 +1239,7 @@ impl GameState {
                     level: p.cohesion.level,
                 });
             }
-            self.charge_assault_cp(&attackers, target, probe, false, &mut events);
+            self.charge_assault_cp(data, &attackers, target, probe, false, &mut events);
             self.spend_ammo(owed, &mut events);
             self.order_retreat(
                 other,
@@ -1353,7 +1364,7 @@ impl GameState {
                             column: column_for(&data.close_assault, basic).to_owned(),
                         },
                     );
-                    self.charge_assault_cp(&attackers, target, probe, false, &mut events);
+                    self.charge_assault_cp(data, &attackers, target, probe, false, &mut events);
                     return Ok(events);
                 }
             }
@@ -1601,7 +1612,7 @@ impl GameState {
                 column: column.clone(),
             },
         );
-        self.charge_assault_cp(&attackers, target, probe, adjusted <= -4, &mut events);
+        self.charge_assault_cp(data, &attackers, target, probe, adjusted <= -4, &mut events);
 
         // 15.18: what an overwhelmed parenthesised defence has left after
         // a result of 20 % or worse is captured by the survivors.
@@ -1725,7 +1736,7 @@ impl GameState {
         for c in attackers {
             self.victory_rp(&c.piece);
         }
-        self.charge_assault_cp(attackers, target, probe, false, events);
+        self.charge_assault_cp(data, attackers, target, probe, false, events);
         let from = attackers.iter().map(|c| c.hex.clone()).collect();
         self.retreat_lone_rommel(target, 0, from, events);
     }
@@ -1973,6 +1984,7 @@ impl GameState {
     /// though 15.9x's "no CP at all" could be read as 0.
     fn charge_assault_cp(
         &mut self,
+        data: &Data,
         attackers: &[Commit],
         target: &HexId,
         probe: bool,
@@ -1981,8 +1993,8 @@ impl GameState {
     ) {
         let hexes: BTreeSet<HexId> = attackers.iter().map(|c| c.hex.clone()).collect();
         let attack = if probe { Cp::whole(2) } else { PHASING_CEILING };
-        for h in hexes {
-            self.charge_combat_hex(&h, attack, events);
+        for h in &hexes {
+            self.charge_combat_hex(h, attack, events);
         }
         let defend = if probe {
             Cp::whole(2)
@@ -1990,6 +2002,16 @@ impl GameState {
             NON_PHASING_CEILING
         };
         self.charge_combat_hex(target, defend, events);
+        // Vehicles that fought have used CPA (52.42).
+        if self.modules.logistics_game {
+            let fought: Vec<PieceId> = self
+                .pieces
+                .values()
+                .filter(|p| p.hex().is_some_and(|h| h == target || hexes.contains(h)))
+                .map(|p| p.id.clone())
+                .collect();
+            self.water_wheels(data, &fought);
+        }
         if bad {
             self.refund_combat_hex(target, BAD_ATTACK_REFUND, events);
         }

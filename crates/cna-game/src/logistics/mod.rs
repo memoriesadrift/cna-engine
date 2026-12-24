@@ -10,11 +10,13 @@ mod setup;
 #[cfg(test)]
 mod tests;
 mod trucks;
+mod water;
 mod wrecks;
 
 pub(crate) use ammo::Action;
 pub(crate) use fuel::FuelDraw;
 pub(crate) use setup::refusals;
+pub use water::{Water, Well};
 pub use wrecks::TruckWreck;
 
 use crate::data::Data;
@@ -191,6 +193,13 @@ pub struct Logistics {
     /// Hexes each side has rolled for trucks this phase (22.23).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub repair_rolled: BTreeSet<(Side, HexId)>,
+    /// Water drunk, thirst, and the wells (52.x).
+    #[serde(default, skip_serializing_if = "water_is_empty")]
+    pub water: Water,
+}
+
+fn water_is_empty(w: &Water) -> bool {
+    *w == Water::default()
 }
 
 impl Logistics {
@@ -246,6 +255,9 @@ pub(crate) fn redact(
         if let Some(m) = l.get_mut(key).and_then(|m| m.as_object_mut()) {
             m.retain(|id, _| !enemy_piece(id));
         }
+    }
+    if let Some(w) = l.get_mut("water") {
+        water::redact(w, enemy_piece, enemies);
     }
     // Markers show where trucks stand, not what they are or carry.
     if let Some(w) = l.get_mut("wrecks").and_then(|w| w.as_object_mut()) {
@@ -402,7 +414,9 @@ impl GameState {
         let p = &self.pieces[by];
         let at = p.location.clone();
         let mut out = Vec::new();
-        if self.is_base(data, p.side, &at) {
+        if self.is_base(data, p.side, &at)
+            || what == Supply::Water && self.unlimited_water(data, p.side, &at)
+        {
             out.push(Source::Base);
         }
         out.extend(self.dumps_at(p.side, &at).into_iter().map(Source::Dump));
@@ -499,6 +513,7 @@ impl GameState {
         for id in new {
             self.fill(data, &id);
         }
+        self.settle_water(data);
     }
 
     /// Whether an armoured or reconnaissance unit has no fuel in its
@@ -528,6 +543,12 @@ impl GameState {
         ids: impl Iterator<Item = PieceId>,
     ) -> Result<(), crate::event::Illegal> {
         for id in ids {
+            if self.without_water(data, &id) {
+                return Err(crate::event::Illegal::new(
+                    "52.5",
+                    format!("{id} has no water: it may not assault, only defend"),
+                ));
+            }
             if self.stalled(data, &id) {
                 return Err(crate::event::Illegal::new(
                     "49.4",

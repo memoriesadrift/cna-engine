@@ -346,6 +346,10 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         | E::TrucksBrokeDown { piece, .. }
         | E::TrucksAbandoned { piece, .. }
         | E::TrucksRecovered { piece, .. }
+        | E::Thirst { piece }
+        | E::WellDrawn { piece, .. }
+        | E::WellPoisoned { piece, .. }
+        | E::WellSweetened { piece, .. }
         | E::DumpBuilt { piece, .. }
         | E::BrokeDown { piece, .. }
         | E::TanksDestroyed { piece, .. }

@@ -5,6 +5,7 @@
 //! enemy-controlled hex rolls on its own (`GameState::spot_raiders`).
 
 use crate::clock::{Phase, Segment};
+use crate::data::Data;
 use crate::event::{Event, Illegal};
 use crate::piece::{Location, PieceId, PieceKind};
 use crate::raiders::SPOTTING_DIE;
@@ -66,7 +67,12 @@ impl GameState {
     /// `Order::TrySpot` (27.43–27.44). Every refusal is about what the
     /// mover already knows, so none tells it where a raider is: a unit
     /// never told of one is refused before anything else is looked at.
-    pub(crate) fn try_spot(&mut self, player: Side, id: &PieceId) -> Result<Vec<Event>, Illegal> {
+    pub(crate) fn try_spot(
+        &mut self,
+        data: &Data,
+        player: Side,
+        id: &PieceId,
+    ) -> Result<Vec<Event>, Illegal> {
         let bad = |why: String| Illegal::new("27.44", why);
         // Only the phasing player acts in its movement segment (5.2), and
         // chances are cleared as phase G ends; they do outlast the
@@ -87,7 +93,7 @@ impl GameState {
                 "{id} has left {hex}: a try is made where the raider was announced"
             )));
         }
-        if let Some((cap, case, why)) = self.voluntary_cap(id)
+        if let Some((cap, case, why)) = self.voluntary_cap(data, id)
             && p.cp_own_half() + Cp::whole(TRY_CP) > cap
         {
             return Err(Illegal::new(

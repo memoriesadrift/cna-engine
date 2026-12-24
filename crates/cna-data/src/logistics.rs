@@ -88,6 +88,47 @@ pub struct LogisticsTables {
     pub trucks: TruckRows,
     pub dumps: DumpCapacity,
     pub demolition: Demolition,
+    pub wells: Wells,
+}
+
+/// What one draw of a village or bir well gives for each die (52.7), and
+/// the poisoning table (52.8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Wells {
+    /// Water Points and whether a second die tests depletion, by die - 1.
+    pub village: [(u32, bool); 6],
+    pub bir: [(u32, bool); 6],
+    pub depleted_on: u8,
+    pub poison: Attempt,
+    pub sweeten: Attempt,
+}
+
+/// A well-poisoning or sweetening attempt: its CP cost, and the highest
+/// die that succeeds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Attempt {
+    pub cp: u32,
+    pub success_up_to: u8,
+}
+
+#[derive(Deserialize)]
+struct RawWell {
+    source: String,
+    results: Vec<RawDraw>,
+}
+
+#[derive(Deserialize)]
+struct RawDraw {
+    die: u8,
+    points: u32,
+    depletion_check: bool,
+}
+
+#[derive(Deserialize)]
+struct RawAttempt {
+    attempt: String,
+    cp: u32,
+    success_on: Vec<u8>,
 }
 
 #[derive(Deserialize)]
@@ -179,6 +220,34 @@ impl LogisticsTables {
             .map(|r| (r.die, r.percent))
             .collect();
         demolition.sort_unstable();
+        let wells: Vec<RawWell> = rows(src, "water-availability")?;
+        let well = |name: &str| -> Result<[(u32, bool); 6]> {
+            let w = wells
+                .iter()
+                .find(|w| w.source == name)
+                .with_context(|| format!("water-availability: no {name} row"))?;
+            let mut out = [(0, false); 6];
+            for d in 1..=6u8 {
+                let r = w
+                    .results
+                    .iter()
+                    .find(|r| r.die == d)
+                    .with_context(|| format!("water-availability: {name} has no die {d}"))?;
+                out[usize::from(d - 1)] = (r.points, r.depletion_check);
+            }
+            Ok(out)
+        };
+        let attempts: Vec<RawAttempt> = rows(src, "well-poisoning")?;
+        let attempt = |name: &str| -> Result<Attempt> {
+            let a = attempts
+                .iter()
+                .find(|a| a.attempt == name)
+                .with_context(|| format!("well-poisoning: no {name} row"))?;
+            Ok(Attempt {
+                cp: a.cp,
+                success_up_to: a.success_on.iter().copied().max().unwrap_or(0),
+            })
+        };
         Ok(LogisticsTables {
             ammo: AmmoRates {
                 barrage: rate("barrage", None)?,
@@ -199,6 +268,13 @@ impl LogisticsTables {
                 non_dump: dump("non-dump")?,
             },
             demolition: Demolition(demolition),
+            wells: Wells {
+                village: well("town")?,
+                bir: well("bir")?,
+                depleted_on: 1,
+                poison: attempt("poison")?,
+                sweeten: attempt("sweeten")?,
+            },
         })
     }
 }
@@ -222,5 +298,8 @@ mod tests {
         assert_eq!(t.demolition.percent(-1), 0);
         assert_eq!(t.demolition.percent(7), 100);
         assert_eq!(t.demolition.percent(12), 100);
+        assert_eq!(t.wells.village[4], (350, true));
+        assert_eq!(t.wells.bir[2], (150, false));
+        assert_eq!((t.wells.sweeten.cp, t.wells.sweeten.success_up_to), (5, 3));
     }
 }

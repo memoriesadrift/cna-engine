@@ -71,6 +71,12 @@ pub enum Order {
         blower: PieceId,
         dump: PieceId,
     },
+    /// Logistics Game: `piece` draws the well in its hex (52.13).
+    DrawWater { piece: PieceId },
+    /// Logistics Game: `piece` tries to poison it (52.16).
+    PoisonWell { piece: PieceId },
+    /// Logistics Game: `piece` tries to sweeten it (52.17).
+    SweetenWell { piece: PieceId },
     /// Set-up, Logistics Game: what `piece`'s first-line trucks start
     /// with, in place of what they hold (59.45).
     LoadTrucks {

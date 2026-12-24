@@ -4,7 +4,7 @@ use super::{Source, Stock, Supply, TruckPoints};
 use crate::data::Data;
 use crate::event::Event;
 use crate::order::Order;
-use crate::piece::{PieceId, PieceKind};
+use crate::piece::{Location, PieceId, PieceKind};
 use crate::state::{GameState, Modules};
 use cna_data::cp::Cp;
 use cna_data::scenario::Side;
@@ -1026,4 +1026,212 @@ fn only_light_trucks_count_extra_breakdown_off_the_road_54_2() {
     let mut events = Vec::new();
     state.collect_breakdown(&data, std::slice::from_ref(&id), &from, &to, &mut events);
     assert!(state.logistics.light_halves[&id] >= 2);
+}
+
+/// A foot unit of `side` on the map, with no dump or trucks to draw on.
+fn walker(data: &Data, state: &mut GameState, side: Side) -> PieceId {
+    let id = state
+        .pieces
+        .values()
+        .find(|p| {
+            p.side == side
+                && p.hex().is_some()
+                && state.foot_water(data, p) > 0
+                && p.toe > 2
+                && state.base_cpa(p) == Some(10)
+                && !state.unlimited_water(data, side, &p.location)
+        })
+        .expect("a unit on foot in the open")
+        .id
+        .clone();
+    pour_away(state, &id);
+    state.logistics.water.drunk.remove(&id);
+    id
+}
+
+/// Empties every store of water `id` could draw on, the books kept.
+fn pour_away(state: &mut GameState, id: &PieceId) {
+    let at = state.pieces[id].location.clone();
+    let side = state.pieces[id].side;
+    let mut gone = 0;
+    for d in state.dumps_at(side, &at) {
+        gone += std::mem::take(&mut state.logistics.dumps.get_mut(&d).unwrap().water);
+    }
+    for c in state.carriers_at(side, &at, Supply::Water) {
+        gone += std::mem::take(&mut state.logistics.lots.get_mut(&c).unwrap().cargo.water);
+    }
+    state.ledger_mut(side).lost.water += gone;
+}
+
+#[test]
+fn a_thirsty_battalion_loses_a_point_each_stage_after_the_first_52_53() {
+    let data = data();
+    let mut state = placed(&data);
+    let id = walker(&data, &mut state, Side::Axis);
+    state.logistics.water.open = true;
+    state.logistics.water.thirst.clear();
+    let toe = state.pieces[&id].toe;
+    let mut events = Vec::new();
+    state.water_new_stage(&data, &mut events);
+    assert_eq!(state.pieces[&id].toe, toe, "the first stage is grace");
+    state.water_new_stage(&data, &mut events);
+    assert_eq!(state.pieces[&id].toe, toe - 1);
+    state.water_new_stage(&data, &mut events);
+    assert_eq!(state.pieces[&id].toe, toe - 2);
+}
+
+#[test]
+fn a_dry_battalion_may_not_exceed_its_cpa_and_water_ends_that_52_52() {
+    let data = data();
+    let mut state = placed(&data);
+    let id = walker(&data, &mut state, Side::Axis);
+    assert!(state.parched(&data, &id));
+    assert!(state.without_water(&data, &id));
+    let (cap, case, _) = state.voluntary_cap(&data, &id).unwrap();
+    assert_eq!(case, "52.52");
+    assert_eq!(Some(cap.floor()), state.cpa(&state.pieces[&id]));
+    let err = state
+        .check_fuelled_attackers(&data, std::iter::once(id.clone()))
+        .unwrap_err();
+    assert_eq!(err.case, "52.5");
+    // Water arrives in the hex and is drunk at once (R-062).
+    let at = state.pieces[&id].location.clone();
+    let lot = state.logistics.lots.entry(id.clone()).or_default();
+    lot.cargo.water += 2;
+    state.ledger_mut(Side::Axis).received.water += 2;
+    assert_eq!(state.pieces[&id].location, at);
+    state.settle_water(&data);
+    assert!(!state.parched(&data, &id));
+    state.check_logistics(&data).unwrap();
+}
+
+#[test]
+fn vehicles_without_water_may_not_move_52_51() {
+    let data = data();
+    let mut state = placed(&data);
+    let id = state
+        .pieces
+        .values()
+        .find(|p| {
+            p.hex().is_some()
+                && p.toe > 0
+                && state.vehicle_rate(&data, p) > 0
+                && !state.unlimited_water(&data, p.side, &p.location)
+        })
+        .unwrap()
+        .id
+        .clone();
+    pour_away(&mut state, &id);
+    state.logistics.water.wheels.remove(&id);
+    let err = state
+        .check_water_to_move(&data, std::slice::from_ref(&id))
+        .unwrap_err();
+    assert_eq!(err.case, "52.51");
+    state.weather = crate::state::Weather::Hot;
+    let p = &state.pieces[&id];
+    assert_eq!(
+        state.wheel_water(&data, p),
+        2 * (p.toe + state.truck_points(&id).total())
+    );
+}
+
+/// A piece of the side to act moved to a well, its CP unspent.
+fn at_a_well(data: &Data, state: &mut GameState) -> (PieceId, cna_data::map::HexId) {
+    let side = state.to_act().unwrap();
+    let hex = data
+        .map
+        .hexes()
+        .find(|h| {
+            h.settlement == Some(cna_data::map::Settlement::Bir)
+                && !state.unlimited_water(data, side, &Location::Hex(h.id.clone()))
+        })
+        .expect("a bir")
+        .id
+        .clone();
+    let id = a_convoy(state, side);
+    state.pieces.get_mut(&id).unwrap().location = Location::Hex(hex.clone());
+    state.pieces.get_mut(&id).unwrap().cp_spent = Cp::ZERO;
+    (id, hex)
+}
+
+#[test]
+fn a_well_is_drawn_once_a_stage_and_its_water_kept_r_020() {
+    let data = data();
+    let mut state = organisation(&data);
+    let side = state.to_act().unwrap();
+    let (id, hex) = at_a_well(&data, &mut state);
+    // Empty trucks take what comes up.
+    let old = std::mem::take(&mut state.logistics.lots.get_mut(&id).unwrap().cargo);
+    state.ledger_mut(side).lost.add(old);
+    let events = state
+        .apply(&data, side, Order::DrawWater { piece: id.clone() })
+        .unwrap();
+    let points = events
+        .iter()
+        .find_map(|e| match e {
+            Event::WellDrawn { points, .. } => Some(*points),
+            _ => None,
+        })
+        .unwrap();
+    assert!([50, 100, 150, 200, 300, 400].contains(&points));
+    assert!(state.logistics.lots[&id].cargo.water > 0);
+    assert_eq!(state.pieces[&id].cp_spent, Cp::whole(1));
+    let again = state.apply(&data, side, Order::DrawWater { piece: id });
+    assert_eq!(again.unwrap_err().case, "52.13");
+    assert_eq!(state.logistics.water.wells[&hex].drawn, Some(side));
+    state.check_logistics(&data).unwrap();
+}
+
+#[test]
+fn a_poisoned_well_is_found_out_by_drawing_it_52_14() {
+    let data = data();
+    let mut state = organisation(&data);
+    let side = state.to_act().unwrap();
+    let (id, hex) = at_a_well(&data, &mut state);
+    state.logistics.water.wells.insert(
+        hex.clone(),
+        super::Well {
+            poisoned: true,
+            known: [side.other()].into(),
+            ..Default::default()
+        },
+    );
+    let mine = crate::view::view_for(
+        &state,
+        &data,
+        &crate::view::Aliases::new([9; 32]),
+        Some(side),
+        false,
+    )
+    .unwrap();
+    assert!(mine["logistics"]["water"]["wells"][hex.to_string()].is_null());
+    let sweeten = Order::SweetenWell { piece: id.clone() };
+    let err = state
+        .clone()
+        .apply(&data, side, sweeten.clone())
+        .unwrap_err();
+    assert_eq!(err.case, "52.17");
+    let events = state
+        .apply(&data, side, Order::DrawWater { piece: id.clone() })
+        .unwrap();
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::WellDrawn { points: 0, .. }))
+    );
+    assert!(state.logistics.water.wells[&hex].known.contains(&side));
+    let mine = crate::view::view_for(
+        &state,
+        &data,
+        &crate::view::Aliases::new([9; 32]),
+        Some(side),
+        false,
+    )
+    .unwrap();
+    assert_eq!(
+        mine["logistics"]["water"]["wells"][hex.to_string()]["poisoned"],
+        true
+    );
+    state.apply(&data, side, sweeten).unwrap();
+    assert_eq!(state.pieces[&id].cp_spent, Cp::whole(6));
 }

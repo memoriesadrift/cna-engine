@@ -160,6 +160,7 @@ impl GameState {
                     self.count_construction(data, events);
                     self.clear_blockship(data, events);
                     self.train(data, events);
+                    self.water_new_stage(data, events);
                     self.start_stage();
                     if clock.stage == 1 {
                         self.roll_rommel_recall(data, events);
@@ -420,5 +421,6 @@ impl GameState {
         events.push(Event::WeatherSet {
             weather: self.weather.clone(),
         });
+        self.rain_on_wells(data);
     }
 }

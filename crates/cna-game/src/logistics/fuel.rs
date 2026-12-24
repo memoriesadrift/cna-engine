@@ -200,8 +200,9 @@ impl GameState {
         let movers: Vec<&Piece> = pieces
             .iter()
             .map(|id| &self.pieces[id])
-            .filter(|p| self.fuel_per_block(data, p) > 0)
+            .filter(|p| self.fuel_per_block(data, p) > 0 || self.wheel_water(data, p) > 0)
             .collect();
+        self.check_water_to_move(data, pieces)?;
         let owed: Vec<(PieceId, u32)> = movers
             .iter()
             .map(|p| (p.id.clone(), self.logistics_fuel_due(data, p, total)))
@@ -274,9 +275,6 @@ impl GameState {
                 owed.push((id.clone(), amount));
             }
         }
-        if owed.is_empty() {
-            return;
-        }
         // Stand the whole stack where it drew, to read that hex's
         // sources, its own trucks among them.
         let now: Vec<(PieceId, Location)> = movers
@@ -291,6 +289,9 @@ impl GameState {
             .collect();
         let named = movers.first().and_then(|(_, d)| d.named.clone());
         let plan = self.plan_draws(data, &owed, named.as_ref());
+        let ids: Vec<PieceId> = movers.iter().map(|(id, _)| id.clone()).collect();
+        // Their water too is drawn where they started (52.42).
+        self.water_wheels(data, &ids);
         for (id, location) in now {
             self.pieces.get_mut(&id).expect("a mover").location = location;
         }

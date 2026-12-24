@@ -371,6 +371,28 @@ pub enum Event {
         hex: cna_data::map::HexId,
         trucks: crate::logistics::TruckPoints,
     },
+    /// Logistics Game: a unit on foot loses a TOE point to thirst (52.53).
+    Thirst {
+        piece: PieceId,
+    },
+    /// Logistics Game: a well drawn, giving `points` (52.13).
+    WellDrawn {
+        piece: PieceId,
+        hex: cna_data::map::HexId,
+        points: u32,
+    },
+    /// Logistics Game: an attempt to poison a well (52.16).
+    WellPoisoned {
+        piece: PieceId,
+        hex: cna_data::map::HexId,
+        success: bool,
+    },
+    /// Logistics Game: an attempt to sweeten one (52.17).
+    WellSweetened {
+        piece: PieceId,
+        hex: cna_data::map::HexId,
+        success: bool,
+    },
     /// Logistics Game: `percent` of a dump was blown up (54.17).
     DumpBlown {
         piece: PieceId,

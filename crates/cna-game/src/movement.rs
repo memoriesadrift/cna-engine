@@ -889,7 +889,7 @@ impl GameState {
         self.raider_cap(pieces, total)?;
         for id in pieces {
             let p = &self.pieces[id];
-            if let Some((cap, case, why)) = self.voluntary_cap(id)
+            if let Some((cap, case, why)) = self.voluntary_cap(data, id)
                 && p.cp_own_half() + total > cap
             {
                 return Err(Illegal::new(

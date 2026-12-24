@@ -237,6 +237,7 @@ impl GameState {
                         let around = data.map.neighbours(from);
                         let (anti_armour_targets, close_assault_targets) = if phasing
                             && !self.stalled(data, id)
+                            && !self.without_water(data, id)
                         {
                             (
                                 around

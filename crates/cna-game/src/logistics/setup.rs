@@ -61,13 +61,7 @@ impl GameState {
         }
         let lots: Vec<PieceId> = self.logistics.lots.keys().cloned().collect();
         for id in lots {
-            // 59.45: trucks may start loaded, free, with anything. Half
-            // ammunition and half fuel unless the owner loads otherwise.
-            let cargo = Stock {
-                ammo: self.cargo_capacity(data, &id, Supply::Ammo) / 2,
-                fuel: self.cargo_capacity(data, &id, Supply::Fuel) / 2,
-                ..Stock::default()
-            };
+            let cargo = self.starting_load(data, &id);
             self.load_free(&id, cargo);
         }
         let units: Vec<PieceId> = self
@@ -79,6 +73,39 @@ impl GameState {
         for id in units {
             self.fill(data, &id);
         }
+    }
+
+    /// 59.45: trucks may start loaded, free, with anything. Unless the
+    /// owner loads otherwise, a unit's carry water for three stages and a
+    /// turn's stores, and the rest of their room is halved between
+    /// ammunition and fuel; a convoy's is quartered among the four.
+    fn starting_load(&self, data: &Data, id: &PieceId) -> Stock {
+        let p = &self.pieces[id];
+        let mut load = Stock::default();
+        let mut free = 1.0;
+        for (what, want) in [
+            (
+                Supply::Water,
+                (self.foot_water(data, p) + self.wheel_water(data, p)) * 3,
+            ),
+            (Supply::Stores, p.toe * 4),
+        ] {
+            let cap = self.cargo_capacity(data, id, what);
+            let n = if Self::holds_supply(p) {
+                want.min(cap / 3)
+            } else {
+                cap / 4
+            };
+            *load.get_mut(what) = n;
+            if cap > 0 {
+                free -= f64::from(n) / f64::from(cap);
+            }
+        }
+        for what in [Supply::Ammo, Supply::Fuel] {
+            let cap = self.cargo_capacity(data, id, what);
+            *load.get_mut(what) = (f64::from(cap) * free / 2.0).floor() as u32;
+        }
+        load
     }
 
     /// Deals a deployment's truck points one at a time round its units,

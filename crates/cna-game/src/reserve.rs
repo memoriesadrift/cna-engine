@@ -8,6 +8,7 @@
 //! `Piece::released`.
 
 use crate::clock::{Phase, Segment};
+use crate::data::Data;
 use crate::event::{Event, Illegal};
 use crate::piece::{PieceId, PieceKind, Reserve};
 use crate::state::GameState;
@@ -150,7 +151,31 @@ impl GameState {
     /// The most a piece may spend voluntarily in its own half this stage
     /// (8.1x, 18.2x), with the case that says so; none for a motorised
     /// unit under no reserve limit.
-    pub(crate) fn voluntary_cap(&self, id: &PieceId) -> Option<(Cp, &'static str, &'static str)> {
+    pub(crate) fn voluntary_cap(
+        &self,
+        data: &Data,
+        id: &PieceId,
+    ) -> Option<(Cp, &'static str, &'static str)> {
+        let cap = self.organic_cap(id);
+        let Some(supply) = self.supply_cap(data, id) else {
+            return cap;
+        };
+        Some(match cap {
+            Some(c) if c.0 <= supply.0 => c,
+            _ => supply,
+        })
+    }
+
+    /// The limit want of water puts on a unit (52.52).
+    fn supply_cap(&self, data: &Data, id: &PieceId) -> Option<(Cp, &'static str, &'static str)> {
+        if !self.parched(data, id) {
+            return None;
+        }
+        let cpa = Cp::whole(self.cpa(&self.pieces[id])?);
+        Some((cpa, "52.52", "without water it may not exceed its CPA"))
+    }
+
+    fn organic_cap(&self, id: &PieceId) -> Option<(Cp, &'static str, &'static str)> {
         let p = &self.pieces[id];
         let cpa = self.cpa(p)?;
         let own = self.base_cpa(p)?;
@@ -421,7 +446,7 @@ mod tests {
             }]
         );
         assert_eq!(
-            state.voluntary_cap(&pid("unit:cw:7-med")),
+            state.voluntary_cap(&data, &pid("unit:cw:7-med")),
             Some((
                 Cp::whole(10),
                 "18.2x",
@@ -454,7 +479,7 @@ mod tests {
             .unwrap();
         // 18.24: half the CPA rounded down, but 5 for leg infantry.
         assert_eq!(
-            state.voluntary_cap(&rnf),
+            state.voluntary_cap(&data, &rnf),
             Some((
                 Cp::whole(5),
                 "18.2x",

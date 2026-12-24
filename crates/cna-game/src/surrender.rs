@@ -118,14 +118,19 @@ impl GameState {
     /// The unit in `into` that accepts (17.54): the first of the enemy's
     /// combat units there that can spend the CP. Its cohesion and CP are
     /// its owner's secret (3.61), so no offer looks at them.
-    fn surrender_acceptor(&self, side: Side, into: &HexId) -> Result<PieceId, Illegal> {
+    fn surrender_acceptor(
+        &self,
+        data: &Data,
+        side: Side,
+        into: &HexId,
+    ) -> Result<PieceId, Illegal> {
         self.pieces_at(into)
             .into_iter()
             .filter(|p| p.side != side && self.is_combatant(p))
             .find(|p| {
                 !p.cohesion.collapsed(&self.ruleset)
                     && self
-                        .voluntary_cap(&p.id)
+                        .voluntary_cap(data, &p.id)
                         .is_none_or(|(cap, _, _)| p.cp_spent + Cp::whole(ACCEPT_CP) <= cap)
             })
             .map(|p| p.id.clone())
@@ -186,7 +191,7 @@ impl GameState {
             ));
         }
         self.surrender_into(data, player, hex, into)?;
-        let captor_piece = self.surrender_acceptor(player, into)?;
+        let captor_piece = self.surrender_acceptor(data, player, into)?;
         let captor = player.other();
         let mut events = Vec::new();
         if destroy {

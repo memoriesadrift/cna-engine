@@ -11,9 +11,9 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-016 | interpretive: when a Tank Delivery Squadron moves |
 | R-017 | interpretive: what a Tank Delivery Squadron may do in combat and retreat |
 | R-019 | interpretive: the fleet's western limit; a map question, not one of numbers. Applied as decided: no station west of hex row xx29 on sheet B (`cna-game::fleet`) |
-| R-020 | needs the Logistics Game (§47–58) restated in cna |
-| R-021 | needs the Logistics Game (§47–58) restated in cna |
-| R-022 | needs the Logistics Game (§47–58) restated in cna |
+| R-020 | as decided, with `logistics_game` on: one draw of a village or bir well a stage, depleted or not (`cna-game::logistics::water`) |
+| R-021 | as decided, with `logistics_game` on: one unit a stage may try to sweeten a well |
+| R-022 | as decided, with `logistics_game` on: guns are vehicles for water; units on foot follow the infantry rule |
 | R-025 | Logistics Game (§48–58): not in the engine yet |
 | R-026 | Logistics Game (§48–58): not in the engine yet |
 | R-027 | Logistics Game (§48–58): port efficiency; not in the engine yet |
@@ -30,7 +30,7 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-053 | Logistics Game (§48–58): not in the engine yet |
 | R-060 | Logistics Game (§48–58): not in the engine yet |
 | R-061 | Logistics Game (§48–58): not in the engine yet |
-| R-062 | Logistics Game (§48–58): not in the engine yet |
+| R-062 | as decided, with `logistics_game` on: water is deducted as soon as the unit has it in its hex in the stage |
 | R-070 | Logistics Game (§48–58): not in the engine yet |
 | R-071 | Logistics Game (§48–58): not in the engine yet |
 | R-072 | Logistics Game (§48–58): not in the engine yet |
@@ -277,12 +277,17 @@ and by convoy; building, capturing and blowing up dumps (54.1x, R-018),
 including by a unit retreating before assault (54.14); truck breakdown and
 field repair (21.2x-21.5x, 22.23); trucks abandoned in a salt marsh and
 their recovery (53.3x); capture of convoys, of a surrendering unit's trucks
-and of broken-down trucks (32.56, 21.5x, 50.16, 51.16).
+and of broken-down trucks (32.56, 21.5x, 50.16, 51.16); water (52): a
+point a stage for each unit on foot, a point for each vehicle or gun TOE
+point and truck point in a stage it uses CPA, doubled in hot weather;
+drinking from the hex; what going without costs (52.51-52.53); village and
+bir wells with their draws, secret depletion, rain, poisoning and
+sweetening (R-020, R-021, R-022, R-062).
 
 Not played, though the rules ask for it:
 
-- stores and water (51, 52): carried, held and spent only on building a
-  dump; units never need them;
+- stores (51): carried, held and spent only on building a dump; units
+  never need them;
 - anti-aircraft ammunition (no Air Game);
 - naval convoys, ports, production and replenishment (55-58): nothing new
   arrives;
@@ -306,6 +311,19 @@ Not played, though the rules ask for it:
   taken as 20 hexes;
 - a captured dump's fuel and water pass whole; only ammunition (a third,
   50.16) and stores (half, 51.16) are cut.
+
+Not played of water: pipelines other than the Commonwealth's working
+railway (52.2x); water evaporation; vehicles that only fire (barrage,
+anti-armour) are not charged their point, those that move or are in a
+close assault are; a well's poisoned or depleted state is found out only by
+drawing; water is drawn to units, the hex's dump and the drawer's side's
+trucks there, the rest lost.
+
+Readings taken for water (not rulings in cna): a unit on foot drinks as
+infantry whatever its type, one that lists no vehicle; motorcycles drink as
+vehicles, camels as men on foot; piped water (cities, oases, the boxes,
+the railway) costs no CP; a drawn well gives the other side nothing that
+stage and says no more; a truck with no water holds the unit that has it.
 
 Readings taken for trucks (not rulings in cna): a stack's trucks reading the
 same breakdown column roll once together (21.34); light trucks read apart

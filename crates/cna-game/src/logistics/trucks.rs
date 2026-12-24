@@ -139,7 +139,12 @@ impl GameState {
         }
         let at = self.own_at(player, to, case)?.location.clone();
         let origin = match from {
-            Source::Base if self.is_base(data, player, &at) => None,
+            Source::Base
+                if self.is_base(data, player, &at)
+                    || supply == Supply::Water && self.unlimited_water(data, player, &at) =>
+            {
+                None
+            }
             Source::Dump(id) if self.logistics.dumps.contains_key(id) => Some(id.clone()),
             Source::Trucks(id) if self.logistics.lots.contains_key(id) => Some(id.clone()),
             Source::Base => {
