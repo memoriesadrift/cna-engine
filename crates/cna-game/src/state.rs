@@ -339,6 +339,10 @@ pub struct Modules {
     /// railways (24.5–24.8, 36.x, 52.24, 12.53).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub works_in_play: bool,
+    /// No more than five unattached companies or batteries of no
+    /// stacking value in a hex outside a major city (9.25).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub small_units: bool,
     /// The Logistics Game (48.0): supply points held by units, trucks and
     /// dumps in place of §32's supply units. Never with
     /// `abstract_supply`, and not in [`Modules::ALL`]: it is unfinished.
@@ -400,6 +404,7 @@ impl Modules {
         voluntary_surrender: true,
         production: true,
         works_in_play: true,
+        small_units: true,
         tank_delivery: true,
         logistics_game: false,
         // Unfinished: a game opts in (`--air`).
