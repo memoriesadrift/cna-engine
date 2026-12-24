@@ -19,7 +19,7 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-027 | as decided, with `logistics_game` on: Tobruk starts at level 2 of 5 (`cna-game::logistics::ports`) |
 | R-030 | Logistics Game (§48–58): not in the engine yet |
 | R-031 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): one air phase an OpStage in place of the air segments of the land sequence; the Air Game is otherwise partly built. It cannot yet be combined with `logistics_game` |
-| R-032 | as decided for the abstract convoy attack, with `logistics_game` on: made once as the Game-Turn opens (the engine's convoy bombing segment); fleet strikes as under §32 |
+| R-032 | as decided for the abstract convoy attack, with `logistics_game` on: made once as the Game-Turn opens (the engine's convoy bombing segment); fleet strikes as under §32; with `air_game` on it is not made at all (see *The two games together*) |
 | R-040 | as decided, with `logistics_game` on: the per-turn loss takes its share of fuel in tanks too, the hot-weather loss does not (`cna-game::logistics::stores`) |
 | R-041 | as decided, with `logistics_game` on: each segment's movement is priced on its own, a part block of five CP rounded up once (`cna-game::logistics::fuel`) |
 | R-042 | as decided, with `logistics_game` on: 9% for the Commonwealth from September 1940 to August 1941 in place of 6%, rounded down holder by holder, the hot-weather 5% on top for both sides; nothing is at sea to exempt |
@@ -39,7 +39,7 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-081 | as decided in effect, with `logistics_game` on: only tonnage is modelled; truck points pass by convoy (row below), troops and replacement points do not |
 | R-082 | as decided, with `logistics_game` on: Tobruk's three lost levels are blocked levels, cleared by engineers |
 | R-083 | as decided, with `logistics_game` on: the printed costs |
-| R-090 | as decided, with `logistics_game` on: three-quarters of convoy fuel lost on landing, rounded up |
+| R-090 | as decided, with `logistics_game` on and `air_game` off: three-quarters of convoy fuel lost on landing, rounded up |
 | R-091 | not applied: in the one scenario built (Graziani's Offensive) the printed set-up lists the air facilities' trucks and 59.61 drops them, which is what 58.41 asks for; taking another 10% would count it twice |
 | R-092 | as decided, with `logistics_game` on (`cna-game::logistics::ports::truck_losses`); Graziani's Offensive starts too early in the chart to lose any |
 | R-093 | as decided, with `logistics_game` on: supplies stand for supply units, and truck points aboard lose the same share; no replacement points sail |
@@ -157,9 +157,9 @@ rulings*). Each names where it is enforced.
 | R-169 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): aircraft are keyed by the `aircraft_id` cna gives each scenario row |
 | R-170 | Air Game (§33–47): not in the engine yet; Mission 7 (spec PR #161) reads Crusader's second-line Blenheim IV F by its `chart` key |
 | R-171 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): as decided for bombing and strafing supply units; unattached and supply-carrying motorisation points are trucks in convoy. No combat unit holds first-line trucks, so there is nothing for 47.5's first-line case to hit |
-| R-172 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): ports are targets and their lost levels and mines recorded; nothing reads them, and there is no water pipeline to bomb |
-| R-173 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): an SGSU pays no upkeep |
-| R-174 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): a refit costs no stores |
+| R-172 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): ports are targets and their lost levels and mines recorded. Only with `logistics_game` too does anything read them (port capacity, 55.18, 55.27). There is no water pipeline to bomb |
+| R-173 | with `air_game` and without `logistics_game`: an SGSU pays no upkeep. With both, it pays 35.14's |
+| R-174 | with `air_game` and without `logistics_game`: a refit costs no stores. With both, 38.36's Store Point |
 | R-176 | with the `parent_shifts` module on (new games): a shift in a unit's OA `shifts` is made in its month or never (`Order::ShiftParent`; Organisation row) |
 | R-177 | built as option 1 with the `halftracks` module (new games), under §32's motorisation points; the full game's truck points are not (Trucks, halftracks and mounted infantry row) |
 | R-178 | applied as decided with the `dummy_tanks` module on (new games): `Order::PlaceDummyTank` in phase C costs no stores and needs no supply unit; the engine models no stores, so it costs nothing with `abstract_supply` off either (Dummy tank formations row) |
@@ -181,7 +181,7 @@ mission, and the engine neither models nor approximates them.
 | Dummy tank formations (16.4) | with the `dummy_tanks` module on (in `Modules::ALL`; `--without dummy-tanks` turns it off), `Order::PlaceDummyTank` notes one in phase C (the engine's construction segment, as for `Order::Build`) in a hex holding a combat unit of the player's (its formation, the engine's reading of "formation": its own combat units in the hex) and no Italian combat unit or HQ of its side (16.43's "even a mixed one"); three per player at once and one per hex (16.43), at no cost (R-178; `cna-game::dummy_tanks`). It has no counter, so it is no piece: `GameState.dummy_tanks` holds each side's hexes, its owner's secret (`view_for`, `events_for`). It dies, publicly (`DummyTankExposed`), when its hex is close-assaulted (16.44) or takes the enemy's anti-armour fire and holds no real armour once the fire's losses are in (16.45, which covers "after losing all of it"); a hex whose only armour was a dummy frees no points for close assault under 14.23. Left with no friendly combat unit in its hex (the units moved off, retreated or died), it is gone, seen only by its owner: CPA 0 means it cannot follow them. Not built: carrying a real tank battalion's identity (16.41) and its reports to a patrol (the engine makes the defender's patrol choices and never describes a dummy; Patrols row); the Logistics Game's 10 stores (not built); the browser marks no dummy on the map |
 | Prisoners (28.0) beyond points, guards and the march | surrenders and 15.89 rolls make prisoner points that the captor marches in phase H to Alexandria or Cairo, or the Axis to A2802 and on, off the map, to the Tripolitania box three phase Hs later (R-132), where they leave play (`cna-game::prisoners`). Guards are points detailed from infantry TOE in phase C or the owner's phase H, a guard to five on the march, one to a camp standing still; the unguarded escape at the end of the captor's phase H (`cna-game::guards`). Not built: guards as counters that fight and react (28.21: 0/1, CPA 10), so a hex of prisoners and guards with no captor's combat unit is freed by any enemy combat unit entering it, the guards taken; escapees walking toward friends and losing 10 % a waterless stage (28.25), so they wait where they got away until an enemy entering recaptures them; the month's delay before escapees return as replacement points (they leave play, tallied in `escaped`); liberation by retreat or advance after combat (only moves and reactions free or recapture); the three-hex shift at surrender; feeding stores (Logistics Game); trucks carrying them. 15.89's points count as prisoners, guns and tanks included, unless the `captured_equipment` module is on (R-152's row) |
 | Captured equipment (28.3) | built for surrenders, the 15.89 captured share and captured wrecks once repaired (R-152's row) |
-| Supply dumps (24.9) | under abstract supply none are built (R-131); the Logistics Game, which keeps them, is not built |
+| Supply dumps (24.9) | under abstract supply none are built (R-131); the Logistics Game builds and keeps them (54.1x) |
 | Advance after combat | none, as SPI 10.24 says. With the `land_combat` module on (new games), a combat unit may, in its side's next movement segment, move from one enemy ZOC into an adjacent hex the enemy vacated through combat, retreat before assault or reaction, paying the step's CP (`GameState.vacated`, `advance_open`); a hex the enemy enters again is no longer vacated. Without it no ZOC-to-ZOC move is made. With the `zoc_terrain_cost` module on (new games), any step into an enemy ZOC pays its terrain and hexside (8.31), the ZOC adding nothing (10.22); off, it costs no CP |
 | Morale, surrender and other close-assault cases (6.27, 15.18, 15.34, 15.82, 15.95, 17.23, 17.25, 17.26, 32.21) | built with the `land_combat` module on (new games): the Surrender column and 17.26's exceptions (read for either side as the enemy's raw offence against the unit's own raw defence), both sides surrendering (no assault, no CP, ammunition spent, both Engaged), the ±3 cap, tied largest formations averaged, major cities ignoring retreats, a one-hex 15.82 retreat having to leave the adjacent hex (longer ones end *n* hexes from the enemy; with the `full_retreat` module on, new games, a retreat of *n* also ends *n* hexes from where it began, so it cannot be met by one step or by wandering, each hex short costing 10 %, and a stack no path takes the whole way may stop short or stand whatever R-012 says; 15.29 and 10.36 retreats are read the same way. "Hexes moved" is the straight distance from the starting hex; 15.82's path of least resistance toward a dump or city is not enforced), a parenthesised-only defence overrun at 3:1, a one-hex retreat from an enemy terrain bars assaulting (resolved as 10.36's is: no stopping short, surrender with no way out), all-recce probes losing 10 percentage points less, and ammunition budgeted hex by hex at assignment (a unit assaulting two hexes pays for each). Not built: 15.17's option for the losing player to put up to 25 % of losses on parenthesised-rated units stacked with combat units (they take none). Without the module, as before (a Surrender cell reads −4) |
 | Arrivals off the map, rail rest, a captured HQ (8.86, 8.73, 3.36) | built with the `land_gaps` module on (new games): a unit landed at Tunis or Tripoli may move in the stage it arrives (8.86 as corrected in 2021); a unit that rode the railway earns neither the rest RP nor a victory's that stage (8.73); an HQ with no TOE captured in a ZOC is one Prisoner Point, standing with a captor unit next to it |
@@ -329,14 +329,37 @@ it. What a game with it on does not do:
 | Simultaneous sealed answers | the phasing side's sealed answer is taken first; the other side's view never holds it |
 | More than one server process | the game registry lives in one process; a second would not see the first's live streams |
 
+## The two games together (`air_game` with `logistics_game`, unfinished)
+
+Every part of §47 is off and §48-59 takes its place. Played: each plane's fuel
+(34.17, 38.21); a point of Ammunition a squadron armed, one a bomber load (38.43,
+38.44), fighters paying their bomb load at take-off; a Store Point a refit attempt
+(38.36) and a Store and a Fuel Point a strafed plane's repair (45.62); ground crews'
+stores, fuel and water, a crew left short refitting nothing (35.14); anti-aircraft
+ammunition by the firing TOE point (50.14); the scenario's air facility trucks and
+supplies (59.52, 59.61); bombs and strafing on the dumps and truck points themselves
+(41.32, 41.35); reconnaissance, bombing and the ships' flak on the Logistics convoys,
+losses taken from each cargo (41.65-41.67, 56.16); port levels lost to bombs and mines
+laid in ports, swept by engineers (55.18, 55.27); no rail run over bombed line (41.38).
+None of §58 is used: no abstract convoy attack, fuel loss, truck loss or air facility
+levy, and no R-032 `convoy_strike`.
+
+Readings (not rulings in cna): the supplies listed for "each" facility are put in each,
+otherwise shared by SGSU count; a ground crew draws from the dumps in its hex and the
+first-line trucks of units there, not from unattached convoys' loads; a refit attempt
+stands for the SGSU's "repair"; the flak reserve (47.21) is kept in each source; the
+convoy weight reconnaissance reports is rounded up to 500 tons (the chart for 42.53 is
+not in the data).
+
+Not built: air transport of supply points (the counterpart of 47.35; an aircraft takes
+no dump or truck load); flak suppression over convoy lanes; bombing Tripoli and Tunisia
+(41.8); the SGSU's own first-line trucks (35.15); damage to the water pipeline.
+
 ## The Logistics Game (`logistics_game`, unfinished)
 
-It cannot yet be played with the Air Game (`air_game`): the two are not joined, and a
-new game asking for both is refused.
-
-Off by default and never with `abstract_supply` (48.0). Built for Graziani's
-Offensive alone; other scenarios, and the modules `campaign_victory`, `unattached_motorisation`, `returning_transport` and
-`scenario_arrivals`, are refused with it.
+Off by default and never with `abstract_supply` (48.0). Built for every scenario but
+Operation Brevity; see *Logistics Game, scenarios* for what each lacks. It can be played
+with the Air Game (below, *The two games together*).
 
 Played: stores (51), eaten at the start of each Game-Turn from the hex,
 the longest unfed first: 4 a TOE point, 1 for HQs and engineers, half
@@ -399,7 +422,7 @@ coastal and tactical shipping (58.1 forbids them).
 
 Not played, though the rules ask for it:
 
-- anti-aircraft ammunition (no Air Game);
+- anti-aircraft ammunition without the Air Game;
 - replacements, trucks and replacement points by convoy (56.23, 56.24),
   and so the 10% of arriving trucks withheld (58.43): no production or
   replacement pool is built;

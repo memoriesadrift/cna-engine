@@ -128,12 +128,16 @@ impl GameState {
             }
             Ok(Site::Hex(hex.clone()))
         };
+        let joint = self.air_joint();
         let enemy_in = |hex: &HexId, supply: bool| {
             self.pieces.values().any(|p| {
                 p.side != side
                     && !p.hidden
                     && p.hex() == Some(hex)
-                    && if supply {
+                    && if supply && joint {
+                        // 41.35: a dump, not the trucks standing by it.
+                        matches!(p.kind, PieceKind::Dump | PieceKind::DummyDump)
+                    } else if supply {
                         p.kind.is_supply()
                     } else {
                         p.kind == PieceKind::Combat
@@ -410,15 +414,16 @@ impl GameState {
                 .take(s.count as usize)
                 .collect();
             if (picks.len() as u32) < s.count {
-                return Err(refuse(
-                    "41.14",
-                    format!(
-                        "{}: only {} planes at {} can fly that",
-                        s.squadron,
-                        picks.len(),
-                        s.from
-                    ),
-                ));
+                let mut why = format!(
+                    "{}: only {} planes at {} can fly that",
+                    s.squadron,
+                    picks.len(),
+                    s.from
+                );
+                if self.air_joint() {
+                    why.push_str(&self.air_shortage(data, side, &s.from));
+                }
+                return Err(refuse("41.14", why));
             }
             let distance = self
                 .air_reach(data, &f.at, &target, &s.mission)
@@ -496,6 +501,9 @@ impl GameState {
                 fought: false,
             });
         }
+        if self.air_joint() {
+            self.air_check_loads(data, side, &flights)?;
+        }
         let mut landing: BTreeMap<HexId, usize> = BTreeMap::new();
         for (unit, (to, planes)) in &carried {
             let p = &self.pieces[*unit];
@@ -553,7 +561,7 @@ impl GameState {
             }
         }
         for f in &flights {
-            self.air_take_off(f);
+            self.air_take_off(data, f);
         }
         self.air_crew(data, &mut flights);
         for f in &flights {

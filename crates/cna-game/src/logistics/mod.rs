@@ -34,6 +34,7 @@ pub(crate) use ammo::Action;
 pub(crate) use fuel::FuelDraw;
 pub(crate) use holding::holding_test;
 pub use ports::{Allowance, Closure, Consignment, Sea, Shipment};
+pub(crate) use ports::{port_at, proportional, weight};
 pub use railway::RAIL_TONS;
 pub(crate) use setup::{pool_dumps, refusals, share_of};
 pub use shipping::{Ship, ShipAt};

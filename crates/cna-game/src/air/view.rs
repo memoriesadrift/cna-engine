@@ -104,7 +104,34 @@ pub(crate) fn view(state: &GameState, data: &Data, viewer: Option<Side>, open: b
         .collect();
     let intercepts = viewer.map_or_else(Vec::new, |v| state.air_intercepts(data, v));
     let unconfirmed: BTreeSet<Side> = air.unconfirmed.clone();
+    // With the Logistics Game, what each of the viewer's facilities holds
+    // and, for the Axis, what its convoys carry.
+    let joint = state.air_joint();
+    let mut stocks: Map<String, Value> = Map::new();
+    if joint {
+        for side in [Side::Axis, Side::Cw].into_iter().filter(|s| mine(*s)) {
+            stocks.extend(state.air_stock_view(data, side));
+        }
+    }
+    let at_sea: Vec<Value> = if joint && mine(Side::Axis) {
+        state
+            .air_lanes_at_sea()
+            .into_iter()
+            .map(|lane| json!({"lane": lane, "tons": state.air_convoy_tons(data, lane)}))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let unsupplied: Vec<&String> = air
+        .unsupplied
+        .iter()
+        .filter(|id| air.sgsus.get(*id).is_some_and(|g| mine(g.side)))
+        .collect();
     json!({
+        "joint": joint,
+        "stocks": stocks,
+        "at_sea": at_sea,
+        "unsupplied": unsupplied,
         "facilities": facilities,
         "squadrons": squadrons,
         "sgsus": sgsus,

@@ -11,6 +11,7 @@ mod effects;
 mod flak;
 pub mod flight;
 mod ground;
+mod joint;
 mod maintenance;
 mod malta;
 mod mission;
@@ -21,13 +22,15 @@ pub(crate) mod view;
 
 mod mediterranean;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 mod tests_ashore;
 #[cfg(test)]
 mod tests_combat;
 #[cfg(test)]
 mod tests_ground;
+#[cfg(test)]
+mod tests_joint;
 #[cfg(test)]
 mod tests_reinforce;
 #[cfg(test)]
@@ -40,6 +43,7 @@ mod tests_strategic;
 pub use combat::{Abort, Intercept, Scramble, Sky, air_path};
 pub use effects::PinLevel;
 pub use ground::Port;
+pub use joint::FacilityStores;
 pub use malta::Raid;
 pub use strategic::{Convoy, DEPOT_AMMO, DEPOT_FUEL, lane_distance};
 
@@ -68,22 +72,17 @@ pub const SUPPORTED_SCENARIOS: [&str; 9] = [
     "campaign-game",
 ];
 
-/// Refuses `air_game` where it is not built: without `abstract_supply`
-/// (§47 is what stands in for the Logistics Game, 33.0), or in any other
-/// scenario.
+/// Refuses `air_game` where it is not built: without a supply system
+/// (§47's `abstract_supply`, or the Logistics Game it stands in for,
+/// 33.0), or in a scenario with no air set-up.
 pub(crate) fn check_modules(data: &Data, modules: Modules) -> anyhow::Result<()> {
     if !modules.air_game {
         return Ok(());
     }
     anyhow::ensure!(
-        !modules.logistics_game,
-        "air_game and logistics_game cannot be played together yet: the Air Game is built on \
-         abstract logistics (§47) and is not joined to the Logistics Game's dumps, trucks and \
-         convoys; turn one of them off"
-    );
-    anyhow::ensure!(
-        modules.abstract_supply,
-        "33.0: air_game is played with abstract logistics (§47) and needs abstract_supply"
+        modules.abstract_supply || modules.logistics_game,
+        "33.0: air_game is played with abstract logistics (§47), which needs abstract_supply, \
+         or with the Logistics Game"
     );
     anyhow::ensure!(
         SUPPORTED_SCENARIOS.contains(&data.slug()),
@@ -733,6 +732,44 @@ pub enum AirEvent {
         planes: u32,
         pilots: u32,
     },
+    /// Supplies a ground crew or facility used (36.17, 38.x).
+    Drawn {
+        side: Side,
+        facility: String,
+        stock: crate::logistics::Stock,
+    },
+    /// A ground crew left short (35.14).
+    Unsupplied {
+        side: Side,
+        sgsu: String,
+    },
+    /// Truck Points destroyed from the air (41.32).
+    TrucksDestroyed {
+        side: Side,
+        piece: PieceId,
+        points: u32,
+    },
+    /// A convoy's own anti-aircraft fire (56.16); `side` fired.
+    ConvoyFlak {
+        side: Side,
+        lane: u8,
+        destroyed: u32,
+        aborted: u32,
+    },
+    /// The tonnage a successful reconnaissance finds (42.53), the
+    /// scout's side's only.
+    ConvoyWeighed {
+        side: Side,
+        lane: u8,
+        tons: u32,
+    },
+    /// What the Axis lost of a tonnage convoy (41.67).
+    ConvoyCargoLost {
+        side: Side,
+        lane: u8,
+        stock: crate::logistics::Stock,
+        trucks: crate::logistics::TruckPoints,
+    },
     /// Motorisation points landed (47.53).
     Motorised {
         side: Side,
@@ -771,6 +808,12 @@ impl AirEvent {
             | AirEvent::ConvoyStruck { side, .. }
             | AirEvent::ConvoyLost { side, .. }
             | AirEvent::Motorised { side, .. }
+            | AirEvent::ConvoyFlak { side, .. }
+            | AirEvent::Drawn { side, .. }
+            | AirEvent::Unsupplied { side, .. }
+            | AirEvent::TrucksDestroyed { side, .. }
+            | AirEvent::ConvoyWeighed { side, .. }
+            | AirEvent::ConvoyCargoLost { side, .. }
             | AirEvent::Reinforced { side, .. }
             | AirEvent::SgsuArrived { side, .. }
             | AirEvent::PilotArrived { side, .. }
@@ -802,6 +845,7 @@ impl AirEvent {
                 | AirEvent::Flak { .. }
                 | AirEvent::Scouted { .. }
                 | AirEvent::ConvoyStruck { .. }
+                | AirEvent::ConvoyFlak { .. }
                 | AirEvent::MaltaRaided { .. }
                 | AirEvent::MaltaFlak { .. }
         )
@@ -908,6 +952,18 @@ pub struct AirState {
     /// This Game-Turn's raid on Malta, the Axis's secret until flown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raid: Option<Raid>,
+    /// Air facility supplies and trucks still to be placed (59.52).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stores_due: Vec<joint::FacilityStores>,
+    /// Ground crews left short of their own supplies (35.14).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub unsupplied: BTreeSet<String>,
+    /// Ground crews yet to draw this Game-Turn's Store Point.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub stores_owed: BTreeSet<String>,
+    /// The strategic air stage waits for the Axis's convoy plan (48.0).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub strategic_due: bool,
     /// How often each availability level has been used (44.24).
     #[serde(default, skip_serializing_if = "unused")]
     pub levels_used: [u8; 4],
@@ -1164,6 +1220,7 @@ impl GameState {
                     count,
                 }) => self.air_pilots(data, player, from, to, *rating, *count)?,
                 None => {
+                    self.air_place_stores(data, player);
                     self.air_mut().unconfirmed.remove(&player);
                     events.push(Event::Air(AirEvent::SetUpConfirmed { side: player }));
                     events.extend(self.advance_set_up(data));

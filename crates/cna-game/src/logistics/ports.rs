@@ -198,7 +198,7 @@ fn less(a: Stock, b: Stock) -> Stock {
 
 /// `lose` shared among holdings in proportion to their sizes, the odd
 /// points to the largest remainders (58.42, R-092).
-pub(super) fn proportional(sizes: &[u32], lose: u32) -> Vec<u32> {
+pub(crate) fn proportional(sizes: &[u32], lose: u32) -> Vec<u32> {
     let of: u32 = sizes.iter().sum();
     if of == 0 {
         return vec![0; sizes.len()];
@@ -224,7 +224,16 @@ impl GameState {
             .get(port)
             .copied()
             .unwrap_or_default();
-        max.saturating_sub(c.blocked + c.mines)
+        let bombed: u32 = self.air.as_ref().map_or(0, |a| {
+            a.ports
+                .iter()
+                .filter(|(hex, _)| {
+                    port_at(data, &Location::Hex((*hex).clone())).as_deref() == Some(port)
+                })
+                .map(|(_, p)| p.lost)
+                .sum()
+        });
+        max.saturating_sub(c.blocked + c.mines + bombed)
     }
 
     /// The tonnage a port passes in an OpStage at its level, rounded up to
@@ -329,8 +338,12 @@ impl GameState {
         self.note_ports(data);
         self.roll_for_bizerta(data, events);
         self.cancel_captured_lanes(data, events);
-        self.bomb_cargo(data, events);
-        self.truck_losses(data, events);
+        // 58 stands in for the Air Game: with it, convoys are bombed by
+        // its missions and trucks from the air.
+        if !self.modules.air_game {
+            self.bomb_cargo(data, events);
+            self.truck_losses(data, events);
+        }
         let first = turn == 1 && data.scenario.start.game_turn == 1;
         // 60.37, R-097: before play, Game-Turns 1 and 2 under the first
         // month's letter.
@@ -440,7 +453,7 @@ impl GameState {
     }
 
     /// The tons `trucks` take aboard, in 24ths (56.24, 54.5).
-    fn truck_weight(data: &Data, trucks: TruckPoints) -> u64 {
+    pub(crate) fn truck_weight(data: &Data, trucks: TruckPoints) -> u64 {
         data.shipping
             .axis_trucks
             .iter()
@@ -925,7 +938,13 @@ impl GameState {
         }
         self.handle_cargo(&port, Side::Axis, Self::truck_weight(data, ashore));
         let sizes = [ashore.light, ashore.medium, ashore.heavy];
-        let gone = proportional(&sizes, ashore.total().div_ceil(10));
+        // 58.43, likewise only without the Air Game.
+        let tenth = if self.modules.air_game {
+            0
+        } else {
+            ashore.total().div_ceil(10)
+        };
+        let gone = proportional(&sizes, tenth);
         let lost = TruckPoints {
             light: gone[0],
             medium: gone[1],
@@ -998,7 +1017,13 @@ impl GameState {
     /// fuel at once out of them, rounding the loss up (58.3, R-090).
     fn land(&mut self, data: &Data, port: &str, ashore: Stock, events: &mut Vec<Event>) {
         let dump = self.port_dump(data, Side::Axis, port);
-        let fuel_lost = (u64::from(ashore.fuel) * 3).div_ceil(4) as u32;
+        // 58.3 is the fuel the abstracted air takes: none with the Air
+        // Game, which draws its own.
+        let fuel_lost = if self.modules.air_game {
+            0
+        } else {
+            (u64::from(ashore.fuel) * 3).div_ceil(4) as u32
+        };
         let mut kept = ashore;
         kept.fuel -= fuel_lost;
         self.handle_cargo(port, Side::Axis, weight(data, ashore));

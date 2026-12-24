@@ -115,6 +115,12 @@ impl GameState {
         }
     }
 
+    /// Gives a new lot its default starting load, free (59.45).
+    pub(crate) fn load_start(&mut self, data: &Data, id: &PieceId) {
+        let cargo = self.starting_load(data, id);
+        self.load_free(id, cargo);
+    }
+
     /// 59.45: trucks may start loaded, free, with anything. Unless the
     /// owner loads otherwise, a unit's carry water for three stages and a
     /// turn's stores, and the rest of their room is halved between

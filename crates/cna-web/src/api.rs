@@ -57,6 +57,13 @@ impl Game {
         Game::with_modules(slug, seed, modules)
     }
 
+    /// The Logistics Game with the Air Game, both unfinished.
+    pub fn joint(slug: &str, seed: u64) -> Result<Game> {
+        let mut modules = Modules::LOGISTICS;
+        modules.air_game = true;
+        Game::with_modules(slug, seed, modules)
+    }
+
     /// `new` with the rules modules named.
     pub fn with_modules(slug: &str, seed: u64, modules: Modules) -> Result<Game> {
         let data = data(slug)?;

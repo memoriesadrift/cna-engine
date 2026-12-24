@@ -892,6 +892,7 @@ impl GameState {
         state.check_weapons(data)?;
         if modules.logistics_game {
             state.set_up_logistics(data, &setup);
+            state.air_keep_stores(&setup);
         }
         state.air_opening_rolls(data);
         state.place_blockship(data)?;
@@ -964,6 +965,7 @@ impl GameState {
         self.drop_orphan_dummy_tanks(&mut events);
         self.tighten_limits(data, turn, &mut events);
         self.air_after_order(data, &mut events);
+        self.air_open_due(data, &mut events);
         self.record_control(&events);
         self.settle_logistics(data, &mut events);
         self.log.push(LoggedOrder { player, order });

@@ -11,6 +11,7 @@ use super::{AirEvent, AirState, BombTarget, Mission, Site, StrafeTarget, mission
 use crate::construction::Item;
 use crate::data::Data;
 use crate::event::{Event, Illegal};
+use crate::piece::Location;
 use crate::piece::PieceId;
 use crate::state::GameState;
 use crate::zoc::Zoc;
@@ -181,7 +182,16 @@ impl GameState {
             let die = self.rng.d6();
             let mined = u32::from(die) <= need;
             if mined {
-                self.air_mut().ports.entry(hex.clone()).or_default().mines += 1;
+                // With the Logistics Game the mine lies in its port, to
+                // be swept by its engineers (55.27).
+                let joint = self
+                    .air_joint()
+                    .then(|| crate::logistics::port_at(data, &Location::Hex(hex.clone())))
+                    .flatten();
+                match joint {
+                    Some(port) => self.logistics.sea.closures.entry(port).or_default().mines += 1,
+                    None => self.air_mut().ports.entry(hex.clone()).or_default().mines += 1,
+                }
             }
             events.push(Event::Air(AirEvent::Bombed {
                 side,

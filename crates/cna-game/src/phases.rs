@@ -40,6 +40,7 @@ impl GameState {
         self.allow_set_up_overfills(data);
         self.advance(data, &mut events);
         self.open_pre_play_convoys(data, &mut events);
+        self.air_open_due(data, &mut events);
         events
     }
 
@@ -169,11 +170,17 @@ impl GameState {
                         self.roll_rommel_recall(data, events);
                         self.naval_convoy_stage(data, events);
                     }
+                    self.air_upkeep(data, events);
                     self.mark_rommel_escort(data);
                     self.determine_initiative(data, events);
                     events.push(Event::PhaseStarted { clock });
                     if clock.stage == 1 {
-                        self.open_strategic(data, events);
+                        // 48.0: after the convoy plan, if one is asked.
+                        if self.air_joint() {
+                            self.air_mut().strategic_due = true;
+                        } else {
+                            self.open_strategic(data, events);
+                        }
                     }
                     return;
                 }

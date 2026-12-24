@@ -7,6 +7,7 @@
 use super::{AirEvent, AirOrder, AirState, Condition, Site};
 use crate::data::Data;
 use crate::event::{Event, Illegal};
+use crate::logistics::{Stock, Supply};
 use crate::piece::{PieceId, PieceKind};
 use crate::state::GameState;
 use cna_data::air::AircraftClass;
@@ -152,6 +153,8 @@ impl GameState {
             .sgsus
             .iter()
             .filter(|(_, g)| g.side == s.side && g.facility == facility)
+            // 35.14: a crew left short repairs nothing.
+            .filter(|(id, _)| service != Service::Refit || !air.unsupplied.contains(*id))
             .map(|(id, g)| {
                 let done = match service {
                     Service::Refuel => g.refuelled,
@@ -180,8 +183,10 @@ impl GameState {
         data: &Data,
         squadron: &str,
         service: Service,
+        short: &mut Option<Illegal>,
         events: &mut Vec<Event>,
     ) -> bool {
+        let joint = self.air_joint();
         let s = &self.air_ref().squadrons[squadron];
         let (side, nation) = (s.side, s.nation);
         if service == Service::Refit && (s.refit_tried || !self.air_refit_open(side)) {
@@ -210,14 +215,43 @@ impl GameState {
                 continue;
             }
             let Some((sgsu, left)) = self.air_hand(squadron, &facility, service) else {
+                if joint && service == Service::Refit && !self.air_can_repair(&facility) {
+                    *short = Some(Illegal::new(
+                        "35.14",
+                        format!("no ground crew at {facility} has its fuel, water and stores"),
+                    ));
+                }
                 continue;
             };
-            let Some(source) = self.air_source(data, &facility, side, fuel, ammo) else {
-                continue;
+            // With the Logistics Game the charge is per plane, and is
+            // drawn once the planes are picked.
+            let source = if joint {
+                None
+            } else {
+                match self.air_source(data, &facility, side, fuel, ammo) {
+                    Some(s) => Some(s),
+                    None => continue,
+                }
             };
             planes.truncate(left as usize);
+            if joint {
+                let at = self.air_ref().facilities[&facility].at.clone();
+                match self.air_charge(data, side, &at, service, &planes) {
+                    Ok((chosen, cost)) => {
+                        planes = chosen;
+                        self.air_consume(data, side, &facility, &at, cost, events);
+                    }
+                    Err((case, what)) => {
+                        *short = Some(Illegal::new(
+                            case,
+                            format!("{facility} has not the {what} for {squadron}"),
+                        ));
+                        continue;
+                    }
+                }
+            }
             let presented = planes.len() as u32;
-            if let Source::Unit(id) = source
+            if let Some(Source::Unit(id)) = source
                 && fuel + ammo > 0
             {
                 let load = self
@@ -316,15 +350,18 @@ impl GameState {
                     .map(|(id, _)| id.clone())
                     .collect();
                 let mut done = false;
+                let mut short = None;
                 for id in &mine {
                     for service in [Service::Refuel, Service::Arm, Service::Refit] {
-                        done |= self.air_service(data, id, service, events);
+                        done |= self.air_service(data, id, service, &mut short, events);
                     }
                 }
                 return if done {
                     Ok(())
                 } else {
-                    Err(Illegal::new("38.0", "there is nothing left to maintain"))
+                    Err(short.unwrap_or_else(|| {
+                        Illegal::new("38.0", "there is nothing left to maintain")
+                    }))
                 };
             }
             _ => return Err(Illegal::new("38.0", "maintain, or pass")),
@@ -337,14 +374,92 @@ impl GameState {
         {
             return Err(Illegal::new("38.0", "not a squadron of yours"));
         }
-        if self.air_service(data, squadron, service, events) {
+        let mut short = None;
+        if self.air_service(data, squadron, service, &mut short, events) {
             Ok(())
+        } else if let Some(why) = short {
+            Err(why)
         } else {
             Err(Illegal::new(
                 "38.0",
                 "nothing to do: no plane wants it, or no SGSU, capacity or supply can give it",
             ))
         }
+    }
+
+    /// What `service` for `planes` costs at `at` with the Logistics Game,
+    /// and which of them it covers; else the case and what is short.
+    /// Fuel is each plane's consumption (34.17, 38.21); arming is a point
+    /// for the squadron's guns (38.43) and one for each bomber's load
+    /// (38.44, 38.47); a refit attempt is a Store Point (38.36).
+    fn air_charge(
+        &self,
+        data: &Data,
+        side: Side,
+        at: &Site,
+        service: Service,
+        planes: &[u32],
+    ) -> Result<(Vec<u32>, Stock), (&'static str, String)> {
+        let mut cost = Stock::default();
+        let chosen = match service {
+            Service::Refuel => {
+                let held = self.air_stock(data, side, at, Supply::Fuel);
+                let chosen: Vec<u32> = planes
+                    .iter()
+                    .copied()
+                    .take_while(|id| {
+                        let next = cost.fuel + self.air_type(data, *id).fuel;
+                        let fits = next <= held;
+                        if fits {
+                            cost.fuel = next;
+                        }
+                        fits
+                    })
+                    .collect();
+                if chosen.is_empty() {
+                    let need = self.air_type(data, planes[0]).fuel;
+                    return Err((
+                        "38.24",
+                        format!("{need} Fuel Points a plane (it holds {held})"),
+                    ));
+                }
+                chosen
+            }
+            Service::Arm => {
+                let held = self.air_stock(data, side, at, Supply::Ammo);
+                let mut spare = held.saturating_sub(1);
+                let mut loads = 0;
+                let chosen: Vec<u32> = planes
+                    .iter()
+                    .copied()
+                    .filter(|id| {
+                        let t = self.air_type(data, *id);
+                        if t.class != AircraftClass::Bomber || t.bomb.max(t.torpedo) == 0 {
+                            return true;
+                        }
+                        let fits = spare > 0;
+                        if fits {
+                            spare -= 1;
+                            loads += 1;
+                        }
+                        fits
+                    })
+                    .collect();
+                if held == 0 || chosen.is_empty() {
+                    return Err(("38.42", format!("Ammunition Points (it holds {held})")));
+                }
+                cost.ammo = 1 + loads;
+                chosen
+            }
+            Service::Refit => {
+                if self.air_stock(data, side, at, Supply::Stores) == 0 {
+                    return Err(("38.36", "Store Point a refit takes".to_owned()));
+                }
+                cost.stores = 1;
+                planes.to_vec()
+            }
+        };
+        Ok((chosen, cost))
     }
 
     /// 38.37: in a sandstorm hex a fifth of the refitted planes on the

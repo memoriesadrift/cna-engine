@@ -135,6 +135,12 @@ impl GameState {
         {
             return Err(Illegal::new("54.31", "the enemy cuts the line"));
         }
+        // 41.38: nor does a train pass where bombs have broken it.
+        if let Some(air) = &self.air
+            && line[lo..=hi].iter().any(|h| air.rail_cut.contains(h))
+        {
+            return Err(Illegal::new("54.31", "bombing has cut the line"));
+        }
         let way = if b > a { RailWay::East } else { RailWay::West };
         if self.rail_runs.contains(&way) {
             return Err(Illegal::new(

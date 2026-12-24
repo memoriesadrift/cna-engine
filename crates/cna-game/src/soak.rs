@@ -749,6 +749,11 @@ mod tests {
                         answer_pending(data, &mut state, &mut rng, &mut faults);
                     }
                 }
+                // Random orders in the air, the Air Game's steps.
+                if matches!(state.pending, Some(Pending::Air { .. })) {
+                    crate::air::tests::step(&mut state, &mut rng);
+                    continue;
+                }
                 let order = match &state.pending {
                     Some(Pending::DeclareZoc { .. }) => Order::DeclareZoc { exerting: vec![] },
                     Some(Pending::PlaceArrivals { .. }) => first_arrival(data, &state),
@@ -886,6 +891,30 @@ mod tests {
         eprintln!("{done:?}");
         for kind in ["transfer", "detach", "build", "convoy move"] {
             assert!(done.contains_key(kind), "no {kind} was played: {done:?}");
+        }
+    }
+
+    /// The Air and Logistics Games together, random on the ground and in
+    /// the air: the books and the air records stay whole (38.x, 49-51).
+    #[test]
+    fn the_air_and_logistics_games_keep_their_books_together_33_0_48_0() {
+        let data = logistics_data();
+        let stages = std::env::var("CNA_SOAK_STAGES").map_or(4, |s| s.parse().unwrap());
+        let mut modules = Modules::LOGISTICS;
+        modules.air_game = true;
+        for seed in [7, 11] {
+            let (live, faults) = soak_with(&data, seed, modules, stages, |_| {});
+            assert!(
+                faults.is_empty(),
+                "seed {seed}: {:?}",
+                &faults[..faults.len().min(5)]
+            );
+            live.check_invariants(&data).unwrap();
+            live.check_logistics(&data).unwrap();
+            live.air_check().unwrap();
+            let saved = GameState::from_json(&live.to_json().unwrap(), &data).unwrap();
+            assert_eq!(saved, live, "seed {seed}: the save does not round-trip");
+            assert_eq!(replay(&data, &live.to_log()).unwrap(), live, "seed {seed}");
         }
     }
 

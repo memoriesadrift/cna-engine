@@ -125,6 +125,18 @@ impl GameState {
     /// The strategic air stage opens, after initiative (41.65): the
     /// convoys sail, and both sides with aircraft are asked, whatever
     /// there is to find.
+    /// Opens the strategic air stage, held back while the Axis planned
+    /// its convoys (48.0).
+    pub(crate) fn air_open_due(&mut self, data: &Data, events: &mut Vec<Event>) {
+        if self.pending.is_none()
+            && self.over.is_none()
+            && self.air.as_ref().is_some_and(|a| a.strategic_due)
+        {
+            self.air_mut().strategic_due = false;
+            self.open_strategic(data, events);
+        }
+    }
+
     pub(crate) fn open_strategic(&mut self, data: &Data, events: &mut Vec<Event>) {
         if self.air.is_none() {
             return;
@@ -134,8 +146,12 @@ impl GameState {
         air.found.clear();
         air.raid = None;
         self.air_build_malta(data, events);
-        self.sail_convoys(data, events);
-        self.plan_trucks(data);
+        // 47.5 and 47.6 are §47's: with the Logistics Game the convoys
+        // are its tonnage ones and trucks come by 20.6.
+        if !self.air_joint() {
+            self.sail_convoys(data, events);
+            self.plan_trucks(data);
+        }
         let waiting = self.air_sides();
         if !waiting.is_empty() {
             self.pending = Some(Pending::Air {
@@ -393,7 +409,7 @@ impl GameState {
             flights.extend(self.plan_flights(data, side, &sorties).unwrap_or_default());
         }
         for f in &flights {
-            self.air_take_off(f);
+            self.air_take_off(data, f);
         }
         self.air_crew(data, &mut flights);
         flights
@@ -420,6 +436,25 @@ impl GameState {
                 .iter()
                 .find(|c| c.lane == lane)
                 .cloned();
+            if self.air_joint() {
+                let found = self.air_lanes_at_sea().contains(&lane);
+                events.push(Event::Air(AirEvent::Scouted {
+                    side: Side::Cw,
+                    lane,
+                    found,
+                }));
+                if found {
+                    self.air_mut().found.insert(lane);
+                    // 42.53: approximately: to the next 500 tons.
+                    let tons = self.air_convoy_tons(data, lane).next_multiple_of(500);
+                    events.push(Event::Air(AirEvent::ConvoyWeighed {
+                        side: Side::Cw,
+                        lane,
+                        tons,
+                    }));
+                }
+                continue;
+            }
             events.push(Event::Air(AirEvent::Scouted {
                 side: Side::Cw,
                 lane,
@@ -453,6 +488,11 @@ impl GameState {
             }) {
                 self.air_fight(data, &mut flights, &who, None, events);
             }
+            // 56.16, 41.65 F: the ships' own guns, a point a thousand
+            // tons, fire at the planes coming to bomb them.
+            if self.air_joint() {
+                self.air_convoy_flak(data, &mut flights, &who, lane, events);
+            }
             let (mut points, mut bombers, mut carrying) = (0, 0, 0);
             for i in who {
                 let f = &flights[i];
@@ -484,6 +524,16 @@ impl GameState {
                 reading,
                 percent,
             }));
+            if self.air_joint() {
+                let (stock, trucks) = self.air_sink_convoy(lane, percent);
+                events.push(Event::Air(AirEvent::ConvoyCargoLost {
+                    side: Side::Axis,
+                    lane,
+                    stock,
+                    trucks,
+                }));
+                continue;
+            }
             let Some(c) = self.air_mut().convoys.iter_mut().find(|c| c.lane == lane) else {
                 continue;
             };
@@ -500,6 +550,38 @@ impl GameState {
             }));
         }
         self.air_return(data, &flights, events);
+    }
+
+    /// The convoy's flak (56.16) at the bombers over `lane`; flak
+    /// suppression flights are not fired at (46.24).
+    fn air_convoy_flak(
+        &mut self,
+        data: &Data,
+        flights: &mut [Flight],
+        who: &[usize],
+        lane: u8,
+        events: &mut Vec<Event>,
+    ) {
+        let points = self.air_convoy_tons(data, lane) / 1000;
+        let planes: Vec<(usize, u32)> = who
+            .iter()
+            .filter(|i| matches!(flights[**i].mission, Mission::ConvoyBomb { .. }))
+            .flat_map(|i| flights[*i].planes.iter().map(|p| (*i, *p)))
+            .collect();
+        if planes.is_empty() || points == 0 {
+            return;
+        }
+        let Some((destroyed, aborted)) = self.air_flak_volley(data, points, planes.len(), false)
+        else {
+            return;
+        };
+        events.push(Event::Air(AirEvent::ConvoyFlak {
+            side: Side::Axis,
+            lane,
+            destroyed,
+            aborted,
+        }));
+        self.air_flak_losses(data, flights, planes, destroyed, aborted, events);
     }
 
     /// Phase D: what survived lands at each lane's port (41.65: it counts

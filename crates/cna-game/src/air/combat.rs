@@ -884,7 +884,7 @@ impl GameState {
                 .air_scrambles(data, *side, scrambles)
                 .unwrap_or_default();
             for (mut f, need) in up {
-                self.air_take_off(&f);
+                self.air_take_off(data, &f);
                 let die = u32::from(self.rng.d6());
                 events.push(Event::Air(AirEvent::Scrambled {
                     side: *side,
@@ -933,8 +933,15 @@ impl GameState {
     }
 
     /// What taking off costs, whatever comes of it (38.x).
-    pub(super) fn air_take_off(&mut self, f: &Flight) {
+    pub(super) fn air_take_off(&mut self, data: &Data, f: &Flight) {
         let bombs = matches!(f.mission, Mission::Bomb { .. } | Mission::ConvoyBomb { .. });
+        // 38.44: a fighter bombing loads as it goes; checked when the
+        // mission was committed.
+        if bombs && self.air_joint() {
+            let at = self.air_ref().facilities[&f.from].at.clone();
+            let ammo = self.air_loads_at_take_off(data, &f.planes);
+            self.air_spend(data, f.side, &at, crate::logistics::Supply::Ammo, ammo);
+        }
         let air = self.air_mut();
         for id in &f.planes {
             let a = air.aircraft.get_mut(id).expect("picked");

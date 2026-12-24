@@ -32,6 +32,8 @@ const NEVER: GameTime = GameTime::new(u8::MAX, 3);
 /// The pieces of a set-up, with what the expansion could not check.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Setup {
+    /// Air facility supplies and trucks, with the Air Game (59.52).
+    pub air_stores: Vec<crate::air::FacilityStores>,
     pub pieces: Vec<Piece>,
     /// Placement `constraint` sentences the grammar cannot check (59.2);
     /// the owner is trusted to honour them.
@@ -93,6 +95,7 @@ pub fn expand(
         dumps: Vec::new(),
         trucks: Vec::new(),
         convoys: Vec::new(),
+        air_stores: Vec::new(),
     };
     let mut placed = BTreeSet::new();
     // `apart` blocks so far, numbering each one's entries (R-136).
@@ -175,8 +178,23 @@ pub fn expand(
             let kind = match b.kind {
                 Some(SupplyKind::SupplyUnit) => PieceKind::SupplyUnit,
                 Some(SupplyKind::DummySupplyUnit) => PieceKind::DummySupplyUnit,
-                // 59.61: air facilities' supplies are left out, with the
-                // Air Game.
+                // 59.52: with the Air Game too, what is listed at air
+                // facilities is placed once their squadrons are.
+                Some(SupplyKind::AirFacilities) if modules.logistics_game && modules.air_game => {
+                    setup.air_stores.push(crate::air::FacilityStores {
+                        side,
+                        rule: b.placement.constraint.clone().unwrap_or_default(),
+                        stock: crate::logistics::Stock {
+                            fuel: b.fuel.unwrap_or(0),
+                            ammo: b.ammo.unwrap_or(0),
+                            stores: b.stores.unwrap_or(0),
+                            water: b.water.unwrap_or(0),
+                        },
+                        trucks: Default::default(),
+                    });
+                    continue;
+                }
+                // 59.61: else air facilities' supplies are left out.
                 Some(SupplyKind::Dump) if modules.logistics_game => PieceKind::Dump,
                 Some(SupplyKind::DummyDump) if modules.logistics_game => PieceKind::DummyDump,
                 _ => continue,
@@ -253,6 +271,20 @@ pub fn expand(
         // counters.
         for b in set.trucks.iter().filter(|_| modules.logistics_game) {
             if b.purpose == "air-facility" {
+                // 35.15, 59.61: they serve the air facilities, and are in
+                // the game only with the Air Game.
+                if modules.air_game {
+                    setup.air_stores.push(crate::air::FacilityStores {
+                        side,
+                        rule: b.placement.constraint.clone().unwrap_or_default(),
+                        stock: Default::default(),
+                        trucks: crate::logistics::TruckPoints {
+                            light: b.trucks.light,
+                            medium: b.trucks.medium,
+                            heavy: b.trucks.heavy,
+                        },
+                    });
+                }
                 continue;
             }
             // 61.43: Italian first-line trucks the set-up does not tie to

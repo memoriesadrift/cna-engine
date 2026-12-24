@@ -300,6 +300,14 @@ impl GameState {
             .get(unit)
             .filter(|p| p.side == side && (p.toe > 0 || p.kind.is_supply()))
             .ok_or_else(|| Illegal::new("42.32", format!("{unit} is no unit of yours")))?;
+        // 47.35 is §47's: with the Logistics Game there are no supply
+        // units, and its dumps and convoys do not fly.
+        if self.air_joint() && p.kind.is_supply() {
+            return Err(Illegal::new(
+                "47.35",
+                format!("{unit}: with the Logistics Game no supply counter flies"),
+            ));
+        }
         if p.kind.is_supply() {
             // 47.35: a regular supply unit, without trucks.
             if self.is_depot(unit) || p.motorised > 0 {

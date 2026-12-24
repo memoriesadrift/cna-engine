@@ -228,6 +228,17 @@ impl GameState {
             BombTarget::Troops { hex, units } => {
                 self.air_pin_units(data, enemy, hex, units, number)
             }
+            // 41.32: dive bombers reach first-line trucks too.
+            BombTarget::Trucks { hex } if self.air_joint() => {
+                let dive = raid
+                    .planes
+                    .iter()
+                    .any(|id| self.air_type(data, *id).can.dual);
+                self.air_destroy_trucks(data, enemy, hex, number, dive, events)
+            }
+            BombTarget::Dump { hex } if self.air_joint() => {
+                self.air_bomb_dumps(data, enemy, hex, number, events)
+            }
             BombTarget::Trucks { hex } => self.air_lose_trucks(enemy, hex, number),
             BombTarget::Dump { hex } => {
                 self.air_burn_dump(enemy, hex, number, events);
@@ -322,6 +333,12 @@ impl GameState {
                         self.take_loss(&id, 1, events);
                     }
                 }
+            }
+            StrafeTarget::Trucks { hex } if self.air_joint() => {
+                self.air_destroy_trucks(data, enemy, hex, result, false, events)
+            }
+            StrafeTarget::Dump { hex } if self.air_joint() => {
+                self.air_bomb_dumps(data, enemy, hex, result * 10, events)
             }
             StrafeTarget::Trucks { hex } => self.air_lose_trucks(enemy, hex, result),
             StrafeTarget::Dump { hex } => self.air_burn_dump(enemy, hex, result * 10, events),
@@ -448,8 +465,28 @@ impl GameState {
         let hit = self.air_grounded_planes(facility, planes, airborne);
         let side = self.air_ref().facilities[facility].side;
         let until = self.air_now_stage() + 3;
+        let joint = self.air_joint();
+        let at = self.air_ref().facilities[facility].at.clone();
         for id in hit {
-            let repaired = self.rng.d6() <= 2 && self.air_pay(data, facility, side, 1);
+            let repaired = if joint {
+                // 45.62: a Store and a Fuel Point spent on each attempt,
+                // by a ground crew that is itself supplied (35.14).
+                use crate::logistics::{Stock, Supply};
+                let can = self.air_can_repair(facility)
+                    && self.air_stock(data, side, &at, Supply::Stores) > 0
+                    && self.air_stock(data, side, &at, Supply::Fuel) > 0;
+                can && {
+                    let cost = Stock {
+                        stores: 1,
+                        fuel: 1,
+                        ..Stock::default()
+                    };
+                    self.air_consume(data, side, facility, &at, cost, &mut Vec::new());
+                    self.rng.d6() <= 2
+                }
+            } else {
+                self.rng.d6() <= 2 && self.air_pay(data, facility, side, 1)
+            };
             let a = self.air_mut().aircraft.get_mut(&id).expect("listed");
             if repaired {
                 a.condition = Condition::Down;

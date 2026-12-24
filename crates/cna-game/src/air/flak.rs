@@ -14,6 +14,7 @@ use crate::ammo::AmmoPayment;
 use crate::combat::strength::Class;
 use crate::data::Data;
 use crate::event::Event;
+use crate::logistics::{Source, Supply};
 use crate::piece::PieceId;
 use crate::state::GameState;
 use cna_data::air::{AircraftClass, FacilityType};
@@ -51,6 +52,8 @@ pub(crate) struct AaFire {
     pub heavy: u32,
     pub light: u32,
     pub bill: Vec<AmmoPayment>,
+    /// With the Logistics Game, the draws that pay it instead.
+    pub draws: Vec<(PieceId, Source, u32)>,
 }
 
 impl GameState {
@@ -82,6 +85,51 @@ impl GameState {
             })
     }
 
+    /// 46.14, 50.14: each TOE point firing pays the anti-aircraft rate,
+    /// from what its hex and it hold, leaving the owner's reserve in each.
+    /// The points of `want` that can be paid for.
+    fn air_flak_draw(
+        &self,
+        data: &Data,
+        side: Side,
+        gun: &PieceId,
+        want: u32,
+        drawn: &mut BTreeMap<(Source, Option<PieceId>), u32>,
+        fire: &mut AaFire,
+    ) -> u32 {
+        // Only units draw ammunition.
+        if !Self::holds_supply(&self.pieces[gun]) {
+            return want;
+        }
+        let reserve = self
+            .air
+            .as_ref()
+            .and_then(|a| a.flak_reserve.get(&side).copied())
+            .unwrap_or(0);
+        let rate = data.logistics.ammo.anti_air.max(1);
+        let sources = self.sources(data, gun, Supply::Ammo);
+        let key = |s: &Source| (s.clone(), (*s == Source::Own).then(|| gun.clone()));
+        let left = |s: &Source, drawn: &BTreeMap<(Source, Option<PieceId>), u32>| {
+            self.has(gun, s, Supply::Ammo)
+                .saturating_sub(reserve)
+                .saturating_sub(drawn.get(&key(s)).copied().unwrap_or(0))
+        };
+        let can = sources
+            .iter()
+            .fold(0u32, |a, s| a.saturating_add(left(s, drawn)));
+        let points = want.min(can / rate);
+        let mut owed = points * rate;
+        for s in &sources {
+            let n = left(s, drawn).min(owed);
+            if n > 0 {
+                *drawn.entry(key(s)).or_default() += n;
+                fire.draws.push((gun.clone(), s.clone(), n));
+                owed -= n;
+            }
+        }
+        points
+    }
+
     /// The AA `side` can fire at `hex`: heavy and light, those only guns
     /// may bring to bear on level bombers (46.22) left out when
     /// `guns_only`, and the gun-class units with nothing to fire with
@@ -95,6 +143,8 @@ impl GameState {
     ) -> AaFire {
         let mut fire = AaFire::default();
         let mut units: Vec<(u32, u32, &PieceId, bool)> = Vec::new();
+        // Each unit's firing points by rating, for the per-point charge.
+        let mut batteries: BTreeMap<&PieceId, Vec<(u32, bool, u32)>> = BTreeMap::new();
         for p in self
             .pieces
             .values()
@@ -123,11 +173,16 @@ impl GameState {
                         .and_then(|r| r.value)
                         .and_then(|v| u32::try_from(v).ok())
                         .unwrap_or(0);
-                if part
+                let is_heavy = part
                     .weapon
                     .as_deref()
-                    .is_some_and(|w| w.starts_with("Heavy"))
-                {
+                    .is_some_and(|w| w.starts_with("Heavy"));
+                if points > 0 {
+                    let each = points / part.points.max(1);
+                    let battery = batteries.entry(&p.id).or_default();
+                    battery.push((each, is_heavy, part.points));
+                }
+                if is_heavy {
                     heavy += points;
                 } else {
                     light += points;
@@ -139,7 +194,25 @@ impl GameState {
         }
         // The strongest first, so that short ammunition goes furthest.
         units.sort_by_key(|(h, l, id, _)| (std::cmp::Reverse(h + l), *id));
+        let mut drawn: BTreeMap<(Source, Option<PieceId>), u32> = BTreeMap::new();
         for (heavy, light, id, gun) in units {
+            if self.air_joint() {
+                let mut parts = batteries.remove(id).unwrap_or_default();
+                parts.sort_by_key(|(each, ..)| std::cmp::Reverse(*each));
+                let want: u32 = parts.iter().map(|(.., n)| n).sum();
+                let mut fire_points =
+                    self.air_flak_draw(data, side, id, want, &mut drawn, &mut fire);
+                for (each, is_heavy, n) in parts {
+                    let n = n.min(fire_points);
+                    fire_points -= n;
+                    if is_heavy {
+                        fire.heavy += each * n;
+                    } else {
+                        fire.light += each * n;
+                    }
+                }
+                continue;
+            }
             if gun {
                 let Some(from) = self.air_flak_supply(data, side, id, &fire.bill) else {
                     continue;
@@ -234,6 +307,7 @@ impl GameState {
                 heavy,
                 mut light,
                 bill,
+                draws,
             } = self.air_aa_points(data, side.other(), &hex, !strafing);
             // 36.18: a field or basin has a point of its own against
             // strafers.
@@ -274,6 +348,17 @@ impl GameState {
                 continue;
             };
             self.spend_ammo(bill, events);
+            for (piece, from, n) in draws {
+                let owner = self.pieces[&piece].side;
+                self.take(&piece, &from, Supply::Ammo, n);
+                self.ledger_mut(owner).spent.ammo += n;
+                events.push(Event::SupplyDrawn {
+                    piece,
+                    from,
+                    supply: Supply::Ammo,
+                    points: n,
+                });
+            }
             events.push(Event::Air(AirEvent::Flak {
                 side: side.other(),
                 hex: hex.clone(),

@@ -34,23 +34,6 @@ fn pick(rng: &mut ChaCha8Rng, n: usize) -> usize {
     (rng.next_u64() % n.max(1) as u64) as usize
 }
 
-/// The two unfinished games are not joined yet: refused together with a
-/// reason that says so, whichever supply module is also on.
-#[test]
-fn the_air_and_logistics_games_are_refused_together_33_0_48_0() {
-    let mut both = Modules::LOGISTICS;
-    both.air_game = true;
-    let mut with_abstract = both;
-    with_abstract.abstract_supply = true;
-    for m in [both, with_abstract] {
-        let err = GameState::with_modules(data(), 1, m)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("cannot be played together"), "{err}");
-    }
-    const { assert!(!Modules::ALL.air_game && !Modules::ALL.logistics_game) };
-}
-
 #[test]
 fn the_module_needs_abstract_supply_and_its_scenario_33_0() {
     let mut bare = modules();
@@ -298,7 +281,7 @@ fn random_engagement(state: &GameState, rng: &mut ChaCha8Rng) -> Order {
 }
 
 /// One order for whoever is to act: random in the air, passive on land.
-pub(super) fn step(state: &mut GameState, rng: &mut ChaCha8Rng) {
+pub(crate) fn step(state: &mut GameState, rng: &mut ChaCha8Rng) {
     let player = state.to_act().expect("no soft lock: someone is to act");
     let order = match &state.pending {
         Some(Pending::Air { step, .. }) => match step {
