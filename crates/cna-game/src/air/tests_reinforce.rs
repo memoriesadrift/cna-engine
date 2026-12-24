@@ -3,6 +3,7 @@
 use super::tests::{conserved, data, game};
 use super::*;
 use crate::clock::Phase;
+use crate::data::Data;
 
 /// A game standing in `turn`'s first Naval Convoy Arrival Phase.
 fn at_turn(turn: u8) -> GameState {
@@ -26,6 +27,21 @@ fn count(state: &GameState, type_id: &str) -> usize {
         .values()
         .filter(|a| a.type_id == type_id && a.condition == Condition::Active)
         .count()
+}
+
+/// Takes eight Commonwealth ground crews away, leaving room to call more.
+fn drop_crews(state: &mut GameState) {
+    let ids: Vec<String> = state
+        .air_ref()
+        .sgsus
+        .iter()
+        .filter(|(_, g)| g.side == Side::Cw)
+        .map(|(id, _)| id.clone())
+        .take(8)
+        .collect();
+    for id in ids {
+        state.air_mut().sgsus.remove(&id);
+    }
 }
 
 const FULMAR: &str = "aircraft:cw:fulmar-mk-ii";
@@ -177,13 +193,9 @@ fn the_squadron_the_owner_names_goes_first_34_85() {
 #[test]
 fn ground_crews_are_limited_by_the_planes_on_the_map_34_82() {
     let mut state = at_turn(2);
-    let cairo = state
-        .air_ref()
-        .facilities
-        .iter()
-        .find(|(_, f)| f.name == "Abbassia")
-        .map(|(id, _)| id.clone())
-        .unwrap();
+    // Alexandria's west hex: an airfield in a receiving city.
+    let cairo = "E3613".to_owned();
+    drop_crews(&mut state);
     let order = AirOrder::CallSgsu {
         facility: cairo.clone(),
     };
@@ -193,6 +205,8 @@ fn ground_crews_are_limited_by_the_planes_on_the_map_34_82() {
         called += 1;
         assert!(called < 10);
     }
+    assert!(called > 0, "there is room for some");
+    arrivals(&mut state);
     let air = state.air_ref();
     let crews = air.sgsus.values().filter(|g| g.side == Side::Cw).count();
     let planes = air
@@ -223,4 +237,140 @@ fn pilots_arrive_at_the_start_of_a_month_34_83() {
     state.clock.game_turn = 2;
     arrivals(&mut state);
     assert_eq!(state.air_ref().pilots_arrived, 0);
+}
+
+#[test]
+fn a_withdrawal_with_no_eligible_planes_stays_due_34_85() {
+    let mut state = at_turn(3);
+    // Every Commonwealth plane forward, off map section E.
+    let field = "abbassia";
+    let id = state
+        .air_ref()
+        .facilities
+        .iter()
+        .find(|(_, f)| f.name.eq_ignore_ascii_case(field))
+        .map(|(id, _)| id.clone())
+        .unwrap();
+    let home = state.air_ref().facilities[&id].at.clone();
+    let air = state.air_mut();
+    for a in air.aircraft.values_mut() {
+        if air.squadrons[&a.squadron].side == Side::Cw {
+            a.facility.clone_from(&id);
+        }
+    }
+    air.facilities.get_mut(&id).unwrap().at =
+        Site::Hex(cna_data::map::HexId::parse("C4020").unwrap());
+    let taken = |events: &[Event]| -> u32 {
+        events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Air(AirEvent::Withdrawn { planes, .. }) => Some(*planes),
+                _ => None,
+            })
+            .sum()
+    };
+    assert_eq!(taken(&arrivals(&mut state)), 0);
+    // What is owed is the Commonwealth's to know.
+    let view = |side| crate::air::view::view(&state, data(), Some(side), false).to_string();
+    assert!(view(Side::Cw).contains("\"owed\":[{"), "{}", view(Side::Cw));
+    assert!(view(Side::Axis).contains("\"owed\":[]"));
+    // Back in reach at the next arrival phase: they go.
+    state.air_mut().facilities.get_mut(&id).unwrap().at = home;
+    state.clock.stage = 2;
+    assert!(taken(&arrivals(&mut state)) >= 12);
+    state.clock.stage = 3;
+    assert_eq!(taken(&arrivals(&mut state)), 0);
+    state.air_check().unwrap();
+}
+
+#[test]
+fn no_plane_lands_at_a_full_off_map_base_34_81_b() {
+    let mut state = at_turn(2);
+    let base = data()
+        .air
+        .off_map
+        .commonwealth_bases
+        .iter()
+        .map(|b| b.id.clone())
+        .find(|b| {
+            b != "ethiopia"
+                && state
+                    .air_ref()
+                    .facilities
+                    .get(b)
+                    .is_some_and(|f| f.level > 0 && !f.kind.takes_flying_boats())
+        })
+        .expect("an off-map base");
+    // One squadron of another type fills it.
+    let other = state
+        .air_ref()
+        .aircraft
+        .values()
+        .find(|a| {
+            state.air_ref().squadrons[&a.squadron].side == Side::Cw && a.type_id != FULMAR
+        })
+        .map(|a| a.squadron.clone())
+        .unwrap();
+    let air = state.air_mut();
+    for a in air.aircraft.values_mut() {
+        if a.facility == base {
+            a.condition = Condition::Withdrawn;
+        }
+    }
+    for a in air.aircraft.values_mut() {
+        if a.squadron == other {
+            a.facility.clone_from(&base);
+        }
+    }
+    air.facilities.get_mut(&base).unwrap().level = 1;
+    air.arrival_base.insert(Side::Cw, base.clone());
+    let at_base = |s: &GameState| {
+        s.air_ref()
+            .aircraft
+            .values()
+            .filter(|a| a.facility == base && a.condition == Condition::Active)
+            .count()
+    };
+    let (before, fulmars) = (at_base(&state), count(&state, FULMAR));
+    arrivals(&mut state);
+    assert_eq!(at_base(&state), before);
+    assert_eq!(count(&state, FULMAR), fulmars + 3, "they land elsewhere");
+}
+
+#[test]
+fn a_ground_crew_called_arrives_in_the_arrival_phase_34_82() {
+    let mut state = at_turn(2);
+    state.clock.phase = Phase::Organisation;
+    // Alexandria's west hex: an airfield in a receiving city.
+    let cairo = "E3613".to_owned();
+    drop_crews(&mut state);
+    let crews = |s: &GameState| s.air_ref().sgsus.len();
+    let before = crews(&state);
+    let order = AirOrder::CallSgsu {
+        facility: cairo.clone(),
+    };
+    state.air_now(data(), Side::Cw, &order).unwrap();
+    assert_eq!(crews(&state), before, "not until the arrival phase");
+    let view = |side| crate::air::view::view(&state, data(), Some(side), false);
+    assert_eq!(view(Side::Cw)["called"].as_array().unwrap().len(), 1);
+    assert!(view(Side::Axis)["called"].as_array().unwrap().is_empty());
+    // A later stage of the Game-Turn serves as well as its first.
+    state.clock.phase = Phase::Arrival;
+    state.clock.stage = 2;
+    let events = arrivals(&mut state);
+    assert_eq!(crews(&state), before + 1);
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::Air(AirEvent::SgsuArrived { facility, .. }) if *facility == cairo
+    )));
+    assert!(arrivals(&mut state).is_empty(), "once");
+}
+
+#[test]
+fn the_desert_fox_campaign_reads_the_campaign_game_s_malta_row_44_41() {
+    let data = Data::load("desert-fox-campaign").unwrap();
+    let state = GameState::with_modules(&data, 1, super::tests::modules()).unwrap();
+    for level in 1..=4 {
+        state.air_check_level(&data, level).unwrap();
+    }
 }

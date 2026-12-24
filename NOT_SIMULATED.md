@@ -18,7 +18,7 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-026 | Logistics Game (§48–58): not in the engine yet |
 | R-027 | as decided, with `logistics_game` on: Tobruk starts at level 2 of 5 (`cna-game::logistics::ports`) |
 | R-030 | Logistics Game (§48–58): not in the engine yet |
-| R-031 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): one air phase an OpStage in place of the air segments of the land sequence; the Air Game is otherwise partly built. It cannot yet be combined with `logistics_game` |
+| R-031 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): one air phase an OpStage in place of the air segments of the land sequence; the Air Game is otherwise partly built. With `logistics_game` too, the two are joined (*The two games together*, below) |
 | R-032 | as decided for the abstract convoy attack, with `logistics_game` on: made once as the Game-Turn opens (the engine's convoy bombing segment); fleet strikes as under §32; with `air_game` on it is not made at all (see *The two games together*) |
 | R-040 | as decided, with `logistics_game` on: the per-turn loss takes its share of fuel in tanks too, the hot-weather loss does not (`cna-game::logistics::stores`) |
 | R-041 | as decided, with `logistics_game` on: each segment's movement is priced on its own, a part block of five CP rounded up once (`cna-game::logistics::fuel`) |
@@ -293,7 +293,7 @@ it. What a game with it on does not do:
 | Crete's four OpStages over Suez (43.23) | fixed: the first OpStage of each month's first four Game-Turns |
 | Transfers between Italy, Sicily and Crete (43.14) | made like any transfer: the planes arrive when flown and fly no more that stage |
 | Crete and, in campaigns begun in 1940, Italy and Sicily | opened when the first German long-range bombers arrive (Crete from Game-Turn 35); bombers move to Crete by themselves then |
-| Malta raids in the Italian and Desert Fox campaigns | the commitment chart (44.41) prints no row for them |
+| Malta raids in the Italian and Desert Fox campaigns | the commitment chart (44.41) prints a row for neither: the Italian campaign has none, and the Desert Fox campaign reads the Campaign Game's row, as R-104 has it judged by the Campaign Game's victory rules |
 | USAAF ground crews (35.18) | the data has no American aircraft |
 | Flak from a convoy, and flak suppression over it (56.16, 41.65 E and F) | none: 56.16 counts a convoy's flak by its tons, and 47.61's convoys have no tonnage |
 | Replacement points by convoy (47.61–47.65) | convoys carry supply units, depots and motorisation points only |
@@ -302,7 +302,7 @@ it. What a game with it on does not do:
 | Arming torpedoes (38.47) | a plane with a torpedo rating carries them for nothing; its torpedo rating is then its load (41.73) |
 | Depots by Axis Coastal Shipping (47.34) | there is no coastal shipping; a depot moves by truck, or by rail as two supply units (47.33). Arrivals do not check stacking |
 | Motorisation points chosen by their owner (47.53) | the most the truck tables allow is planned each Game-Turn and arrives at Cairo or the lane's port |
-| Choices in reinforcement (34.8) | the engine deals a month's aircraft round its Game-Turns in chart order, forms one-type squadrons, and picks arrival bases and withdrawn squadrons unless the owner's standing order names them; new aircraft arrive fuelled, armed and refitted (the rules do not say); a printed count that is unreadable (January 1942's BR.20) delivers none; 34.82 D's counter shortage and USAAF ground crews (35.18) are not modelled |
+| Choices in reinforcement (34.8) | the engine deals a month's aircraft round its Game-Turns in chart order, forms one-type squadrons, and picks arrival bases and withdrawn squadrons unless the owner's standing order names them; new aircraft arrive fuelled, armed and refitted (the rules do not say); a printed count that is unreadable (January 1942's BR.20) delivers none; 34.82 D's counter shortage and USAAF ground crews (35.18) are not modelled. A ground crew called arrives in the next Naval Convoy Arrival Phase (34.82): it is called ahead, at any air step, and there is no pause in that phase to call one. A squadron withdrawal short of planes in reach stays owed and is taken in a later arrival phase (34.85; the rules set no penalty). A plane with no receiving base within its squadron capacity does not arrive (34.81 B) |
 | What a port's lost efficiency and mines do (55.18, 55.27, R-172) | recorded and recovered, but nothing reads them: 32.36's supply by sea and the Benghazi diversion are not simulated |
 | Engineers clearing harbour mines (55.27) | mines stay |
 | The water pipeline as a target (41.38) | none: this game has no water (32.11) and no pipeline but the railway's |

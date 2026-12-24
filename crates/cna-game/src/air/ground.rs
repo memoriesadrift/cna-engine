@@ -154,7 +154,8 @@ impl GameState {
         };
         let port = self.air_mut().ports.entry(hex.clone()).or_default();
         port.lost = (port.lost + levels).min(full);
-        port.bombed = true;
+        // 55.18: a raid that takes no level does not stop recovery.
+        port.bombed |= levels > 0;
     }
 
     /// 41.39A: a die for each six planes, by their average bomb load; each

@@ -469,21 +469,23 @@ impl GameState {
         let at = self.air_ref().facilities[facility].at.clone();
         for id in hit {
             let repaired = if joint {
-                // 45.62: a Store and a Fuel Point spent on each attempt,
-                // by a ground crew that is itself supplied (35.14).
+                // 45.62: a Store and a Fuel Point, spent only if the
+                // repair succeeds, by a ground crew that is itself
+                // supplied (35.14).
                 use crate::logistics::{Stock, Supply};
                 let can = self.air_can_repair(facility)
                     && self.air_stock(data, side, &at, Supply::Stores) > 0
                     && self.air_stock(data, side, &at, Supply::Fuel) > 0;
-                can && {
+                let works = can && self.rng.d6() <= 2;
+                if works {
                     let cost = Stock {
                         stores: 1,
                         fuel: 1,
                         ..Stock::default()
                     };
                     self.air_consume(data, side, facility, &at, cost, &mut Vec::new());
-                    self.rng.d6() <= 2
                 }
+                works
             } else {
                 self.rng.d6() <= 2 && self.air_pay(data, facility, side, 1)
             };

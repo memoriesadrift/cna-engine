@@ -2,6 +2,7 @@
 
 use super::tests::{conserved, data, step};
 use super::*;
+use std::collections::BTreeSet;
 use crate::event::Event;
 use crate::log::replay;
 use crate::logistics::{Consignment, Shipment, Stock, Supply, TruckPoints};
@@ -632,4 +633,40 @@ fn no_supplies_are_railed_over_bombed_line_41_38_54_31() {
     let err = state.apply(data(), Side::Cw, order).unwrap_err();
     assert_eq!(err.case, "54.31", "{err}");
     assert!(err.reason.contains("bomb"), "{err}");
+}
+
+#[test]
+fn a_strafed_plane_s_repair_is_paid_only_if_it_works_45_62() {
+    let mut state = game(1);
+    let (squadron, facility, planes) = a_squadron(&state, Side::Cw, AircraftClass::Fighter);
+    let stock = Stock {
+        stores: 100,
+        fuel: 100,
+        ..Stock::default()
+    };
+    stock_only(&mut state, &facility, stock);
+    state.air_mut().unsupplied.clear();
+    assert!(state.air_can_repair(&facility), "a ground crew there");
+    state.air_strafe_grounded(data(), &facility, planes.len() as u32, &BTreeSet::new());
+    let air = state.air_ref();
+    let repaired = air
+        .aircraft
+        .values()
+        .filter(|a| a.condition == Condition::Down)
+        .count() as u32;
+    let hit = air
+        .aircraft
+        .values()
+        .filter(|a| a.condition == Condition::Destroyed)
+        .count() as u32;
+    assert!(hit > 0, "{squadron}: no repair failed, try another seed");
+    let at = air.facilities[&facility].at.clone();
+    for what in [Supply::Stores, Supply::Fuel] {
+        assert_eq!(
+            state.air_stock(data(), Side::Cw, &at, what),
+            100 - repaired,
+            "{what:?}"
+        );
+    }
+    state.check_logistics(data()).unwrap();
 }

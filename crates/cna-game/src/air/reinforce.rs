@@ -20,6 +20,7 @@ use crate::state::GameState;
 use cna_data::air::{AircraftClass, AircraftType, ScheduleRow, Withdrawal};
 use cna_data::oa::Nation;
 use cna_data::scenario::Side;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The Axis's receiving bases (34.81), the nearest the front first.
@@ -37,18 +38,35 @@ const AXIS_ARRIVAL: [&str; 7] = [
 /// (34.81, 34.82).
 const CW_PLACES: [&str; 4] = ["alexandria", "alexandria-west", "alexandria-east", "cairo"];
 
+/// A squadron withdrawal still owed (34.85): the chart's terms, which
+/// squadron of its row it is, and the planes still to go.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OwedWithdrawal {
+    pub role: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<String>,
+    pub n: u32,
+    pub planes: u32,
+}
+
+/// The planes a squadron withdrawal takes (34.85).
+const SQUADRON: u32 = 12;
+
 /// Marseille joins the Germans in Game-Turn 29 (34.83, pilot-arrival).
 const MARSEILLE_TURN: u8 = 29;
 
 impl GameState {
-    /// Runs the arrivals of this Game-Turn, once.
+    /// Runs this Naval Convoy Arrival Phase: the ground crews called and
+    /// any withdrawal still owed every time, and the arrivals of the
+    /// Game-Turn once, in its first OpStage.
     pub(crate) fn air_reinforce(&mut self, data: &Data, events: &mut Vec<Event>) {
         let turn = self.clock.game_turn;
-        if self.air.is_none()
-            || self.clock.phase != Phase::Arrival
-            || self.clock.stage != 1
-            || self.air_ref().reinforced_turn == Some(turn)
-        {
+        if self.air.is_none() || self.clock.phase != Phase::Arrival {
+            return;
+        }
+        self.air_withdraw_owed(data, events);
+        self.air_crews_arrive(data, events);
+        if self.clock.stage != 1 || self.air_ref().reinforced_turn == Some(turn) {
             return;
         }
         self.air_mut().reinforced_turn = Some(turn);
@@ -103,6 +121,17 @@ impl GameState {
             .collect()
     }
 
+    /// 34.81 B: a Commonwealth plane is sent to Malta or an off-map base
+    /// only within its squadron capacity: into a squadron of its type
+    /// there with room, or as a new one while the facility has room.
+    fn air_has_room(&self, data: &Data, side: Side, t: &AircraftType, facility: &str) -> bool {
+        let f = &self.air_ref().facilities[facility];
+        side != Side::Cw
+            || f.at.hex().is_some()
+            || self.air_squadrons_at(facility).len() < f.level as usize
+            || self.air_squadron_to_join(data, side, t, facility).is_some()
+    }
+
     /// Where the next plane of type `t` lands: the owner's chosen base if
     /// it may, else the first with room; Malta only when chosen and while
     /// `malta` allows.
@@ -120,6 +149,7 @@ impl GameState {
                 .get(id)
                 .is_some_and(|f| f.kind.takes_flying_boats() == boat)
                 && (malta || !self.air_on_malta(id))
+                && self.air_has_room(data, side, t, id)
                 // 43.1: the long-range bombers land across the sea.
                 && (!is_mediterranean_bomber(&t.id) || matches!(id, "sicily" | "italy" | "crete"))
         };
@@ -149,7 +179,12 @@ impl GameState {
             // side's.
             air.facilities
                 .iter()
-                .find(|(_, f)| boat && f.side == side && f.level > 0 && f.kind.takes_flying_boats())
+                .find(|(id, f)| {
+                    boat && f.side == side
+                        && f.level > 0
+                        && f.kind.takes_flying_boats()
+                        && self.air_has_room(data, side, t, id)
+                })
                 .map(|(id, _)| id.clone())
         })
     }
@@ -275,10 +310,35 @@ impl GameState {
         }));
     }
 
-    /// `AirOrder::CallSgsu` (34.82): a ground crew at a receiving place
+    /// `AirOrder::CallSgsu` (34.82): a ground crew for a receiving place
     /// on the map for the Commonwealth, a Tripoli or Tunisia box for the
-    /// Axis.
+    /// Axis. It arrives in the next Naval Convoy Arrival Phase.
     pub(super) fn air_call_sgsu(
+        &mut self,
+        data: &Data,
+        side: Side,
+        facility: &str,
+    ) -> Result<Vec<Event>, Illegal> {
+        // Refused now if it could not arrive with those already called.
+        let mut trial = self.clone();
+        for (s, f) in std::mem::take(&mut trial.air_mut().called) {
+            let _ = trial.air_place_crew(data, s, &f);
+        }
+        trial.air_place_crew(data, side, facility)?;
+        self.air_mut().called.push((side, facility.to_owned()));
+        Ok(Vec::new())
+    }
+
+    /// The crews called arrive; one that no longer may is not sent.
+    fn air_crews_arrive(&mut self, data: &Data, events: &mut Vec<Event>) {
+        for (side, facility) in std::mem::take(&mut self.air_mut().called) {
+            if let Ok(arrived) = self.air_place_crew(data, side, &facility) {
+                events.extend(arrived);
+            }
+        }
+    }
+
+    fn air_place_crew(
         &mut self,
         data: &Data,
         side: Side,
@@ -442,11 +502,16 @@ impl GameState {
     /// The squadron a new plane of type `t` at `facility` goes to: one of
     /// that type alone, based there and short of its full complement
     /// (35.23), else a new one.
-    fn air_join(&mut self, data: &Data, side: Side, t: &AircraftType, facility: &str) -> String {
+    fn air_squadron_to_join(
+        &self,
+        data: &Data,
+        side: Side,
+        t: &AircraftType,
+        facility: &str,
+    ) -> Option<String> {
         let turn = self.clock.game_turn;
         let air = self.air_ref();
-        let found = self
-            .air_squadrons_at(facility)
+        self.air_squadrons_at(facility)
             .into_iter()
             .find(|s| {
                 let q = &air.squadrons[*s];
@@ -463,10 +528,14 @@ impl GameState {
                     && (planes.len() as u32) < full
                     && planes.iter().all(|a| data.air.types[&a.type_id].id == t.id)
             })
-            .map(str::to_owned);
-        if let Some(found) = found {
+            .map(str::to_owned)
+    }
+
+    fn air_join(&mut self, data: &Data, side: Side, t: &AircraftType, facility: &str) -> String {
+        if let Some(found) = self.air_squadron_to_join(data, side, t, facility) {
             return found;
         }
+        let air = self.air_ref();
         let prefix = format!("air:{}:", Self::air_side_name(side));
         let n = Self::air_next_number(
             air.squadrons
@@ -626,8 +695,39 @@ impl GameState {
         };
         for w in &row.withdrawals {
             for n in 0..w.squadrons {
-                self.air_withdraw_one(data, w, n, events);
+                self.air_withdraw_or_owe(data, w, n, SQUADRON, events);
             }
+        }
+    }
+
+    /// Takes what was owed from earlier arrival phases, oldest first.
+    fn air_withdraw_owed(&mut self, data: &Data, events: &mut Vec<Event>) {
+        for owed in std::mem::take(&mut self.air_mut().owed) {
+            let w = Withdrawal {
+                squadrons: 1,
+                role: owed.role,
+                mark: owed.mark,
+            };
+            self.air_withdraw_or_owe(data, &w, owed.n, owed.planes, events);
+        }
+    }
+
+    fn air_withdraw_or_owe(
+        &mut self,
+        data: &Data,
+        w: &Withdrawal,
+        n: u32,
+        want: u32,
+        events: &mut Vec<Event>,
+    ) {
+        let planes = want.saturating_sub(self.air_withdraw_one(data, w, n, want, events));
+        if planes > 0 {
+            self.air_mut().owed.push(OwedWithdrawal {
+                role: w.role.clone(),
+                mark: w.mark.clone(),
+                n,
+                planes,
+            });
         }
     }
 
@@ -666,10 +766,20 @@ impl GameState {
         out
     }
 
-    fn air_withdraw_one(&mut self, data: &Data, w: &Withdrawal, n: u32, events: &mut Vec<Event>) {
+    /// Withdraws up to `want` planes as `w`'s `n`th squadron, returning
+    /// how many went.
+    fn air_withdraw_one(
+        &mut self,
+        data: &Data,
+        w: &Withdrawal,
+        n: u32,
+        want: u32,
+        events: &mut Vec<Event>,
+    ) -> u32 {
+        let want = want as usize;
         let mut can = self.air_withdrawable(data, w, n);
         // Where nothing meets the footnote, the role alone.
-        if can.values().map(Vec::len).sum::<usize>() < 12 && w.mark.is_some() {
+        if can.values().map(Vec::len).sum::<usize>() < want && w.mark.is_some() {
             let plain = Withdrawal {
                 mark: None,
                 ..w.clone()
@@ -703,19 +813,20 @@ impl GameState {
         });
         let mut taken: Vec<u32> = Vec::new();
         for (_, planes) in order {
-            // A squadron goes whole; a short one is made up from others.
-            let want = if taken.is_empty() {
+            // A squadron goes whole; a short one is made up from others,
+            // as is what was left owing.
+            let more = if taken.is_empty() && want == SQUADRON as usize {
                 planes.len()
             } else {
-                12 - taken.len()
+                want - taken.len()
             };
-            taken.extend(planes.iter().take(want));
-            if taken.len() >= 12 {
+            taken.extend(planes.iter().take(more));
+            if taken.len() >= want {
                 break;
             }
         }
         if taken.is_empty() {
-            return;
+            return 0;
         }
         let mut by_squadron: BTreeMap<String, u32> = BTreeMap::new();
         let air = self.air_mut();
@@ -748,6 +859,7 @@ impl GameState {
                 pilots,
             }));
         }
+        taken.len() as u32
     }
 
     /// A departed squadron's ground crew stays, unless there are now more

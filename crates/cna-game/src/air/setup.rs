@@ -887,6 +887,8 @@ pub(crate) fn build(data: &Data, pieces: &[Piece]) -> Result<AirState> {
             marseille: false,
             arrival_base: BTreeMap::new(),
             withdraw_named: BTreeSet::new(),
+            owed: Vec::new(),
+            called: Vec::new(),
             sgsus_lost: Vec::new(),
             strategic: BTreeSet::new(),
             convoys: Vec::new(),

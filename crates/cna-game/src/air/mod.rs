@@ -45,6 +45,7 @@ pub use effects::PinLevel;
 pub use ground::Port;
 pub use joint::FacilityStores;
 pub use malta::Raid;
+pub use reinforce::OwedWithdrawal;
 pub use strategic::{Convoy, DEPOT_AMMO, DEPOT_FUEL, lane_distance};
 
 use crate::data::Data;
@@ -926,6 +927,14 @@ pub struct AirState {
     /// Squadrons the Commonwealth would see go first (34.85), its secret.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub withdraw_named: BTreeSet<String>,
+    /// Squadron withdrawals not yet met for want of planes in reach
+    /// (34.85), taken as soon as there are some.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub owed: Vec<OwedWithdrawal>,
+    /// Ground crews called and due in the next Naval Convoy Arrival
+    /// Phase (34.82), by side and facility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub called: Vec<(Side, String)>,
     /// Ground crews lost to the enemy, by side and Game-Turn (34.82).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sgsus_lost: Vec<(Side, u8)>,

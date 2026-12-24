@@ -89,14 +89,20 @@ impl GameState {
         }
     }
 
-    /// Whether the scenario lets the Axis use `level` again (44.29, the
-    /// commitment table): level I always.
+    /// Whether the scenario lets the Axis use `level` again (44.29), as
+    /// its row of the Commitment Chart (44.41) says. The chart prints no
+    /// row for the Desert Fox campaign: it reads the Campaign Game's, as
+    /// R-104 has it judged by the Campaign Game's victory rules.
     pub(super) fn air_check_level(&self, data: &Data, level: u8) -> Result<(), Illegal> {
         let refuse = |why: String| Err(Illegal::new("44.24", why));
         let Some(i) = usize::from(level).checked_sub(1).filter(|i| *i < 4) else {
             return refuse(format!("there is no availability level {level}"));
         };
-        match data.air.malta.commitment(&data.scenario.id, i) {
+        let row = match data.scenario.id.as_str() {
+            "scenario:desert-fox-campaign" => "scenario:campaign-game",
+            own => own,
+        };
+        match data.air.malta.commitment(row, i) {
             cna_data::air::Allowed::Unlimited => Ok(()),
             cna_data::air::Allowed::Times(n) if u32::from(self.air_ref().levels_used[i]) < n => {
                 Ok(())

@@ -156,6 +156,8 @@ pub(crate) fn view(state: &GameState, data: &Data, viewer: Option<Side>, open: b
         "raid_allowance": if mine(Side::Axis) { state.air_raid_allowance() } else { BTreeMap::new() },
         "arrival_base": air.arrival_base.iter().filter(|(s, _)| mine(**s)).map(|(s, f)| (s.to_string(), json!(f))).collect::<Map<String, Value>>(),
         "withdraw_named": if mine(Side::Cw) { air.withdraw_named.clone() } else { BTreeSet::new() },
+        "owed": if mine(Side::Cw) { air.owed.clone() } else { Vec::new() },
+        "called": air.called.iter().filter(|(s, _)| mine(*s)).map(|(_, f)| f).collect::<Vec<_>>(),
         "flak_reserve": air.flak_reserve.iter().filter(|(s, _)| mine(**s)).map(|(s, n)| (s.to_string(), json!(n))).collect::<Map<String, Value>>(),
         "tactics": air.tactics.iter().filter(|(s, _)| mine(**s)).map(|(s, t)| (s.to_string(), json!(t))).collect::<Map<String, Value>>(),
     })

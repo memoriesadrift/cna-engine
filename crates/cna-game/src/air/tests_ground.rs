@@ -251,3 +251,15 @@ fn an_engineer_or_battalion_rebuilds_a_bombed_road_24_53() {
     assert!(!state.air_ref().roads_cut.contains(&at), "{events:?}");
     let _ = Order::Pass;
 }
+
+#[test]
+fn a_raid_that_takes_no_level_lets_the_port_recover_55_18() {
+    let mut state = forward();
+    let port = hex("D3714");
+    state.air_damage_port(data(), &port, 1);
+    state.air_mut().recover_ports();
+    assert_eq!(state.air_ref().ports[&port].lost, 1);
+    state.air_damage_port(data(), &port, 0);
+    state.air_mut().recover_ports();
+    assert_eq!(state.air_ref().ports[&port].lost, 0);
+}
