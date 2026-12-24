@@ -144,3 +144,56 @@ fn an_unmotorised_0_plus_unit_takes_no_stacking_space_9_16c() {
     p.motorised = p.toe;
     assert_eq!(state.stacked(&data, &at), own);
 }
+
+// 16.11: light tanks patrol; an OA sheet names them its own way.
+#[test]
+fn light_tanks_supply_patrol_points_16_11() {
+    let data = graziani();
+    let mut state = moving(&data, 3, Side::Axis);
+    let l3 = pid("unit:it:lxl-tank-bn");
+    for (on, points) in [(true, 9), (false, 0)] {
+        state.modules.land_gaps = on;
+        assert_eq!(state.patrol_points(&data, &state.pieces[&l3]), points);
+    }
+}
+
+// 16.22: no step of a patrol's path may be one its vehicles cannot make.
+#[test]
+fn a_patrol_path_cannot_cross_terrain_its_vehicles_cannot_16_22() {
+    let data = graziani();
+    let mut state = moving(&data, 3, Side::Axis);
+    let l3 = pid("unit:it:lxl-tank-bn");
+    let mobility = state.mobility(&data, &state.pieces[&l3]);
+    // A hex no vehicle can enter from one neighbour, though a man could
+    // walk up to it.
+    let (from, target) = data
+        .map
+        .hexes()
+        .find_map(|h| {
+            let to = data.map.neighbours(&h.id).into_iter().find(|n| {
+                !can_step(&data, &state, mobility, &h.id, n)
+                    && data
+                        .map
+                        .neighbours(n)
+                        .into_iter()
+                        .all(|back| !can_step(&data, &state, mobility, &back, n))
+            })?;
+            Some((h.id.clone(), to))
+        })
+        .expect("the map has a hex no vehicle can enter");
+    state.put(&l3, Location::Hex(from.clone()));
+    state.modules.land_gaps = true;
+    assert!(!state.patrol_path(&data, Side::Axis, &l3, &target));
+    state.modules.land_gaps = false;
+    assert!(state.patrol_path(&data, Side::Axis, &l3, &target));
+}
+
+fn can_step(
+    data: &Data,
+    state: &GameState,
+    mobility: cna_rules::movement::Mobility,
+    from: &cna_data::map::HexId,
+    to: &cna_data::map::HexId,
+) -> bool {
+    state.patrol_step(data, mobility, from, to)
+}

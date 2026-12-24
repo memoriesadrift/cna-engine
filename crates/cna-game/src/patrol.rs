@@ -14,7 +14,7 @@ use cna_data::characteristics::Equivalent;
 use cna_data::map::HexId;
 use cna_data::patrol::Revealed;
 use cna_data::scenario::Side;
-use cna_rules::movement::Weather as StepWeather;
+use cna_rules::movement::{Mobility, Step, Weather as StepWeather, step_cost};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,8 +26,18 @@ const PER_TARGET: u32 = 3;
 const RANGE: u32 = 5;
 /// A unit at this cohesion or worse supplies no points (16.14).
 const COHESION_BAR: i32 = -8;
-/// The light tanks whose points patrol (16.11, E-010), by weapon name.
+/// The light tanks whose points patrol (16.11, E-010), by weapon-system
+/// row: an OA sheet names each its own way (`CV33`, `Stuarts`).
 const LIGHT_TANKS: &[&str] = &[
+    "weapon:it:cv-33-l3-35",
+    "weapon:it:l-6-40",
+    "weapon:cw:mark-vi-light",
+    "weapon:cw:stuart-m3",
+    "weapon:de:pz-i",
+];
+/// The same as the engine matched them before `land_gaps`, by the row's
+/// name, which few sheets use.
+const LIGHT_TANK_NAMES: &[&str] = &[
     "CV 33(L3/35)",
     "L6/40",
     "Mark VI Light",
@@ -157,6 +167,15 @@ impl GameState {
             .is_some_and(|u| u.vehicle.is_some())
     }
 
+    fn is_light_tank(&self, data: &Data, p: &Piece, weapon: &str) -> bool {
+        if !self.modules.land_gaps {
+            return LIGHT_TANK_NAMES.contains(&weapon);
+        }
+        p.nation
+            .and_then(|n| data.weapons.resolve(n, weapon))
+            .is_some_and(|row| LIGHT_TANKS.contains(&row.id.as_str()))
+    }
+
     /// TOE points `p` could send on patrol (16.11): all of a recce or
     /// motorised (or mechanised) infantry unit's, else its light tanks'.
     pub(crate) fn patrol_points(&self, data: &Data, p: &Piece) -> u32 {
@@ -171,7 +190,7 @@ impl GameState {
         }
         p.weapons
             .iter()
-            .filter(|w| LIGHT_TANKS.contains(&w.weapon.as_str()))
+            .filter(|w| self.is_light_tank(data, p, &w.weapon))
             .map(|w| w.points)
             .sum()
     }
@@ -194,7 +213,7 @@ impl GameState {
             let light = self.pieces[id]
                 .weapons
                 .iter()
-                .find(|w| w.points > 0 && LIGHT_TANKS.contains(&w.weapon.as_str()))
+                .find(|w| w.points > 0 && self.is_light_tank(data, &self.pieces[id], &w.weapon))
                 .map(|w| w.weapon.clone());
             if light.is_none() || !self.take_loss_entry(id, light.as_deref()) {
                 break;
@@ -276,7 +295,7 @@ impl GameState {
                 .filter(|h| !self.stage_record.barraged.contains(h))
                 .filter(|h| self.weather_at(h) == StepWeather::Normal)
                 .filter(|h| left_at(h) > 0)
-                .filter(|h| self.patrol_path(data, player, hex, h))
+                .filter(|h| self.patrol_path(data, player, &p.id, h))
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .collect();
@@ -312,28 +331,65 @@ impl GameState {
         if targets.is_empty() {
             return false;
         }
-        let sources: BTreeSet<HexId> = self
-            .pieces
+        self.pieces
             .values()
             .filter(|p| p.side == side && self.patrol_points(data, p) > 0)
-            .filter_map(|p| p.hex().cloned())
-            .filter(|h| self.weather_at(h) == StepWeather::Normal)
-            .collect();
-        sources.iter().any(|s| {
-            data.map
-                .within(s, RANGE)
-                .iter()
-                .any(|h| targets.contains(h) && self.patrol_path(data, side, s, h))
-        })
+            .filter_map(|p| Some((p, p.hex()?)))
+            .filter(|(_, h)| self.weather_at(h) == StepWeather::Normal)
+            .any(|(p, hex)| {
+                data.map
+                    .within(hex, RANGE)
+                    .iter()
+                    .any(|h| targets.contains(h) && self.patrol_path(data, side, &p.id, h))
+            })
     }
 
-    /// A path of at most five hexes from `from` to `target` that avoids
+    /// Whether a patrol moving as `mobility` can make one step (16.22).
+    pub(crate) fn patrol_step(
+        &self,
+        data: &Data,
+        mobility: Mobility,
+        from: &HexId,
+        to: &HexId,
+    ) -> bool {
+        let hexside = data.map.hexside(from, to);
+        let (Some(a), Some(b)) = (data.map.hex(from), data.map.hex(to)) else {
+            return false;
+        };
+        let step = Step {
+            from: a,
+            to: b,
+            hexside,
+            climbs: hexside.is_some_and(|hs| hs.climbs(from, to)),
+            weather: self.weather_at(to),
+        };
+        step_cost(&data.terrain, mobility, &step).is_ok()
+    }
+
+    /// A path of at most five hexes from `piece` to `target` that avoids
     /// enemy-held hexes and enemy-controlled ones, bar the target's own
-    /// ZOC (16.22).
+    /// ZOC, and with `land_gaps` on any step `piece` could not move
+    /// (16.22).
     // Every hex next to an enemy-held one counts as enemy-controlled: the
     // patroller sees who holds a hex, not whether it could exert a ZOC
     // (its strength is hidden, 3.61), so a refusal must not tell it.
-    fn patrol_path(&self, data: &Data, side: Side, from: &HexId, target: &HexId) -> bool {
+    pub(crate) fn patrol_path(
+        &self,
+        data: &Data,
+        side: Side,
+        piece: &PieceId,
+        target: &HexId,
+    ) -> bool {
+        let Some(p) = self.pieces.get(piece) else {
+            return false;
+        };
+        let Some(from) = p.hex() else {
+            return false;
+        };
+        let mobility = self.mobility(data, p);
+        let passes = |a: &HexId, b: &HexId| {
+            !self.modules.land_gaps || self.patrol_step(data, mobility, a, b)
+        };
         let around_target: BTreeSet<HexId> = data.map.neighbours(target).into_iter().collect();
         let open = |h: &HexId| -> bool {
             if h == target {
@@ -355,6 +411,9 @@ impl GameState {
             let mut next = Vec::new();
             for h in &frontier {
                 for n in data.map.neighbours(h) {
+                    if !passes(h, &n) {
+                        continue;
+                    }
                     if n == *target {
                         return true;
                     }
@@ -477,12 +536,13 @@ impl GameState {
                 format!("{target} was barraged this stage and cannot be patrolled"),
             ));
         }
-        for hex in per_hex.keys() {
-            if !self.patrol_path(data, player, hex, target) {
+        for (id, _) in sources {
+            if !self.patrol_path(data, player, id, target) {
+                let hex = self.pieces[id].hex().expect("checked on the map");
                 return Err(bad(
                     "16.22",
                     format!(
-                        "no path of {RANGE} hexes or fewer from {hex} to {target} clear of the enemy"
+                        "no path of {RANGE} hexes or fewer from {hex} to {target} clear of the enemy and passable"
                     ),
                 ));
             }
