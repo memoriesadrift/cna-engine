@@ -171,6 +171,7 @@ impl GameState {
             }
             Segment::ReserveRelease => {
                 self.record_for_patrols();
+                self.record_halted_works();
                 self.record_vacated();
                 self.combat = CombatSegment::default();
                 events.push(Event::PhaseStarted { clock: self.clock });

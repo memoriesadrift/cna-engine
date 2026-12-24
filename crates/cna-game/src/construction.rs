@@ -56,6 +56,9 @@ pub struct Project {
     /// Stages counted so far.
     #[serde(default)]
     pub stages: u8,
+    /// A builder was pinned this stage, which then does not count (24.23).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub halted: bool,
 }
 
 /// A minefield (26.1x): its owner, whether it is real (the owner's
@@ -160,6 +163,7 @@ impl GameState {
                 item,
                 builders: builders.to_vec(),
                 stages: 0,
+                halted: false,
             },
         );
         events.insert(
@@ -375,13 +379,33 @@ impl GameState {
             if p.kind != PieceKind::Combat || !self.mobility(data, p).motorised() {
                 continue;
             }
+            // With `land_gaps` on only tanks and motorised infantry are
+            // at risk, never gun points.
+            let at_risk = self.modules.land_gaps.then(|| {
+                self.parts(data, p)
+                    .into_iter()
+                    .find(|part| part.class != Class::Gun && part.points > 0)
+                    .map(|part| part.weapon)
+            });
+            if at_risk == Some(None) {
+                continue;
+            }
             let die = self.rng.d6();
             events.push(Event::DieRolled {
                 purpose: format!("mines at {to} for {id}"),
                 value: die,
             });
             if die >= 5 {
-                self.take_loss(id, 1, events);
+                match at_risk.flatten() {
+                    None => {
+                        self.take_loss(id, 1, events);
+                    }
+                    Some(weapon) => {
+                        if self.take_loss_entry(id, weapon.as_deref()) {
+                            self.note_losses(id, 1, events);
+                        }
+                    }
+                }
             }
         }
     }
@@ -415,6 +439,23 @@ impl GameState {
         }
     }
 
+    /// As a combat segment closes, with `land_gaps` on: a project with a
+    /// builder pinned in it gets nothing for this stage (24.23).
+    pub(crate) fn record_halted_works(&mut self) {
+        if !self.modules.land_gaps {
+            return;
+        }
+        for project in self.projects.values_mut() {
+            if project
+                .builders
+                .iter()
+                .any(|id| self.combat.pinned.contains(id))
+            {
+                project.halted = true;
+            }
+        }
+    }
+
     /// The end of an OpStage (24.11, 24.2x): a project whose builders all
     /// stand in its hex and spent no CP, out of any storm, counts the
     /// stage; with every stage counted the item is built. A project whose
@@ -440,7 +481,8 @@ impl GameState {
                 .builders
                 .iter()
                 .all(|id| self.pieces[id].cp_spent == Cp::ZERO);
-            if !idle || self.weather_at(&hex) != StepWeather::Normal {
+            let halted = std::mem::take(&mut self.projects.get_mut(&hex).expect("listed").halted);
+            if halted || !idle || self.weather_at(&hex) != StepWeather::Normal {
                 continue;
             }
             let project = self.projects.get_mut(&hex).expect("listed");

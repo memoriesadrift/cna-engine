@@ -66,6 +66,8 @@ impl GameState {
             .iter()
             .filter(|p| self.is_combatant(p))
             .filter(|p| !p.cohesion.collapsed(&self.ruleset))
+            // 23.11: engineers are not combat units.
+            .filter(|p| !(self.modules.land_gaps && self.engineer_capable(data, p)))
             .map(|p| cna_rules::stacking::points(&data.stacking, p.equivalent))
             .sum();
         cna_rules::zoc::exerts(sp, self.raw_defence(data, pieces))

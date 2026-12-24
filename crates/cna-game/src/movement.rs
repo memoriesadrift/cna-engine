@@ -583,6 +583,17 @@ impl GameState {
                     format!("{at} and {to} are both enemy-controlled: no ZOC-to-ZOC move"),
                 ));
             }
+            if self.modules.land_gaps
+                && mover
+                    .pieces
+                    .iter()
+                    .all(|id| self.engineer_capable(data, &self.pieces[id]))
+            {
+                return Err(Illegal::new(
+                    "23.11",
+                    format!("{to} is enemy-controlled: engineers alone do not enter it"),
+                ));
+            }
             if !mover.combat {
                 return Err(Illegal::new(
                     "10.29",

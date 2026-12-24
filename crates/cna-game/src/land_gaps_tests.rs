@@ -1,5 +1,6 @@
 //! The land-game cases `Modules::land_gaps` puts right, each cited.
 
+use crate::construction::{Item, Minefield, Project};
 use crate::data::Data;
 use crate::event::Event;
 use crate::movement::test_support::{hex, moving, pid};
@@ -196,4 +197,79 @@ fn can_step(
     to: &cna_data::map::HexId,
 ) -> bool {
     state.patrol_step(data, mobility, from, to)
+}
+
+// 24.23: a builder pinned in the stage loses that stage's work.
+#[test]
+fn a_pinned_builder_loses_the_stage_24_23() {
+    let data = graziani();
+    let mut state = moving(&data, 3, Side::Axis);
+    state.modules.construction = true;
+    state.modules.land_gaps = true;
+    let engineer = pid("unit:it:201st-engineer-bn");
+    let at = hex("B1010");
+    state.put(&engineer, Location::Hex(at.clone()));
+    state.pieces.get_mut(&engineer).unwrap().cp_spent = Cp::ZERO;
+    state.projects.insert(
+        at.clone(),
+        Project {
+            side: Side::Axis,
+            item: Item::Fortification,
+            builders: vec![engineer.clone()],
+            stages: 0,
+            halted: false,
+        },
+    );
+    state.combat.pinned.insert(engineer);
+    state.record_halted_works();
+    state.count_construction(&data, &mut Vec::new());
+    assert_eq!(state.projects[&at].stages, 0);
+    state.combat.pinned.clear();
+    state.count_construction(&data, &mut Vec::new());
+    assert_eq!(state.projects[&at].stages, 1);
+}
+
+// 26.25: mines take tanks or motorised infantry, not guns.
+#[test]
+fn mines_take_no_gun_points_26_25() {
+    let data = graziani();
+    let mut state = moving(&data, 3, Side::Axis);
+    let gun = pid("unit:cw:4-rha");
+    let at = hex("C3019");
+    state.minefields.insert(
+        at.clone(),
+        Minefield {
+            side: Side::Axis,
+            real: true,
+            revealed: false,
+        },
+    );
+    state.modules.land_gaps = true;
+    let toe = state.pieces[&gun].toe;
+    let mut events = Vec::new();
+    for _ in 0..40 {
+        state.mine_rolls(&data, std::slice::from_ref(&gun), &at, &mut events);
+    }
+    assert_eq!(state.pieces[&gun].toe, toe);
+    assert!(events.is_empty(), "{events:?}");
+}
+
+// 23.11: engineers alone exert no ZOC and enter no enemy-controlled hex.
+#[test]
+fn engineers_alone_exert_no_zoc_23_11() {
+    let data = graziani();
+    let mut state = moving(&data, 3, Side::Axis);
+    let engineer = pid("unit:it:201st-engineer-bn");
+    let other = pid("unit:it:ix-libyan-bn");
+    let p = state.pieces.get_mut(&engineer).unwrap();
+    p.toe = 40;
+    p.equivalent = Some(cna_data::characteristics::Equivalent::Brigade);
+    let at = hex("B1010");
+    state.put(&engineer, Location::Hex(at.clone()));
+    state.put(&other, Location::Eliminated);
+    state.modules.land_gaps = false;
+    let before = state.could_exert(&data, &at);
+    state.modules.land_gaps = true;
+    assert!(!state.could_exert(&data, &at));
+    assert!(before, "a brigade's points would exert without the rule");
 }
