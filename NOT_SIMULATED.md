@@ -355,6 +355,14 @@ Not built: air transport of supply points (the counterpart of 47.35; an aircraft
 no dump or truck load); flak suppression over convoy lanes; bombing Tripoli and Tunisia
 (41.8); the SGSU's own first-line trucks (35.15); damage to the water pipeline.
 
+The computer opponent, with both games on, gathers its squadrons at set-up onto the
+airfields nearest its dumps, carries four Game-Turns of its ground crews' needs to
+them, flies a squadron off a field that has nothing left and drives its crew after it,
+and fuels and refits no plane out of what a field's crews must eat. It does this a move
+at a time, with no plan across stages: crews still go short, more so late in a game,
+and by the third Game-Turn a side may have a few more units unfed than it did before
+it fed its crews.
+
 ## The Logistics Game (`logistics_game`, unfinished)
 
 Off by default and never with `abstract_supply` (48.0). Built for every scenario but
