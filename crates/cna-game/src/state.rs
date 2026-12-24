@@ -269,6 +269,11 @@ pub struct Modules {
     /// points that left on the withdrawals it names (R-157).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub returning_transport: bool,
+    /// Under the Logistics Game, a withdrawal takes truck points worth
+    /// the row's `truck_value` out of Cairo and Alexandria, and a return
+    /// printed "Tpt: See ..." brings the same trucks back (R-157).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub withdrawal_trucks: bool,
     /// The Commonwealth may withdraw units voluntarily in the campaign
     /// games, for withdrawal points (20.9, 64.75, R-109).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -375,6 +380,7 @@ impl Modules {
         substitute_arrival: true,
         scenario_arrivals: true,
         returning_transport: true,
+        withdrawal_trucks: true,
         voluntary_withdrawals: true,
         absorb_by_loss_order: true,
         captured_wrecks: true,
@@ -479,6 +485,10 @@ pub struct GameState {
     /// until a return brings them back (R-157, `returning_transport`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub transport_out: Vec<crate::withdraw::TransportOut>,
+    /// Truck Points that left with withdrawals (R-157), until a return
+    /// brings them back: the Commonwealth's own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub withdrawn_trucks: Vec<crate::withdraw::TrucksOut>,
     /// Each unit's voluntary withdrawals and the points they earned
     /// (20.9, 64.75, `voluntary_withdrawals`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -817,6 +827,7 @@ impl GameState {
             pending_motorisation,
             withdrawn: BTreeMap::new(),
             transport_out: Vec::new(),
+            withdrawn_trucks: Vec::new(),
             voluntary: BTreeMap::new(),
             withdrawal_picks: BTreeMap::new(),
             initiative: None,

@@ -93,6 +93,11 @@ impl GameState {
                     let heads = row.units.iter().filter(|h| !named(h)).collect();
                     brought.push((heads, truck_points(t)));
                 }
+                let back = self.trucks_back(row);
+                if back.total() > 0 {
+                    let heads = row.units.iter().filter(|h| !named(h)).collect();
+                    brought.push((heads, back));
+                }
                 for head in &row.units {
                     if !named(head) {
                         landings.push((head, at.clone(), points, now, false, 0));
@@ -207,6 +212,21 @@ impl GameState {
 }
 
 impl GameState {
+    /// The Truck Points that left on the withdrawals `row` names in
+    /// `transport_from`, taken off the record (R-157). A return that
+    /// prints its own truck figures brings those instead.
+    fn trucks_back(&mut self, row: &Row) -> TruckPoints {
+        let mut back = TruckPoints::default();
+        self.withdrawn_trucks.retain(|t| {
+            let due = row.transport_from.contains(&t.at);
+            if due && row.trucks.is_none() {
+                back.add(t.trucks);
+            }
+            !due
+        });
+        back
+    }
+
     /// The motorisation points that left on the withdrawals `row` names
     /// in `transport_from` and have not come back yet, taken off the
     /// record (R-157); none without `returning_transport` and §32.

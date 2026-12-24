@@ -412,7 +412,7 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         E::SupplyPlanned { side, .. } | E::MotorisationLost { side, .. } => Own(Some(*side)),
         // R-144: the Commonwealth learns only the lanes it bombs.
         E::ConvoyLanesSet { .. } | E::ConvoyCancelled { .. } => Own(Some(Side::Axis)),
-        E::WithdrawalPicked { .. } => Own(Some(Side::Cw)),
+        E::WithdrawalPicked { .. } | E::WithdrawalTrucks { .. } => Own(Some(Side::Cw)),
         // 32.72: the number of strikes is rolled secretly.
         E::FleetStrikesRolled { .. } => Own(Some(Side::Axis)),
         // 30.41: the raid is noted secretly; made, it is public.

@@ -45,6 +45,7 @@
     "substitute_arrival": true,
     "scenario_arrivals": true,
     "returning_transport": true,
+    "withdrawal_trucks": true,
     "voluntary_withdrawals": true,
     "absorb_by_loss_order": true,
     "captured_wrecks": true,

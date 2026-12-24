@@ -856,6 +856,62 @@ impl GameState {
         }
     }
 
+    /// Truck points that leave the game with a withdrawal (R-157). Their
+    /// tanks, and what the trucks left cannot carry, leave the books.
+    pub(crate) fn withdraw_trucks(
+        &mut self,
+        data: &Data,
+        id: &PieceId,
+        gone: TruckPoints,
+        events: &mut Vec<Event>,
+    ) {
+        let side = self.pieces[id].side;
+        let mut lost = Stock {
+            fuel: self.strip_trucks(data, id, gone),
+            ..Stock::default()
+        };
+        lost.add(self.overflow(data, id));
+        self.ledger_mut(side).lost.add(lost);
+        if !lost.is_empty() {
+            events.push(Event::SupplyLost {
+                piece: id.clone(),
+                stock: lost,
+            });
+        }
+        self.after_trucks_left(id);
+    }
+
+    /// The first-line trucks of a unit that is leaving, over what went
+    /// with it, stay where it stood as a convoy, with their load.
+    pub(crate) fn leave_trucks_behind(
+        &mut self,
+        data: &Data,
+        id: &PieceId,
+        events: &mut Vec<Event>,
+    ) {
+        let trucks = self.truck_points(id);
+        let Some(hex) = self.pieces[id].hex().cloned() else {
+            return;
+        };
+        if trucks.total() == 0 {
+            return;
+        }
+        let side = self.pieces[id].side;
+        let fuel = self.strip_trucks(data, id, trucks);
+        let cargo = self
+            .logistics
+            .lots
+            .remove(id)
+            .map_or_else(Stock::default, |l| l.cargo);
+        let to = self.form_convoy(data, side, &hex, Lot { trucks, cargo }, fuel);
+        events.push(Event::TrucksMoved {
+            from: id.clone(),
+            to,
+            trucks,
+            cargo,
+        });
+    }
+
     /// The trucks of units giving themselves up go over to the captor as
     /// a convoy at `at`, with what they carry (32.56, 50.16, 51.16).
     pub(crate) fn capture_trucks_of(

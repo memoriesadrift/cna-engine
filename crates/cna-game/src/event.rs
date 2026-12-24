@@ -863,6 +863,11 @@ pub enum Event {
         fills: String,
         pieces: Vec<PieceId>,
     },
+    /// The Truck Points that left with a withdrawal under the Logistics
+    /// Game (R-157): the Commonwealth's alone.
+    WithdrawalTrucks {
+        trucks: crate::logistics::TruckPoints,
+    },
     /// A piece whose last TOE point went.
     Eliminated {
         piece: PieceId,

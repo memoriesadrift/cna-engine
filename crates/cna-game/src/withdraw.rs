@@ -15,6 +15,7 @@
 
 use crate::data::Data;
 use crate::event::{Event, Illegal};
+use crate::logistics::TruckPoints;
 use crate::piece::{Location, Piece, PieceId, PieceKind};
 use crate::state::GameState;
 use cna_data::oa::{Oa, UnitId};
@@ -46,8 +47,63 @@ pub struct TransportOut {
     pub points: u32,
 }
 
+/// Truck Points that left with an OpStage's withdrawals (R-157), kept
+/// until a return that names that OpStage brings them back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrucksOut {
+    pub at: GameTime,
+    pub trucks: TruckPoints,
+}
+
 /// The places a withdrawal leaves from (20.81).
 const PLACES: [&str; 3] = ["cairo", "alexandria-east", "alexandria-west"];
+
+/// Truck value in half points: a light Truck Point counts a half, a
+/// medium one and a heavy two (4.43, R-157).
+fn halves(t: TruckPoints) -> u32 {
+    t.light + 2 * t.medium + 4 * t.heavy
+}
+
+/// The truck points to take from `sources`, in order, to make `need` half
+/// points; none if they are not there. Within a source the light go
+/// first, then medium, then heavy: the least carrying capacity for the
+/// value (54.2).
+fn choose_trucks(
+    sources: &[(PieceId, TruckPoints)],
+    need: u32,
+) -> Option<Vec<(PieceId, TruckPoints)>> {
+    let mut left = need;
+    let mut taken = Vec::new();
+    for (id, has) in sources {
+        let mut part = TruckPoints::default();
+        for (have, take, value) in [
+            (has.light, &mut part.light, 1),
+            (has.medium, &mut part.medium, 2),
+            (has.heavy, &mut part.heavy, 4),
+        ] {
+            *take = have.min(left.div_ceil(value));
+            left = left.saturating_sub(*take * value);
+        }
+        if part.total() > 0 {
+            taken.push((id.clone(), part));
+        }
+    }
+    if left > 0 {
+        return None;
+    }
+    // What the last point taken gave over the figure comes back in
+    // smaller ones.
+    let mut over = taken.iter().map(|(_, t)| halves(*t)).sum::<u32>() - need;
+    for (_, part) in taken.iter_mut().rev() {
+        for (take, value) in [(&mut part.medium, 2), (&mut part.light, 1)] {
+            let back = (*take).min(over / value);
+            *take -= back;
+            over -= back * value;
+        }
+    }
+    taken.retain(|(_, t)| t.total() > 0);
+    Some(taken)
+}
 
 /// A unit's TOE and its maximum, for the 75 % test (20.82).
 fn ready(toe: u32, max: u32) -> bool {
@@ -305,20 +361,43 @@ impl GameState {
             .motorisation
             .get(&Side::Cw)
             .map_or(0, |m| keys.iter().filter_map(|k| m.get(k)).sum());
-        let transported = held >= needed;
+        // Under the Logistics Game, truck points worth `truck_value`.
+        let value = match row.transport {
+            Some(t) if self.modules.logistics_game && self.modules.withdrawal_trucks => {
+                t.truck_value
+            }
+            _ => 0,
+        };
+        // Which groups are fit to go, before any trucks are counted.
+        let groups: Vec<(Vec<PieceId>, Option<&str>)> = groups
+            .into_iter()
+            .map(|(ids, alone)| {
+                let unfit = if !ids
+                    .iter()
+                    .all(|id| places.contains(&self.pieces[id].location))
+                {
+                    Some("not in Cairo or Alexandria")
+                } else if !self.strong_enough(data, &ids, alone, row, &named) {
+                    Some("under 75 % of its TOE")
+                } else {
+                    None
+                };
+                (ids, unfit)
+            })
+            .collect();
+        let trucks = (value > 0).then(|| {
+            let sources = self.withdrawal_trucks_in(&places, &groups);
+            choose_trucks(&sources, 2 * value)
+        });
+        let transported = held >= needed && !matches!(trucks, Some(None));
+        let mut trucks = trucks.flatten();
         let mut taken = false;
-        for (ids, alone) in groups {
-            let reason = if !ids
-                .iter()
-                .all(|id| places.contains(&self.pieces[id].location))
-            {
-                Some("not in Cairo or Alexandria".to_owned())
-            } else if !self.strong_enough(data, &ids, alone, row, &named) {
-                Some("under 75 % of its TOE".to_owned())
-            } else if !transported {
-                Some(format!("short of {needed} motorisation points"))
-            } else {
-                None
+        for (ids, unfit) in groups {
+            let reason = match unfit {
+                Some(why) => Some(why.to_owned()),
+                None if transported => None,
+                None if value > 0 => Some(format!("short of truck points worth {value}")),
+                None => Some(format!("short of {needed} motorisation points")),
             };
             for id in &ids {
                 self.release_attached(id);
@@ -345,7 +424,22 @@ impl GameState {
                             });
                         }
                     }
+                    if let Some(chosen) = trucks.take() {
+                        let mut gone = TruckPoints::default();
+                        for (id, part) in chosen {
+                            self.withdraw_trucks(data, &id, part, events);
+                            gone.add(part);
+                        }
+                        self.withdrawn_trucks.push(TrucksOut {
+                            at: row.at,
+                            trucks: gone,
+                        });
+                        events.push(Event::WithdrawalTrucks { trucks: gone });
+                    }
                     for id in &ids {
+                        if value > 0 {
+                            self.leave_trucks_behind(data, id, events);
+                        }
                         let p = self.pieces.remove(id).expect("a piece");
                         self.withdrawn.insert(id.clone(), p);
                     }
@@ -356,6 +450,47 @@ impl GameState {
                 }
             }
         }
+    }
+
+    /// The Commonwealth's truck points that may leave from Cairo or
+    /// Alexandria, the first to go first: the leaving units' own, then
+    /// convoys, then other units' first line. A unit about to be
+    /// eliminated takes its own with it.
+    fn withdrawal_trucks_in(
+        &self,
+        places: &[Location],
+        groups: &[(Vec<PieceId>, Option<&str>)],
+    ) -> Vec<(PieceId, TruckPoints)> {
+        let in_group = |id: &PieceId, unfit: bool| {
+            groups
+                .iter()
+                .any(|(ids, why)| why.is_some() == unfit && ids.contains(id))
+        };
+        let mut sources: Vec<_> = self
+            .logistics
+            .lots
+            .iter()
+            .filter(|(id, lot)| {
+                lot.trucks.total() > 0
+                    && !in_group(id, true)
+                    && self
+                        .pieces
+                        .get(*id)
+                        .is_some_and(|p| p.side == Side::Cw && places.contains(&p.location))
+            })
+            .map(|(id, lot)| (id.clone(), lot.trucks))
+            .collect();
+        sources.sort_by_key(|(id, _)| {
+            let rank = if in_group(id, false) {
+                0
+            } else if self.pieces[id].kind == PieceKind::Convoy {
+                1
+            } else {
+                2
+            };
+            (rank, id.clone())
+        });
+        sources
     }
 
     /// 75 % of the combined maximum TOE (20.82, R-156); a picked unit
@@ -836,5 +971,208 @@ mod tests {
             ..Modules::ALL
         };
         assert_eq!(armoured_round_trip(modules), (35, 5, 5));
+    }
+
+    // R-157 under the Logistics Game: truck points, not motorisation.
+
+    fn logistics_game(data: &Data, off: bool) -> GameState {
+        let mut modules = Modules::LOGISTICS;
+        modules.withdrawal_trucks = !off;
+        let mut s = GameState::with_modules(data, 7, modules).unwrap();
+        crate::state::test_support::auto_place(data, &mut s);
+        // No Commonwealth truck stands in Cairo or Alexandria.
+        let places = GameState::withdrawal_hexes(data);
+        let ids: Vec<PieceId> = s
+            .pieces
+            .values()
+            .filter(|p| p.side == Side::Cw && places.contains(&p.location))
+            .map(|p| p.id.clone())
+            .collect();
+        for id in ids {
+            if let Some(lot) = s.logistics.lots.remove(&id) {
+                s.logistics
+                    .ledger
+                    .entry(Side::Cw)
+                    .or_default()
+                    .lost
+                    .add(lot.cargo);
+            }
+        }
+        s.settle_logistics(data, &mut Vec::new());
+        s.check_logistics(data).unwrap();
+        s
+    }
+
+    fn trucks(light: u32, medium: u32, heavy: u32) -> TruckPoints {
+        TruckPoints {
+            light,
+            medium,
+            heavy,
+        }
+    }
+
+    /// The row's units in Cairo, without trucks of their own.
+    fn bare(state: &mut GameState, data: &Data, head: &str) -> Vec<PieceId> {
+        let ids = put(state, data, head, cairo(data));
+        for id in &ids {
+            if let Some(lot) = state.logistics.lots.remove(id) {
+                let books = state.logistics.ledger.entry(Side::Cw).or_default();
+                books.lost.add(lot.cargo);
+            }
+        }
+        state.settle_logistics(data, &mut Vec::new());
+        ids
+    }
+
+    /// An empty Commonwealth convoy in Cairo.
+    fn park(state: &mut GameState, data: &Data, t: TruckPoints) -> PieceId {
+        let id = state.next_supply_id(Side::Cw);
+        state.pieces.insert(
+            id.clone(),
+            setup::supply_piece(Side::Cw, PieceKind::Convoy, id.clone(), cairo(data), None),
+        );
+        state.logistics.lots.entry(id.clone()).or_default().trucks = t;
+        state.settle_logistics(data, &mut Vec::new());
+        id
+    }
+
+    /// Every Commonwealth truck point on the books.
+    fn cw_trucks(state: &GameState) -> TruckPoints {
+        let mut all = TruckPoints::default();
+        for (id, lot) in &state.logistics.lots {
+            if state.pieces.get(id).is_some_and(|p| p.side == Side::Cw) {
+                all.add(lot.trucks);
+            }
+        }
+        all
+    }
+
+    fn settle_and_check(state: &mut GameState, data: &Data) {
+        state.settle_logistics(data, &mut Vec::new());
+        state.check_logistics(data).unwrap();
+    }
+
+    #[test]
+    fn a_logistics_withdrawal_takes_the_truck_value_r_157() {
+        let data = italian();
+        let mut state = logistics_game(&data, false);
+        // GT13/3 asks 10: a light point counts a half, a medium one, a
+        // heavy two.
+        let r = row(&data, 13, 3);
+        bare(&mut state, &data, "unit:cw:5-in-hq");
+        let convoy = park(&mut state, &data, trucks(4, 3, 9));
+        let before = cw_trucks(&state);
+        let events = check(&mut state, &data, &r, None);
+        assert!(
+            events.iter().any(|e| matches!(e, Event::Withdrawn { .. })),
+            "{events:?}"
+        );
+        settle_and_check(&mut state, &data);
+        // The least carrying capacity goes first: 4 light (2), 3 medium
+        // (3) and 3 heavy (6) make 11, and the point over comes back as
+        // a medium.
+        let gone = trucks(4, 2, 3);
+        assert_eq!(state.logistics.lots[&convoy].trucks, trucks(0, 1, 6));
+        assert_eq!(state.withdrawn_trucks[0].trucks, gone);
+        let mut after = cw_trucks(&state);
+        after.add(gone);
+        assert_eq!(after, before);
+    }
+
+    #[test]
+    fn a_logistics_withdrawal_short_of_trucks_fails_r_157() {
+        let data = italian();
+        let mut state = logistics_game(&data, false);
+        let r = row(&data, 13, 3);
+        let ids = bare(&mut state, &data, "unit:cw:5-in-hq");
+        // Worth 9½ of the 10.
+        let convoy = park(&mut state, &data, trucks(1, 3, 3));
+        let events = check(&mut state, &data, &r, None);
+        assert!(
+            matches!(&events[0], Event::WithdrawalFailed { pieces, .. } if pieces.len() == ids.len()),
+            "{events:?}"
+        );
+        settle_and_check(&mut state, &data);
+        assert_eq!(state.logistics.lots[&convoy].trucks, trucks(1, 3, 3));
+        assert!(state.withdrawn_trucks.is_empty());
+    }
+
+    #[test]
+    fn a_leaving_unit_s_own_trucks_count_and_the_surplus_stays_r_157() {
+        let data = italian();
+        let mut state = logistics_game(&data, false);
+        let r = row(&data, 13, 3);
+        let ids = bare(&mut state, &data, "unit:cw:5-in-hq");
+        state.logistics.lots.entry(ids[1].clone()).or_default().trucks = trucks(0, 0, 8);
+        let before = cw_trucks(&state);
+        check(&mut state, &data, &r, None);
+        settle_and_check(&mut state, &data);
+        assert_eq!(state.withdrawn_trucks[0].trucks, trucks(0, 0, 5));
+        let mut after = cw_trucks(&state);
+        after.add(state.withdrawn_trucks[0].trucks);
+        assert_eq!(after, before, "3 heavy points stay behind");
+    }
+
+    /// The 1st Armoured Brigade leaves at GT23/3 with 40 truck value and
+    /// comes back at GT31/1 "Tpt: See 23/3".
+    #[test]
+    fn a_return_brings_back_the_trucks_that_left_r_157() {
+        let data = Data::load("campaign-game").unwrap();
+        let mut state = logistics_game(&data, false);
+        let r = row(&data, 23, 3);
+        bare(&mut state, &data, "unit:cw:1-armd-bde-hq");
+        park(&mut state, &data, trucks(10, 5, 20));
+        let before = cw_trucks(&state);
+        check(&mut state, &data, &r, None);
+        settle_and_check(&mut state, &data);
+        let gone = state.withdrawn_trucks[0].trucks;
+        assert_eq!(gone.light + 2 * gone.medium + 4 * gone.heavy, 80);
+        state.clock.game_turn = 31;
+        state.clock.stage = 1;
+        let mut events = Vec::new();
+        state.arrive(&data, &mut events);
+        settle_and_check(&mut state, &data);
+        assert!(state.withdrawn_trucks.is_empty());
+        // Whatever else lands brings the trucks its own row prints.
+        let mut printed = TruckPoints::default();
+        for a in data.schedule.arrivals(Side::Cw, GameTime::new(31, 1)) {
+            if let Some(t) = a.trucks {
+                printed.add(trucks(t.light, t.medium, t.heavy));
+            }
+        }
+        let mut want = before;
+        want.add(printed);
+        assert_eq!(cw_trucks(&state), want);
+    }
+
+    #[test]
+    fn without_withdrawal_trucks_nothing_is_taken() {
+        let data = italian();
+        let mut state = logistics_game(&data, true);
+        let r = row(&data, 13, 3);
+        bare(&mut state, &data, "unit:cw:5-in-hq");
+        let events = check(&mut state, &data, &r, None);
+        assert!(matches!(&events[0], Event::Withdrawn { .. }), "{events:?}");
+        assert!(state.withdrawn_trucks.is_empty());
+    }
+
+    #[test]
+    fn the_trucks_that_leave_are_the_commonwealth_s_secret_3_61() {
+        let data = italian();
+        let mut state = logistics_game(&data, false);
+        let r = row(&data, 13, 3);
+        bare(&mut state, &data, "unit:cw:5-in-hq");
+        park(&mut state, &data, trucks(0, 0, 9));
+        let events = check(&mut state, &data, &r, None);
+        let aliases = crate::view::Aliases::new([0; 32]);
+        let text = |side, what: &str| {
+            let v = crate::view::view_for(&state, &data, &aliases, Some(side), false).unwrap();
+            let e = crate::view::events_for(&state, &aliases, &events, Some(side), false);
+            format!("{v}{}", serde_json::to_string(&e).unwrap()).contains(what)
+        };
+        assert!(text(Side::Cw, "withdrawn_trucks"));
+        assert!(text(Side::Cw, "withdrawal-trucks"));
+        assert!(!text(Side::Axis, "withdrawn_trucks"));
+        assert!(!text(Side::Axis, "withdrawal-trucks"));
     }
 }
