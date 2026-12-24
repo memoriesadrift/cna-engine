@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 
 pub(super) fn data() -> &'static Data {
     static DATA: OnceLock<Data> = OnceLock::new();
-    DATA.get_or_init(|| Data::load(SUPPORTED_SCENARIO).unwrap())
+    DATA.get_or_init(|| Data::load(SUPPORTED_SCENARIOS[0]).unwrap())
 }
 
 pub(super) fn modules() -> Modules {
@@ -40,7 +40,8 @@ fn the_module_needs_abstract_supply_and_its_scenario_33_0() {
     bare.abstract_supply = false;
     let err = GameState::with_modules(data(), 1, bare).unwrap_err();
     assert!(err.to_string().contains("33.0"), "{err}");
-    let other = Data::load("operation-crusader").unwrap();
+    // No air set-up is known for it.
+    let other = Data::load("operation-brevity").unwrap();
     let err = GameState::with_modules(&other, 1, modules()).unwrap_err();
     assert!(err.to_string().contains("33.0"), "{err}");
 }

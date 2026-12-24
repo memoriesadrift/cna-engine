@@ -123,7 +123,9 @@ impl GameState {
     ) -> Option<(Option<String>, u32)> {
         let air = self.air_ref();
         let s = &air.squadrons[squadron];
-        if air.facilities[facility].at == Site::Away("malta".to_owned()) {
+        if air.facilities[facility].at == Site::Away("malta".to_owned())
+            || self.air_needs_no_sgsu(squadron, facility)
+        {
             return Some((None, u32::MAX));
         }
         let (_, full) = AirState::complement(s.nation, self.clock.game_turn);

@@ -747,8 +747,12 @@ impl GameState {
                 .iter_mut()
                 .for_each(crate::organisation::motorise_by_scenario);
         }
-        if modules.air_game {
-            crate::air::setup::resolve_facility_placements(data, &mut setup.pieces);
+        let air = match modules.air_game {
+            true => Some(Box::new(crate::air::setup::build(data, &setup.pieces)?)),
+            false => None,
+        };
+        if let Some(air) = &air {
+            crate::air::setup::resolve_facility_placements(air, &mut setup.pieces);
         }
         let pieces = setup
             .pieces
@@ -758,10 +762,7 @@ impl GameState {
         let mut state = GameState {
             scenario: data.slug().to_owned(),
             rules_commit: data.rules_commit.clone(),
-            air: match modules.air_game {
-                true => Some(Box::new(crate::air::setup::build(data)?)),
-                false => None,
-            },
+            air,
             ruleset: Ruleset::default(),
             modules,
             clock: Clock::opening(data.scenario.start),
@@ -840,6 +841,7 @@ impl GameState {
             log: Vec::new(),
         };
         state.check_weapons(data)?;
+        state.air_opening_rolls(data);
         state.place_blockship(data)?;
         state.place_set_up_works(data);
         state.start_placed_works(data)?;

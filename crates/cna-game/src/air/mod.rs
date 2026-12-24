@@ -19,6 +19,7 @@ pub(crate) mod setup;
 mod strategic;
 pub(crate) mod view;
 
+mod mediterranean;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -29,6 +30,8 @@ mod tests_combat;
 mod tests_ground;
 #[cfg(test)]
 mod tests_reinforce;
+#[cfg(test)]
+mod tests_scenarios;
 #[cfg(test)]
 mod tests_strategic;
 
@@ -50,8 +53,18 @@ use cna_data::time::GameTime;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The one scenario whose air branch is built.
-pub const SUPPORTED_SCENARIO: &str = "grazianis-offensive";
+/// The scenarios and campaigns whose air set-up is built.
+pub const SUPPORTED_SCENARIOS: [&str; 9] = [
+    "grazianis-offensive",
+    "rommels-arrival",
+    "operation-crusader",
+    "the-last-chance",
+    "italian-campaign",
+    "desert-fox-campaign",
+    "short-campaign-game",
+    "the-long-retreat",
+    "campaign-game",
+];
 
 /// Refuses `air_game` where it is not built: without `abstract_supply`
 /// (§47 is what stands in for the Logistics Game, 33.0), or in any other
@@ -65,8 +78,8 @@ pub(crate) fn check_modules(data: &Data, modules: Modules) -> anyhow::Result<()>
         "33.0: air_game is played with abstract logistics (§47) and needs abstract_supply"
     );
     anyhow::ensure!(
-        data.slug() == SUPPORTED_SCENARIO,
-        "33.0: air_game is built only for {SUPPORTED_SCENARIO}, not {}",
+        SUPPORTED_SCENARIOS.contains(&data.slug()),
+        "33.0: air_game is not built for {}: no air set-up is known for it",
         data.slug()
     );
     Ok(())

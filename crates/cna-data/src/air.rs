@@ -6,6 +6,7 @@
 use crate::errata::load_table;
 use crate::map::HexId;
 use crate::oa::Nation;
+use crate::scenario::Placement;
 use crate::source::Source;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -516,8 +517,19 @@ impl AirData {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(untagged)]
 pub enum FacilityEntry {
+    /// Facilities the owner places anywhere the placement allows.
+    Placed {
+        kind: FacilityType,
+        count: u32,
+        placement: Placement,
+        #[serde(default)]
+        name: Option<String>,
+    },
     Fixed {
         fixed: String,
+        /// Where the scenario has it reduced.
+        #[serde(default)]
+        capacity: Option<u32>,
     },
     AtHex {
         kind: FacilityType,
@@ -531,8 +543,11 @@ pub struct PlaneRow {
     #[serde(rename = "type")]
     pub printed: String,
     pub aircraft_id: String,
+    #[serde(alias = "count")]
     pub available: u32,
-    pub refitted: u32,
+    /// None where the block says all are (`all_refitted`).
+    #[serde(default)]
+    pub refitted: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -540,9 +555,11 @@ pub struct MaltaPlaneRow {
     #[serde(rename = "type")]
     pub printed: String,
     pub aircraft_id: String,
+    #[serde(alias = "available")]
     pub count: u32,
-    pub levels: u32,
-    pub ready: u32,
+    /// Planes ready and refitted; none where the block says all are.
+    #[serde(default, alias = "refitted")]
+    pub ready: Option<u32>,
 }
 
 /// Pilots by rating (40.15).
@@ -554,7 +571,78 @@ pub struct MaltaAir {
     #[serde(default, deserialize_with = "pilots")]
     pub pilots: PilotCounts,
     pub aa_points: u32,
-    pub facility_levels: u32,
+    /// The fields' capacity in all; none for their standard levels.
+    #[serde(deserialize_with = "number_or_words")]
+    pub facility_levels: Option<u32>,
+    #[serde(default)]
+    pub all_refitted: bool,
+}
+
+/// A figure, or the words a scenario prints instead ("as per the Air
+/// Game rules"), read as none.
+fn number_or_words<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
+    Ok(Value::deserialize(d)?
+        .as_u64()
+        .and_then(|n| u32::try_from(n).ok()))
+}
+
+/// Pilots by rating, none where the scenario has them rolled for.
+fn pilots_or_words<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<PilotCounts>, D::Error> {
+    let v = Value::deserialize(d)?;
+    let Some(map) = v.as_object() else {
+        return Ok(None);
+    };
+    map.iter()
+        .map(|(k, n)| {
+            Ok((
+                k.parse().map_err(serde::de::Error::custom)?,
+                n.as_u64().unwrap_or(0) as u32,
+            ))
+        })
+        .collect::<Result<_, D::Error>>()
+        .map(Some)
+}
+
+/// Planes listed, or none where the scenario names them by the
+/// reinforcement chart.
+fn planes_or_words<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Vec<PlaneRow>>, D::Error> {
+    let v = Value::deserialize(d)?;
+    if !v.is_array() {
+        return Ok(None);
+    }
+    serde_json::from_value(v)
+        .map(Some)
+        .map_err(serde::de::Error::custom)
+}
+
+/// Planes of one type in a squadron the scenario stations.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct StationedPlanes {
+    pub aircraft_id: String,
+    pub count: u32,
+}
+
+/// Planes the scenario stations at one place: one type, or several.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Stationed {
+    #[serde(default)]
+    pub hex: Option<HexId>,
+    #[serde(default)]
+    pub place: Option<String>,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub aircraft_id: Option<String>,
+    #[serde(default)]
+    pub available: Option<u32>,
+    #[serde(default)]
+    pub planes: Vec<StationedPlanes>,
+    #[serde(default)]
+    pub sgsu: Option<u32>,
 }
 
 fn pilots<'de, D: serde::Deserializer<'de>>(d: D) -> Result<PilotCounts, D::Error> {
@@ -577,10 +665,18 @@ pub struct Force {
     pub planes: Vec<PlaneRow>,
     #[serde(default, deserialize_with = "pilots")]
     pub pilots: PilotCounts,
-    #[serde(default)]
-    pub sgsu: u32,
+    /// None where the Air Game's own limit (34.82) says.
+    #[serde(default, deserialize_with = "number_or_words")]
+    pub sgsu: Option<u32>,
     #[serde(default)]
     pub free_french_same_squadron: Vec<String>,
+    /// Planes stationed by place rather than divided freely.
+    #[serde(default)]
+    pub squadrons: Vec<Stationed>,
+    #[serde(default)]
+    pub all_refitted: bool,
+    #[serde(default)]
+    pub one_sgsu_per_squadron: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -593,6 +689,18 @@ pub struct SideAir {
     pub north_africa: Option<Force>,
     pub malta: Option<MaltaAir>,
     pub refit_from: Option<RefitFrom>,
+    /// The German force beside the Italian, listed or by the chart.
+    #[serde(default)]
+    pub german_planes: Vec<PlaneRow>,
+    #[serde(default, deserialize_with = "planes_or_words")]
+    pub german: Option<Vec<PlaneRow>>,
+    #[serde(default, deserialize_with = "pilots_or_words")]
+    pub german_pilots: Option<PilotCounts>,
+    #[serde(default, deserialize_with = "number_or_words")]
+    pub german_sgsu: Option<u32>,
+    /// German bombers standing on Crete.
+    #[serde(default)]
+    pub crete: Vec<PlaneRow>,
 }
 
 impl SideAir {
@@ -720,18 +828,10 @@ impl AirData {
         let mut facility_trucks = BTreeMap::new();
         for side in ["axis", "cw"] {
             let block = &merged["sides"][side];
-            // Only the built scenario's shape must parse: the others'
-            // blocks have shapes of their own, read when they are built.
             if !block["air"].is_null() {
-                match serde_json::from_value::<SideAir>(block["air"].clone()) {
-                    Ok(air) => {
-                        sides.insert(side.to_owned(), air);
-                    }
-                    Err(e) if scenario == "grazianis-offensive" => {
-                        return Err(e).with_context(|| format!("{scenario}: sides.{side}.air"));
-                    }
-                    Err(_) => {}
-                }
+                let air: SideAir = serde_json::from_value(block["air"].clone())
+                    .with_context(|| format!("{scenario}: sides.{side}.air"))?;
+                sides.insert(side.to_owned(), air);
             }
             let mut trucks = FacilityTrucks::default();
             for row in block["trucks"].as_array().into_iter().flatten() {
@@ -991,8 +1091,8 @@ mod tests {
         // The PDF's 60.32 and 60.42 columns.
         assert_eq!(total("axis"), 394);
         assert_eq!(total("cw"), 143);
-        assert_eq!(d.sides["axis"].africa().sgsu, 39);
-        assert_eq!(d.sides["cw"].africa().sgsu, 14);
+        assert_eq!(d.sides["axis"].africa().sgsu, Some(39));
+        assert_eq!(d.sides["cw"].africa().sgsu, Some(14));
     }
 
     #[test]

@@ -434,7 +434,15 @@ impl GameState {
             let mine = planes(self, flights, side, true);
             let theirs = planes(self, flights, side.other(), true).len();
             let spare = mine.len().saturating_sub(theirs);
-            let screened = planes(self, flights, side.other(), false);
+            // 43.24: no patrol from Africa screens Crete's bombers.
+            let (naked, screened): (Vec<Plane>, Vec<Plane>) =
+                planes(self, flights, side.other(), false)
+                    .into_iter()
+                    .partition(|p| {
+                        who.iter().any(|i| {
+                            flights[*i].from == "crete" && flights[*i].planes.contains(&p.id)
+                        })
+                    });
             let mut chosen = tactics(self, side);
             // 45.31: with no fighters to fight, the screened are attacked.
             if !fought && chosen.screened == Screened::Leave {
@@ -442,6 +450,10 @@ impl GameState {
             }
             let down = self.air_wave(data, &mine[mine.len() - spare..], &screened, true, chosen);
             self.air_remove(data, flights, who, &down, events);
+            if !naked.is_empty() {
+                let down = self.air_wave(data, &mine, &naked, true, chosen);
+                self.air_remove(data, flights, who, &down, events);
+            }
         }
     }
 
@@ -479,7 +491,10 @@ impl GameState {
         let Some(best) = best else {
             return true;
         };
-        let screen = patrols(f.side).count();
+        let screen = match f.from.as_str() {
+            "crete" => 0,
+            _ => patrols(f.side).count(),
+        };
         f.planes.iter().all(|id| {
             let t = self.air_type(data, *id);
             if t.class == AircraftClass::Fighter {

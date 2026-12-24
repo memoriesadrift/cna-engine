@@ -305,6 +305,25 @@ impl GameState {
                 ));
             }
         }
+        // 43.23.
+        if self.air_crete_rests(data)
+            && sorties.iter().any(|s| {
+                s.from == "crete"
+                    && matches!(s.mission, Mission::Bomb { .. } | Mission::ConvoyBomb { .. })
+            })
+        {
+            return Err(refuse(
+                "43.23",
+                "Crete's bombers are over the Suez Canal this OpStage",
+            ));
+        }
+        // 63.43: Malta is left alone in The Last Chance.
+        if side == Side::Axis
+            && self.scenario == super::mediterranean::LAST_CHANCE
+            && sorties.iter().any(|s| self.air_over_malta(&s.mission))
+        {
+            return Err(refuse("63.43", "no air attacks on Malta in this scenario"));
+        }
         let mut flights = Vec::new();
         for s in sorties {
             let q = air
@@ -492,6 +511,18 @@ impl GameState {
             if let Some(e) = self.supply_stack_refusal(data, p.kind, &at, *n) {
                 return Err(e);
             }
+        }
+        // 43.1: transfers may not strip the Mediterranean bases.
+        let moves = flights
+            .iter()
+            .filter_map(|f| match &f.mission {
+                Mission::Transfer { to } => Some((f, to.as_str())),
+                _ => None,
+            })
+            .flat_map(|(f, to)| f.planes.iter().map(move |id| (*id, to)))
+            .collect::<BTreeMap<u32, &str>>();
+        if side == Side::Axis && !moves.is_empty() {
+            self.air_check_basing(&moves)?;
         }
         Ok(flights)
     }

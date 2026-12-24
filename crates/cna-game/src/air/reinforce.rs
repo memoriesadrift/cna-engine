@@ -11,6 +11,7 @@
 //! the weakest that meet the chart's terms.
 
 use super::setup::is_flying_boat;
+use super::setup::is_mediterranean_bomber;
 use super::{AirEvent, AirState, Aircraft, Condition, Sgsu, Site, Squadron};
 use crate::clock::Phase;
 use crate::data::Data;
@@ -55,6 +56,7 @@ impl GameState {
         self.air_arrive_planes(data, Side::Cw, &data.air.cw_schedule, events);
         self.air_arrive_planes(data, Side::Axis, &data.air.axis_schedule, events);
         self.air_arrive_pilots(data, events);
+        self.air_keep_basing(data, events);
     }
 
     /// Whether `facility` is where `side`'s reinforcements may arrive
@@ -118,6 +120,8 @@ impl GameState {
                 .get(id)
                 .is_some_and(|f| f.kind.takes_flying_boats() == boat)
                 && (malta || !self.air_on_malta(id))
+                // 43.1: the long-range bombers land across the sea.
+                && (!is_mediterranean_bomber(&t.id) || matches!(id, "sicily" | "italy" | "crete"))
         };
         if let Some(chosen) = air.arrival_base.get(&side)
             && self.air_receives(data, side, chosen)
@@ -398,6 +402,10 @@ impl GameState {
             if i % weeks != week {
                 continue;
             }
+            if is_mediterranean_bomber(&t.id) {
+                self.air_open_box(data, "italy");
+                self.air_open_box(data, "sicily");
+            }
             let Some(facility) = self.air_landing(data, side, t, i < malta_cap) else {
                 continue;
             };
@@ -480,6 +488,51 @@ impl GameState {
         id
     }
 
+    /// 61.42: where a scenario leaves the Germans' pilots to a roll, one
+    /// as for March 1941.
+    pub(crate) fn air_opening_rolls(&mut self, data: &Data) {
+        let rolled = data
+            .air
+            .sides
+            .get("axis")
+            .is_some_and(|b| b.german_pilots.is_none() && b.german_planes.is_empty());
+        if self.air.is_none() || !rolled || !self.air_flies_fighters(data, Nation::De) {
+            return;
+        }
+        let mut events = Vec::new();
+        self.air_roll_pilots(data, Nation::De, "1941-03", &mut events);
+        // Part of the set-up, not a reinforcement.
+        self.air_mut().pilots_arrived = 0;
+    }
+
+    /// One roll on `nation`'s table, if it covers `month`.
+    fn air_roll_pilots(
+        &mut self,
+        data: &Data,
+        nation: Nation,
+        month: &str,
+        events: &mut Vec<Event>,
+    ) {
+        let Some(table) = data
+            .air
+            .pilot_arrival
+            .iter()
+            .find(|t| t.nation == nation && month >= t.from.as_str() && month <= t.to.as_str())
+        else {
+            return;
+        };
+        let dice = self.rng.d6() + self.rng.d6();
+        let Some(row) = table.rows.iter().find(|r| r.dice == dice) else {
+            return;
+        };
+        // The best first.
+        for (rating, &n) in (1..=4u8).zip(&row.pilots).rev() {
+            for _ in 0..n {
+                self.air_assign_pilot(data, nation, rating, events);
+            }
+        }
+    }
+
     /// 34.83: two dice a nation on its table, once a month; and Marseille.
     fn air_arrive_pilots(&mut self, data: &Data, events: &mut Vec<Event>) {
         let turn = self.clock.game_turn;
@@ -489,21 +542,8 @@ impl GameState {
         {
             let month = week.month_key();
             for table in &data.air.pilot_arrival {
-                if month < table.from
-                    || month > table.to
-                    || !self.air_flies_fighters(data, table.nation)
-                {
-                    continue;
-                }
-                let dice = self.rng.d6() + self.rng.d6();
-                let Some(row) = table.rows.iter().find(|r| r.dice == dice) else {
-                    continue;
-                };
-                // The best first.
-                for (rating, &n) in (1..=4u8).zip(&row.pilots).rev() {
-                    for _ in 0..n {
-                        self.air_assign_pilot(data, table.nation, rating, events);
-                    }
+                if self.air_flies_fighters(data, table.nation) {
+                    self.air_roll_pilots(data, table.nation, &month, events);
                 }
             }
         }
