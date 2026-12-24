@@ -59,6 +59,12 @@ pub enum Pending {
     /// Combat step 3: the non-phasing side may retreat before assault
     /// (13.x) until it passes.
     RetreatBeforeAssault { side: Side },
+    /// A step of the Land Support Air Phase (33.0, `air_game`): the sides
+    /// still to answer, in order.
+    Air {
+        step: crate::air::AirStep,
+        waiting: Vec<Side>,
+    },
     /// A stack must retreat `hexes` hexes from `from` (15.82, 10.36),
     /// or stand and pay where the ruleset lets it (R-012).
     ForcedRetreat {
@@ -85,7 +91,7 @@ impl Pending {
             | Pending::Reaction { side, .. }
             | Pending::RetreatBeforeAssault { side }
             | Pending::ForcedRetreat { side, .. } => *side,
-            Pending::Sealed { waiting, .. } => waiting[0],
+            Pending::Sealed { waiting, .. } | Pending::Air { waiting, .. } => waiting[0],
         }
     }
 }
@@ -304,6 +310,10 @@ pub struct Modules {
     /// A player may surrender a hex's units to an adjacent enemy (17.5).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub voluntary_surrender: bool,
+    /// The Air Game (§33–47) with abstract logistics: aircraft,
+    /// squadrons and air facilities; unfinished, so not in `ALL`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub air_game: bool,
 }
 
 impl Modules {
@@ -351,6 +361,8 @@ impl Modules {
         land_gaps: true,
         training: true,
         voluntary_surrender: true,
+        // Unfinished: a game opts in (`--air`).
+        air_game: false,
     };
 
     pub(crate) fn is_default(&self) -> bool {
@@ -412,6 +424,9 @@ pub struct GameState {
     pub ruleset: Ruleset,
     #[serde(default, skip_serializing_if = "Modules::is_default")]
     pub modules: Modules,
+    /// The Air Game's aircraft, squadrons and facilities (`air_game`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub air: Option<Box<crate::air::AirState>>,
     pub clock: Clock,
     /// Each side's motorisation points by where they stand: a hex id or
     /// a box name (32.5x). Secret to their owner (3.61).
@@ -692,8 +707,10 @@ impl GameState {
     /// `new` with the rules modules named.
     pub fn with_modules(data: &Data, seed: u64, modules: Modules) -> Result<GameState> {
         let modules = modules.without(&data.scenario.modules_off)?;
+        crate::air::check_modules(data, modules)?;
         let mut setup = setup::expand(&data.scenario, &data.oa, &data.chars, &data.map, modules)?;
-        if modules.abstract_supply {
+        // 32.8 thins AA only while the air is abstract (R-114).
+        if modules.abstract_supply && !modules.air_game {
             setup::thin_anti_air(&mut setup, &data.weapons)?;
         }
         let mut motorisation: BTreeMap<Side, BTreeMap<String, u32>> = BTreeMap::new();
@@ -730,6 +747,9 @@ impl GameState {
                 .iter_mut()
                 .for_each(crate::organisation::motorise_by_scenario);
         }
+        if modules.air_game {
+            crate::air::setup::resolve_facility_placements(data, &mut setup.pieces);
+        }
         let pieces = setup
             .pieces
             .into_iter()
@@ -738,6 +758,10 @@ impl GameState {
         let mut state = GameState {
             scenario: data.slug().to_owned(),
             rules_commit: data.rules_commit.clone(),
+            air: match modules.air_game {
+                true => Some(Box::new(crate::air::setup::build(data)?)),
+                false => None,
+            },
             ruleset: Ruleset::default(),
             modules,
             clock: Clock::opening(data.scenario.start),
@@ -885,6 +909,7 @@ impl GameState {
         self.unassign_orphans(&mut events);
         self.drop_orphan_dummy_tanks(&mut events);
         self.tighten_limits(data, turn, &mut events);
+        self.air_after_order(data, &mut events);
         self.record_control(&events);
         self.log.push(LoggedOrder { player, order });
         Ok(events)
@@ -911,6 +936,10 @@ impl GameState {
             Pending::Sealed { step, waiting } => Illegal::new(
                 "11.0",
                 format!("{} must first give its {step:?}", waiting[0]),
+            ),
+            Pending::Air { step, waiting } => Illegal::new(
+                "33.0",
+                format!("{} must first answer the air phase: {step:?}", waiting[0]),
             ),
             Pending::RetreatBeforeAssault { side } => Illegal::new(
                 "13.1",
@@ -950,6 +979,10 @@ impl GameState {
             (Some(Pending::SetUp { .. }), Order::PlaceMotorisation { hex, points }) => {
                 self.place_motorisation(data, player, hex, *points)
             }
+            (Some(Pending::SetUp { .. }), Order::Air(a)) => self.air_order(data, player, Some(a)),
+            (Some(Pending::SetUp { .. }), Order::Pass) if self.air_confirm_due(data, player) => {
+                self.air_order(data, player, None)
+            }
             (Some(Pending::SetUp { .. }), Order::Pass) => self.decline_works(data, player),
             (Some(Pending::SetUp { .. }), _) => Err(self.pending_refusal().expect("pending")),
             (Some(Pending::PlaceArrivals { .. }), Order::Place { piece, hex }) => {
@@ -958,6 +991,10 @@ impl GameState {
             (Some(Pending::PlaceArrivals { .. }), _) => {
                 Err(self.pending_refusal().expect("pending"))
             }
+            (Some(Pending::Air { .. }), Order::Air(a)) => self.air_order(data, player, Some(a)),
+            (Some(Pending::Air { .. }), Order::Pass) => self.air_order(data, player, None),
+            (Some(Pending::Air { .. }), _) => Err(self.pending_refusal().expect("pending")),
+            (_, Order::Air(_)) => Err(Illegal::new("33.0", "no air step is pending")),
             (Some(Pending::DeclareZoc { .. }), Order::DeclareZoc { exerting }) => {
                 self.declare_zoc(data, player, exerting)
             }

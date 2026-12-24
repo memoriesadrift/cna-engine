@@ -194,6 +194,7 @@ const STATE_FILTERS: &[&str] = &[
     "pieces",
     "pending",
     "combat",
+    "air",
     "rng",
     "log",
 ];
@@ -252,6 +253,13 @@ pub fn view_for(
     let mut v = serde_json::to_value(state)?;
     let obj = v.as_object_mut().context("state is an object")?;
     obj.remove("log");
+    // The air is rebuilt for the viewer, never filtered (3.61).
+    if state.air.is_some() {
+        obj.insert(
+            "air".into(),
+            crate::air::view::view(state, data, viewer, open),
+        );
+    }
     obj.remove("rng");
     obj.insert("to_act".into(), json!(state.to_act()));
     obj.insert(

@@ -1,0 +1,686 @@
+//! The Air Game (SPI §33–46) as played with abstract logistics (§47):
+//! the `air_game` module. Aircraft, squadrons, SGSUs and air facilities;
+//! set-up (60.x); the Land Support Air Phase of each OpStage (33.0),
+//! whose missions both sides commit in secret; and tactical maintenance
+//! (38.x). Slices 1 and 2 of the Air Game: no air combat, no flak and no
+//! strategic air war yet (`NOT_SIMULATED.md`).
+
+mod effects;
+pub mod flight;
+mod maintenance;
+mod mission;
+pub(crate) mod setup;
+pub(crate) mod view;
+
+#[cfg(test)]
+mod tests;
+
+pub use effects::PinLevel;
+
+use crate::data::Data;
+use crate::event::{Event, Illegal};
+use crate::piece::PieceId;
+use crate::state::{GameState, Modules, Pending};
+use cna_data::air::{AircraftClass, AircraftType, FacilityType};
+use cna_data::map::HexId;
+use cna_data::oa::Nation;
+use cna_data::scenario::Side;
+use cna_data::time::GameTime;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The one scenario whose air branch is built.
+pub const SUPPORTED_SCENARIO: &str = "grazianis-offensive";
+
+/// Refuses `air_game` where it is not built: without `abstract_supply`
+/// (§47 is what stands in for the Logistics Game, 33.0), or in any other
+/// scenario.
+pub(crate) fn check_modules(data: &Data, modules: Modules) -> anyhow::Result<()> {
+    if !modules.air_game {
+        return Ok(());
+    }
+    anyhow::ensure!(
+        modules.abstract_supply,
+        "33.0: air_game is played with abstract logistics (§47) and needs abstract_supply"
+    );
+    anyhow::ensure!(
+        data.slug() == SUPPORTED_SCENARIO,
+        "33.0: air_game is built only for {SUPPORTED_SCENARIO}, not {}",
+        data.slug()
+    );
+    Ok(())
+}
+
+/// Where an air facility is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Site {
+    /// On the map.
+    Hex(HexId),
+    /// Off it: a place or box of the Air Distance Chart, a Commonwealth
+    /// base beyond map E (36.5), or `malta`.
+    Away(String),
+}
+
+impl Site {
+    pub fn hex(&self) -> Option<&HexId> {
+        match self {
+            Site::Hex(h) => Some(h),
+            Site::Away(_) => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Facility {
+    /// Who holds it now (36.15).
+    pub side: Side,
+    pub name: String,
+    pub kind: FacilityType,
+    pub at: Site,
+    /// Squadrons it can ready or fly in an OpStage (36.11, 37.24); 0 is
+    /// destroyed (36.14).
+    pub level: u32,
+    /// The squadrons that have used that capacity this OpStage.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub busy: BTreeSet<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Squadron {
+    pub side: Side,
+    pub nation: Nation,
+    /// Pilots by rating (34.23, 35.24).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pilots: BTreeMap<u8, u32>,
+    /// Its one refit roll of this OpStage is made (38.34).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub refit_tried: bool,
+    /// Planes of it that have flown this OpStage, against its ready
+    /// capacity (35.23, 35.26).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub sorties: u32,
+}
+
+/// A Squadron Ground Support Unit (35.1x): a squadron's base.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sgsu {
+    pub side: Side,
+    pub facility: String,
+    pub squadron: Option<String>,
+    /// Planes it has refuelled, armed and refitted this OpStage, each
+    /// limited to its full complement (38.22–38.25).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub refuelled: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub armed: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub refitted: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+/// What has become of an aircraft. Records are never removed, so every
+/// plane a scenario gives is accounted for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Condition {
+    Active,
+    /// Crash-landed and repairable: back at the start of the next
+    /// OpStage (37.23).
+    Down,
+    Destroyed,
+    /// Taken on the ground (35.27).
+    Captured,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Aircraft {
+    pub type_id: String,
+    pub squadron: String,
+    pub facility: String,
+    pub condition: Condition,
+    pub refitted: bool,
+    pub fuelled: bool,
+    pub armed: bool,
+}
+
+/// A pilot who survived a crash landing and is on the way back (37.23).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Recovering {
+    pub squadron: String,
+    pub rating: u8,
+    /// The first Game-Turn he may fly again.
+    pub game_turn: u8,
+}
+
+/// A target of a bombing mission (41.3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BombTarget {
+    /// Pin units (41.31). The bombing player names which first (12.23);
+    /// the engine fills any remainder.
+    Troops {
+        hex: HexId,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        units: Vec<PieceId>,
+    },
+    /// Motorisation points (41.32, 47.5).
+    Trucks { hex: HexId },
+    /// Supply units (41.35).
+    Dump { hex: HexId },
+    /// An air facility (41.36).
+    Facility { facility: String },
+    /// A fortification or major city (41.37).
+    Fortification { hex: HexId },
+    /// A Commonwealth ship (41.34).
+    Ship { ship: PieceId },
+}
+
+/// A target of a strafing mission (40.5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum StrafeTarget {
+    Infantry {
+        hex: HexId,
+    },
+    Trucks {
+        hex: HexId,
+    },
+    Dump {
+        hex: HexId,
+    },
+    /// Aircraft on the ground at a facility.
+    Aircraft {
+        facility: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Mission {
+    /// To another friendly facility, at double range (42.1).
+    Transfer {
+        to: String,
+    },
+    Bomb {
+        target: BombTarget,
+    },
+    Strafe {
+        target: StrafeTarget,
+    },
+    /// Over a hex with enemy units (42.2).
+    Recon {
+        hex: HexId,
+    },
+}
+
+/// `count` planes of one squadron from one facility on one mission.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sortie {
+    pub squadron: String,
+    pub from: String,
+    pub count: u32,
+    pub mission: Mission,
+}
+
+/// Everything a player can tell the Air Game. `Order::Pass` means
+/// "nothing more" in every air step.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AirOrder {
+    /// Set-up: a squadron, its planes and SGSU, to a facility (59.33,
+    /// 59.35).
+    Base {
+        squadron: String,
+        facility: String,
+    },
+    /// Set-up: move `count` pilots of one rating between fighter
+    /// squadrons (59.34).
+    Pilots {
+        from: String,
+        to: String,
+        rating: u8,
+        count: u32,
+    },
+    /// The Land Support Air Phase's missions, committed in secret (39.x).
+    Fly {
+        sorties: Vec<Sortie>,
+    },
+    /// Tactical maintenance (38.x) of one squadron's planes, by the SGSUs
+    /// where they stand.
+    Refuel {
+        squadron: String,
+    },
+    Arm {
+        squadron: String,
+    },
+    Refit {
+        squadron: String,
+    },
+    /// All the maintenance that can be done, squadron by squadron.
+    MaintainAll,
+}
+
+/// The step of the air phase a side is asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AirStep {
+    /// Both sides commit missions in secret.
+    Missions,
+    /// Tactical maintenance, one side at a time.
+    Maintenance,
+}
+
+/// What the Air Game did. Public events name only what both sides would
+/// see from the ground; the rest go to their own side (3.61).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AirEvent {
+    Based {
+        side: Side,
+        squadron: String,
+        facility: String,
+    },
+    SetUpConfirmed {
+        side: Side,
+    },
+    /// A side's missions are in; not what they are.
+    Committed {
+        side: Side,
+    },
+    Transferred {
+        side: Side,
+        squadron: String,
+        from: String,
+        to: String,
+        planes: u32,
+    },
+    Bombed {
+        side: Side,
+        hex: Option<HexId>,
+        target: String,
+        points: u32,
+        reading: u8,
+        result: String,
+    },
+    Strafed {
+        side: Side,
+        hex: Option<HexId>,
+        target: String,
+        points: u32,
+        reading: u8,
+        result: u32,
+    },
+    /// What a reconnaissance learned: each unit's type and TOE strength
+    /// (42.24), never its name.
+    Reconnoitred {
+        side: Side,
+        hex: HexId,
+        found: Vec<(String, u32)>,
+    },
+    Serviced {
+        side: Side,
+        squadron: String,
+        service: String,
+        planes: u32,
+        reading: Option<u8>,
+    },
+    CrashLanded {
+        side: Side,
+        squadron: String,
+        planes_saved: u32,
+        planes_lost: u32,
+        pilots_lost: u32,
+    },
+    EmergencyFlight {
+        side: Side,
+        facility: String,
+        escaped: u32,
+        caught: u32,
+    },
+    /// A facility has been occupied (36.15); `side` is who lost it.
+    Overrun {
+        side: Side,
+        facility: String,
+    },
+}
+
+impl AirEvent {
+    pub fn side(&self) -> Side {
+        match self {
+            AirEvent::Based { side, .. }
+            | AirEvent::SetUpConfirmed { side }
+            | AirEvent::Committed { side }
+            | AirEvent::Transferred { side, .. }
+            | AirEvent::Bombed { side, .. }
+            | AirEvent::Strafed { side, .. }
+            | AirEvent::Reconnoitred { side, .. }
+            | AirEvent::Serviced { side, .. }
+            | AirEvent::CrashLanded { side, .. }
+            | AirEvent::EmergencyFlight { side, .. }
+            | AirEvent::Overrun { side, .. } => *side,
+        }
+    }
+
+    /// Whether the enemy sees it too.
+    pub fn is_public(&self) -> bool {
+        matches!(
+            self,
+            AirEvent::SetUpConfirmed { .. }
+                | AirEvent::Committed { .. }
+                | AirEvent::Bombed { .. }
+                | AirEvent::Strafed { .. }
+                | AirEvent::Overrun { .. }
+        )
+    }
+}
+
+/// The Air Game's part of a game's state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AirState {
+    pub facilities: BTreeMap<String, Facility>,
+    pub squadrons: BTreeMap<String, Squadron>,
+    pub sgsus: BTreeMap<String, Sgsu>,
+    pub aircraft: BTreeMap<u32, Aircraft>,
+    /// Sides still to confirm their air set-up.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub unconfirmed: BTreeSet<Side>,
+    /// The first OpStage a side may refit (59.36, 60.32).
+    pub refit_from: BTreeMap<Side, GameTime>,
+    /// The last OpStage whose air phase has opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_opened: Option<GameTime>,
+    /// Committed missions, secret until both sides have answered.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub committed: BTreeMap<Side, Vec<Sortie>>,
+    /// Units pinned by bombing for this OpStage (41.9).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub pinned: BTreeSet<PieceId>,
+    /// Fortifications bombing has already lowered this OpStage (41.37).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub forts_hit: BTreeSet<HexId>,
+    /// Facilities that have made their emergency flight this OpStage.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub scrambled_out: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recovering: Vec<Recovering>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pilots_lost: BTreeMap<Side, u32>,
+    /// Malta's anti-aircraft points (60.46); they fire from slice 3.
+    pub malta_aa: u32,
+}
+
+impl AirState {
+    /// A squadron's ready and full complement (35.23, E-039).
+    pub fn complement(nation: Nation, turn: u8) -> (u32, u32) {
+        match nation {
+            Nation::It => (9, 12),
+            Nation::De => (12, 16),
+            // 12+4 until June 1941, then 18+6 (R-193).
+            _ if turn < JULY_1941 => (12, 16),
+            _ => (18, 24),
+        }
+    }
+
+    pub fn flyable(
+        &self,
+        squadron: &str,
+        facility: &str,
+    ) -> impl Iterator<Item = (&u32, &Aircraft)> {
+        self.aircraft.iter().filter(move |(_, a)| {
+            a.condition == Condition::Active && a.squadron == squadron && a.facility == facility
+        })
+    }
+
+    /// The pilots a squadron can still put up this OpStage.
+    pub fn pilots_of(&self, squadron: &str) -> u32 {
+        self.squadrons
+            .get(squadron)
+            .map_or(0, |s| s.pilots.values().sum())
+    }
+
+    /// Whether `squadron` may use `facility`'s capacity now (37.24).
+    pub fn has_room(&self, facility: &str, squadron: &str) -> bool {
+        self.facilities.get(facility).is_some_and(|f| {
+            f.level > 0 && (f.busy.contains(squadron) || (f.busy.len() as u32) < f.level)
+        })
+    }
+}
+
+/// The Game-Turn July 1941 begins (June I is Game-Turn 35).
+const JULY_1941: u8 = 39;
+
+impl GameState {
+    pub(crate) fn air_ref(&self) -> &AirState {
+        self.air.as_deref().expect("an Air Game")
+    }
+
+    pub(crate) fn air_mut(&mut self) -> &mut AirState {
+        self.air.as_deref_mut().expect("an Air Game")
+    }
+
+    pub(crate) fn air_type<'d>(&self, data: &'d Data, id: u32) -> &'d AircraftType {
+        &data.air.types[&self.air_ref().aircraft[&id].type_id]
+    }
+
+    pub(crate) fn squadron_class(&self, data: &Data, squadron: &str) -> AircraftClass {
+        self.air_ref()
+            .aircraft
+            .values()
+            .find(|a| a.squadron == squadron)
+            .map_or(AircraftClass::Bomber, |a| data.air.types[&a.type_id].class)
+    }
+
+    /// Whether `side` still owes its air set-up and nothing else at it.
+    pub(crate) fn air_unconfirmed(&self, side: Side) -> bool {
+        self.air
+            .as_ref()
+            .is_some_and(|a| a.unconfirmed.contains(&side))
+    }
+
+    /// Whether a `Pass` at set-up confirms `side`'s air set-up: its land
+    /// set-up is finished.
+    pub(crate) fn air_confirm_due(&self, data: &Data, side: Side) -> bool {
+        self.air_unconfirmed(side)
+            && self.pending == Some(Pending::SetUp { side })
+            && !self
+                .pieces
+                .values()
+                .any(|p| p.side == side && p.is_pending())
+            && !self.motorisation_to_place.contains_key(&side)
+            && !self.works_required(data, side)
+    }
+
+    /// Opens this OpStage's Land Support Air Phase (33.0) if it has not
+    /// run: true when a player must now answer.
+    pub(crate) fn open_air_phase(&mut self) -> bool {
+        let now = GameTime::new(self.clock.game_turn, self.clock.stage);
+        if self.air.is_none() || self.air_ref().phase_opened == Some(now) {
+            return false;
+        }
+        self.air_mut().phase_opened = Some(now);
+        self.air_sandstorm();
+        let waiting = self.air_sides();
+        if !waiting.is_empty() {
+            self.pending = Some(Pending::Air {
+                step: AirStep::Missions,
+                waiting,
+            });
+            return true;
+        }
+        false
+    }
+
+    /// The sides with aircraft left. Both air steps ask exactly these, so
+    /// who is asked says nothing of what their planes can do (3.61).
+    fn air_sides(&self) -> Vec<Side> {
+        let air = self.air_ref();
+        [Side::Axis, Side::Cw]
+            .into_iter()
+            .filter(|&side| {
+                air.aircraft.values().any(|a| {
+                    a.condition == Condition::Active && air.squadrons[&a.squadron].side == side
+                })
+            })
+            .collect()
+    }
+
+    /// Asks for tactical maintenance: none in a scenario's first OpStage
+    /// (59.36).
+    fn open_maintenance(&mut self, data: &Data) -> bool {
+        let now = GameTime::new(self.clock.game_turn, self.clock.stage);
+        let waiting = self.air_sides();
+        if now <= data.scenario.start || waiting.is_empty() {
+            return false;
+        }
+        self.pending = Some(Pending::Air {
+            step: AirStep::Maintenance,
+            waiting,
+        });
+        true
+    }
+
+    /// The new OpStage's bookkeeping.
+    pub(crate) fn air_start_stage(&mut self) {
+        let turn = self.clock.game_turn;
+        let Some(air) = self.air.as_deref_mut() else {
+            return;
+        };
+        for a in air.aircraft.values_mut() {
+            if a.condition == Condition::Down {
+                a.condition = Condition::Active;
+                a.refitted = false;
+            }
+        }
+        for s in air.squadrons.values_mut() {
+            s.refit_tried = false;
+            s.sorties = 0;
+        }
+        for g in air.sgsus.values_mut() {
+            g.refuelled = 0;
+            g.armed = 0;
+            g.refitted = 0;
+        }
+        for f in air.facilities.values_mut() {
+            f.busy.clear();
+        }
+        air.pinned.clear();
+        air.forts_hit.clear();
+        air.scrambled_out.clear();
+        let back: Vec<Recovering> = air
+            .recovering
+            .iter()
+            .filter(|r| r.game_turn <= turn)
+            .cloned()
+            .collect();
+        air.recovering.retain(|r| r.game_turn > turn);
+        for r in back {
+            if let Some(s) = air.squadrons.get_mut(&r.squadron) {
+                *s.pilots.entry(r.rating).or_default() += 1;
+            }
+        }
+    }
+
+    /// Any air order, and `Pass` while an air step is pending.
+    pub(crate) fn air_order(
+        &mut self,
+        data: &Data,
+        player: Side,
+        order: Option<&AirOrder>,
+    ) -> Result<Vec<Event>, Illegal> {
+        if self.air.is_none() {
+            return Err(Illegal::new("33.0", "this game has no Air Game"));
+        }
+        let mut events = Vec::new();
+        match &self.pending {
+            Some(Pending::SetUp { side }) if *side == player => match order {
+                Some(AirOrder::Base { squadron, facility }) => {
+                    self.air_base(data, player, squadron, facility, &mut events)?
+                }
+                Some(AirOrder::Pilots {
+                    from,
+                    to,
+                    rating,
+                    count,
+                }) => self.air_pilots(data, player, from, to, *rating, *count)?,
+                None => {
+                    self.air_mut().unconfirmed.remove(&player);
+                    events.push(Event::Air(AirEvent::SetUpConfirmed { side: player }));
+                    events.extend(self.advance_set_up(data));
+                }
+                Some(_) => return Err(Illegal::new("59.2", "set-up is not over")),
+            },
+            Some(Pending::Air { step, waiting }) => {
+                let (step, mut waiting) = (*step, waiting.clone());
+                if waiting.first() != Some(&player) {
+                    return Err(Illegal::new(
+                        "33.0",
+                        format!("the air phase waits for {}", waiting[0]),
+                    ));
+                }
+                match (step, order) {
+                    (AirStep::Missions, Some(AirOrder::Fly { sorties })) => {
+                        self.check_sorties(data, player, sorties)?;
+                        self.air_mut().committed.insert(player, sorties.clone());
+                    }
+                    (AirStep::Missions, None) => {}
+                    (AirStep::Missions, Some(_)) => {
+                        return Err(Illegal::new("39.0", "commit missions, or pass"));
+                    }
+                    (AirStep::Maintenance, Some(order)) => {
+                        self.maintain(data, player, order, &mut events)?;
+                        return Ok(events);
+                    }
+                    (AirStep::Maintenance, None) => {}
+                }
+                if step == AirStep::Missions {
+                    events.push(Event::Air(AirEvent::Committed { side: player }));
+                }
+                waiting.remove(0);
+                if !waiting.is_empty() {
+                    self.pending = Some(Pending::Air { step, waiting });
+                    return Ok(events);
+                }
+                self.pending = None;
+                if step == AirStep::Missions {
+                    self.fly_missions(data, &mut events);
+                    if self.open_maintenance(data) {
+                        return Ok(events);
+                    }
+                }
+                self.advance(data, &mut events);
+            }
+            _ => return Err(Illegal::new("33.0", "no air step is pending")),
+        }
+        Ok(events)
+    }
+
+    /// Every record's invariants, for tests.
+    pub fn air_check(&self) -> Result<(), String> {
+        let Some(air) = &self.air else {
+            return Ok(());
+        };
+        for (id, a) in &air.aircraft {
+            let s = air
+                .squadrons
+                .get(&a.squadron)
+                .ok_or_else(|| format!("aircraft {id}: no squadron"))?;
+            let f = air
+                .facilities
+                .get(&a.facility)
+                .ok_or_else(|| format!("aircraft {id}: no facility"))?;
+            if a.condition == Condition::Active && f.side != s.side {
+                return Err(format!("aircraft {id} stands at an enemy facility"));
+            }
+        }
+        for (id, g) in &air.sgsus {
+            if !air.facilities.contains_key(&g.facility) {
+                return Err(format!("{id}: no facility"));
+            }
+        }
+        Ok(())
+    }
+}

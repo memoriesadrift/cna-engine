@@ -32,6 +32,12 @@ impl Game {
         api::Game::new(scenario, seed).map(Game).map_err(js)
     }
 
+    /// `newGame` with the unfinished Air Game on.
+    #[wasm_bindgen(js_name = newAirGame)]
+    pub fn new_air_game(scenario: &str, seed: u64) -> Result<Game, JsError> {
+        api::Game::new_air(scenario, seed).map(Game).map_err(js)
+    }
+
     /// The scenarios a new game can start, as `[{slug, name}]` JSON.
     pub fn scenarios() -> Result<String, JsError> {
         let v: Vec<_> = cna_embed::scenarios()

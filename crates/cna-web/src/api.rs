@@ -44,6 +44,14 @@ impl Game {
         Game::with_modules(slug, seed, Modules::ALL)
     }
 
+    /// `new` with the unfinished Air Game on as well; refused for a
+    /// scenario whose air is not built.
+    pub fn new_air(slug: &str, seed: u64) -> Result<Game> {
+        let mut modules = Modules::ALL;
+        modules.air_game = true;
+        Game::with_modules(slug, seed, modules)
+    }
+
     /// `new` with the rules modules named.
     pub fn with_modules(slug: &str, seed: u64, modules: Modules) -> Result<Game> {
         let data = data(slug)?;

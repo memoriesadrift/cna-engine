@@ -154,6 +154,13 @@ impl GameState {
         let p = &self.pieces[id];
         let cpa = self.cpa(p)?;
         let own = self.base_cpa(p)?;
+        if self.air_pin(id).is_some() {
+            return Some((
+                Cp::whole(cpa / 2),
+                "41.91",
+                "pinned by bombing: it may use half its CPA this stage",
+            ));
+        }
         match p.released {
             Some(Reserve::I) => Some((
                 Cp::whole(cpa),

@@ -172,6 +172,10 @@ impl GameState {
                 }
                 Phase::Weather => self.roll_weather(data, events),
                 Phase::ReserveDesignation => {
+                    // 33.0: the Land Support Air Phase comes first.
+                    if self.open_air_phase() {
+                        return;
+                    }
                     events.push(Event::PhaseStarted { clock });
                     return;
                 }
@@ -298,6 +302,7 @@ impl GameState {
             w.towed = 0;
         }
         self.stage_record = Default::default();
+        self.air_start_stage();
         self.rail_runs.clear();
         self.rail_supply_way = None;
         self.blockship_fired = false;

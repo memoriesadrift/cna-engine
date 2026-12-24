@@ -415,6 +415,24 @@ impl GameState {
                 return Ok(plan);
             }
         };
+        // 41.9: what bombing has pinned.
+        let pins: Vec<_> = if purpose == Purpose::ForcedRetreat {
+            Vec::new()
+        } else {
+            pieces.iter().filter_map(|id| self.air_pin(id)).collect()
+        };
+        if pins.contains(&crate::air::PinLevel::Frozen) {
+            return Err(Illegal::new(
+                "41.92",
+                "pinned by bombing: no voluntary movement in Player A's part",
+            ));
+        }
+        if !pins.is_empty() && at_in_zoc {
+            return Err(Illegal::new(
+                "41.91",
+                "pinned by bombing: it may not leave the enemy ZOC",
+            ));
+        }
         let mut at = from.clone();
         for to in path {
             let (cost, zoc) = self.step_into(data, &mover, &at, to, at_in_zoc)?;
@@ -424,6 +442,12 @@ impl GameState {
                     return Ok(plan);
                 }
                 Zoc::Exerts => {
+                    if !pins.is_empty() {
+                        return Err(Illegal::new(
+                            "41.91",
+                            "pinned by bombing: it may not enter an enemy ZOC",
+                        ));
+                    }
                     let paid = self.zoc_step_cost(cost, at_in_zoc);
                     plan.steps.push((to.clone(), paid));
                     plan.ends_in_zoc = true;

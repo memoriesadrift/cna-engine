@@ -202,6 +202,11 @@ impl GameState {
             | Some(Pending::SetUp { .. })
             | Some(Pending::PlaceArrivals { .. })
             | Some(Pending::RetreatBeforeAssault { .. }) => {}
+            Some(Pending::Air { waiting, .. }) => {
+                if waiting.is_empty() || self.air.is_none() {
+                    bail!("an air step is pending with nobody to answer it");
+                }
+            }
             Some(Pending::Sealed { waiting, .. }) => {
                 if waiting.is_empty() {
                     bail!("a sealed step is pending with nobody waiting to answer it");

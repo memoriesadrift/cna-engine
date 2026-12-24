@@ -18,7 +18,7 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-026 | Logistics Game (§48–58): not in the engine yet |
 | R-027 | Logistics Game (§48–58): port efficiency; not in the engine yet |
 | R-030 | Logistics Game (§48–58): not in the engine yet |
-| R-031 | Air Game: not in the engine yet |
+| R-031 | Air Game: not in the engine yet (slice 3 on) |
 | R-032 | Air Game and Logistics Game: not in the engine yet |
 | R-040 | Logistics Game (§48–58): not in the engine yet |
 | R-041 | Logistics Game (§48–58): not in the engine yet |
@@ -51,7 +51,7 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-099 | as decided (#126): `cna-game::facility` reads each side's `repair` blocks, else 22.31's list, so Tobruk is temporary in Graziani's Offensive and the Italian Campaign |
 | R-100 | as decided: arrivals follow the scenario's reinforcement schedule over the OA sheet (`cna-game::arrival`) |
 | R-101 | applied through the scenario's victory data (`cna-game::victory`, #63): Rommel's Arrival is judged by the places each side's combat units hold, with no supply condition |
-| R-102 | not reached: it is for games with the Air Game played and the Logistics Game left out (61.73), and the engine plays neither; its starting motorisation points come from the listed trucks by 59.63, as 61.72's Land Game alone does too, plus R-160's unattached points |
+| R-102 | applied only with the `air_game` module on: `abstractions.logistics`'s supply units and medium and heavy trucks, plus 47.52's second- and third-line trucks at air facilities, spread by their owner over its airfields. Without it, not reached: starting motorisation comes from the listed trucks by 59.63, plus R-160's unattached points |
 | R-103 | scenario set-up: applied in cna's scenario data, so the engine follows it by loading the data |
 | R-104 | the Desert Fox campaign's set-up and length come from its data (it extends Rommel's Arrival); it is judged by the campaign game's victory rules (64.7), as built in R-109's row |
 | R-105 | scenario set-up: applied in cna's scenario data, so the engine follows it by loading the data |
@@ -60,9 +60,9 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-108 | applied in cna's scenario data (`start`, `end`), which the engine's clock follows |
 | R-109 | in part: a points win's level in the campaign games comes from their `victory.ratios` (64.76), larger total to smaller, a positive total over zero or less reaching the top rung, equal totals a draw (`cna-game::victory::ratio_level`). With the `campaign_victory` and `abstract_supply` modules on (new games; `cna-play new --without campaign_victory` turns it off), in the campaign games (the points victories with `ratios`), `cna-game::campaign`: the Logistics Game's "convoy route of no more than 90 (60) truck Movement Points to a Supply Dump that is itself supplied from Tobruk or Tripoli" is read under §32 as a friendly supply unit with ammunition or fuel left within 90 (60) Movement Points of the unit, traced from the supply unit as a medium truck moves in the stage's weather through no hex 32.17 blocks, that supply unit having an unbroken route (R-110, any length) from a hex of Tobruk not blocked to it, or from Nofilia, the map's end of the road to Tripoli. Both automatic wins are judged only between OpStages, as phase A of the next opens, not within one. 64.71: the Axis wins (at the level of cna's Axis `levels` row, strategic) when every hex of Alexandria and Cairo has held only Axis combat units, one of them so supplied, at every such check from the start of a Game-Turn through its end. 64.72: from the check that opens Game-Turn 35 OpStage 1, the Commonwealth wins (recorded as strategic: cna gives it no level) when no Axis combat unit on the map is so supplied within 60. 64.73: a place scores only if a combat unit of its holder there has a TOE point and a supply unit to draw on (32.17); the week's stores and water and the fuel and ammunition for three fires and 20 CP are not counted out, as §32 keeps no stores or water and a unit's needs are drawn only when it moves or fires. 64.75's withdrawal points are the voluntary withdrawals' row below; the schedule's compulsory withdrawals (R-154–R-157) earn nothing. A unit earns at most three withdrawal points in the whole game (`cna-game::voluntary`). Not built: 64.74, as the engine has no Production Charts and so no replacement points allotted to leave unused (rows below) |
 | R-111 | Air Game: not in the engine yet |
-| R-112 | Air Game: not in the engine yet |
+| R-112 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): as decided, the refit die's nation modifier goes by the squadron's nationality |
 | R-113 | Air Game: not in the engine yet |
-| R-114 | Air Game: not in the engine yet |
+| R-114 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): the AA thinning of 32.8 and 32.81 is off; flak itself waits for slice 3 |
 | R-115 | Air Game: not in the engine yet |
 | R-116 | Air Game: not in the engine yet |
 | R-120 | abstract supply, a unit that cannot pay: the land move and the attack are refused as decided (`cna-game::fuel`, `cna-game::ammo`); a committed defender out of ammunition does not defend, and when every committed defender that owes ammunition is out the hex surrenders, HQs included (`cna-game::combat::assault`) |
@@ -77,7 +77,7 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-190 | supersedes R-026. Logistics Game (§48–58): not in the engine yet |
 | R-191 | supersedes R-050. Logistics Game (§48–58): not in the engine yet |
 | R-192 | supersedes R-113. Air Game (§33–47): not in the engine yet |
-| R-193 | supersedes R-116. Air Game (§33–47): not in the engine yet |
+| R-193 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): as decided (12 and 4 before Game-Turn 39, 18 and 6 from it) |
 | R-194 | supersedes R-163. Logistics Game (§48–58): not in the engine yet; Mission 6 (spec PR #148) starts each unit with full tanks and one fire as R-194 decides |
 | R-195 | Air Game (§33–47): not in the engine yet |
 | R-196 | Air Game (§33–47): not in the engine yet |
@@ -150,13 +150,13 @@ rulings*). Each names where it is enforced.
 | R-166 | Logistics Game (§48–58): not in the engine yet; Crusader's `pipeline_hexes_built` (and The Last Chance's `railroad_pipeline_sources`) are read by Mission 6's water slice |
 | R-165 | Air Game (§33–47): not in the engine yet; Mission 7 (spec PR #161) reads each scenario's Malta capacity as levels of 18 aircraft |
 | R-167 | Air Game (§33–47): not in the engine yet; Mission 7 (spec PR #161) places The Last Chance's eight Axis landing strips at set-up |
-| R-168 | Air Game (§33–47): not in the engine yet; Mission 7 (spec PR #161) ranges off-map flights onto the map from `air-off-map-distances.json` |
-| R-169 | Air Game (§33–47): not in the engine yet; Mission 7 (spec PR #161) keys scenario aircraft to the characteristics chart through cna's stand-ins |
+| R-168 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): as decided, for range: off-map places and Commonwealth bases by the Air Distance Chart plus map hexes (`cna-game::air::flight`) |
+| R-169 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): aircraft are keyed by the `aircraft_id` cna gives each scenario row |
 | R-170 | Air Game (§33–47): not in the engine yet; Mission 7 (spec PR #161) reads Crusader's second-line Blenheim IV F by its `chart` key |
-| R-171 | Air Game (§33–47): not in the engine yet; Mission 7 (spec PR #161) treats every supply unit as a supply dump under §47 |
+| R-171 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): as decided for bombing and strafing supply units; unattached and supply-carrying motorisation points are trucks in convoy. No combat unit holds first-line trucks, so there is nothing for 47.5's first-line case to hit |
 | R-172 | Air Game (§33–47): not in the engine yet; Mission 7 (spec PR #161) keeps ports and the pipeline as targets under §47 |
-| R-173 | Air Game (§33–47): not in the engine yet; Mission 7 (spec PR #161) charges an SGSU no upkeep under §47 |
-| R-174 | Air Game (§33–47): not in the engine yet; Mission 7 (spec PR #161) charges refits and repairs no stores or fuel under §47 |
+| R-173 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): an SGSU pays no upkeep |
+| R-174 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): a refit costs no stores |
 | R-176 | with the `parent_shifts` module on (new games): a shift in a unit's OA `shifts` is made in its month or never (`Order::ShiftParent`; Organisation row) |
 | R-177 | built as option 1 with the `halftracks` module (new games), under §32's motorisation points; the full game's truck points are not (Trucks, halftracks and mounted infantry row) |
 | R-178 | applied as decided with the `dummy_tanks` module on (new games): `Order::PlaceDummyTank` in phase C costs no stores and needs no supply unit; the engine models no stores, so it costs nothing with `abstract_supply` off either (Dummy tank formations row) |
@@ -246,9 +246,34 @@ only that phase.
 | Tanks that start broken down (61.38, 62.32, 63.42), Mission 5 | with the `broken_down_starts` and `breakdown` modules on (new games): each `broken_down` row's points start loose as broken-down vehicles in its hex, assigned to no unit, under the weapon's first OA name; a row offering a choice of hexes (Crusader's "either Alexandria hex") takes the first, E3613. A row's `repair_from` bars field and facility repair of every broken-down vehicle in that hex until that OpStage (`GameState::repair_holds`), so a vehicle that breaks down there in Crusader's first OpStage waits too; it would not have begun the stage there anyway (22.31). With the `tanks_with_units` and `breakdown` modules on (new games), Rommel's Arrival's `all_tanks` row: once set-up is done (the owner places the 7th Armoured), every tank TOE point at the OA maximum of the 7th Armoured Division's units and HQs, as set up, starts broken down in the unit's hex, held for that unit; a battalion left with no TOE stands and is not eliminated by breakdown, but an assault that leaves its side no combat unit or HQ with TOE in its hex eliminates it (it has nothing to defend with or lose, 3.5, 15.55, 19.62; `GameState::eliminate_bare`), its tanks staying broken down there; barrage or anti-armour fire alone does not, as it is no barrage target. Field or facility repair of those points puts them straight back into the unit (wherever it stands, while it is in play) instead of leaving replacement points; towed, they stay the unit's; captured, they become loose. Rommel's Arrival's unattached motorisation points (61.72) are R-160's row |
 | Unused replacement points (64.74) | not scored: replacement points come only from repair and captured equipment (R-152), never from the Production Charts, which belong to the Logistics Game, so no allotment exists to go unused |
 | Voluntary Commonwealth withdrawals (20.9, 64.75) | in part: with the `voluntary_withdrawals` module on, in the campaign games, `Order::WithdrawVoluntarily` and `Order::ReturnWithdrawn` (`cna-game::voluntary`), given whenever the Commonwealth is to act with nothing pending, withdraw a non-HQ combat unit (a battalion or equivalent, as 19.5's battalion row counts it) whose TOE is not all anti-aircraft, at 75 % of its maximum TOE in Cairo or Alexandria and not named in the movement or combat segment under way, and bring it back to Cairo as it left. It earns half a point for each whole Game-Turn away (the Game-Turn it left in not whole), at most three points a unit over the game (R-109); a return costs two points and bars another withdrawal for 26 Game-Turns. The points join the Commonwealth's 64.75 total; the ratio is judged with the half points, the reported total rounds them down. No schedule row brings such a unit back. In the browser, a *Withdraw (64.75)* button on an eligible unit in the stack panel and a *Withdrawn voluntarily* panel with *Bring back*; the schedule's compulsory withdrawals are R-154's row |
-| The Air Game (§33–47) | left out, as 60.9 allows |
+| The Air Game (§33–47) | left out by default, as 60.9 allows. With the unfinished `air_game` module (`cna-play new --air`, the browser's checkbox; Graziani's Offensive only) set-up, maintenance and the Land Support Air Phase are played, and the rest is listed under *The Air Game* below |
 | The Logistics Game (§48–58) | left out, as 60.92 allows; victory's supply clause is R-110's route trace |
 | Limited intelligence (3.6x), dummy supply units as hidden information | online, each side sees only `view_for` its side (Mission 4); hot-seat in the browser shows the whole state |
+
+# The Air Game (`air_game`, unfinished)
+
+Off by default and refused outside Graziani's Offensive. What a game with
+it on does not do:
+
+| Rule | What the engine does instead |
+|---|---|
+| Air combat: patrols, interception, scramble, air ZOC (§40, §45–46) | nothing opposes a mission; pilots' ratings and aircraft manoeuvre are unused (slice 3) |
+| Flak and flak suppression (§40.7, §46), flak destruction bombing (41.33), flak ammunition (47.21) | none fires; Malta's AA points are recorded only (slice 3) |
+| Night missions (39.4, 41.4) | not offered |
+| The strategic air war: planning, Malta raids and its construction, convoy reconnaissance, cover and bombing, bombing Tripoli, strategic recovery (§41.6, §42.5, §43–44) | none. The Axis's simplified convoy bombing (32.6) is off with the module, so **convoys arrive unbombed** (slice 4) |
+| Abstract convoys and depots (47.6, 47.14, 47.4), depot movement (47.3), aircraft carrying supply (47.35) | 32.x's convoys and supply units stand (slices 4 and 5) |
+| Aircraft and pilot reinforcements, new SGSUs, withdrawals (34.7–34.8, 35.3) | the scenario's starting force is all there is (slice 5) |
+| Bombing roads and railways (41.38), ports (41.39B) and the water pipeline; mining harbours (41.39A); strafing ports, the pipeline and armour (40.5) | not offered as targets |
+| Transport missions and airdrops (42.3–42.4) | not offered |
+| SGSUs moving on the ground and reacting (35.12) | an SGSU stays where set-up put it, and is eliminated when an enemy combat unit occupies its facility |
+| Captured aircraft used by the captor (35.27) | they are lost |
+| Barrage and desert raiders damaging facilities (36.14–36.15), building and repairing them | only bombing lowers a facility's level |
+| Emergency flight's choices (37.3x) | taken by the engine as an enemy combat unit comes next to the facility: once a stage, to the nearest friendly facility within double range |
+| A reconnoitred player's licence to misstate TOE strength by two (42.24) | the true strength is reported |
+| The attacker's choice of which planes and pilots; mixed-type squadrons (35.2) | squadrons are formed one type each by the engine; the lowest-numbered fit planes fly |
+| Storms along a flight path (37.22) | only the take-off and target hexes are checked |
+| Full-game fuel per aircraft, bomb loads as ammunition per plane (34.17, 38.43) | §47's flat costs per squadron |
+| The Air Game's victory conditions, if any beyond 60.7 | the Land Game's |
 
 # Online play leaves out (Mission 4)
 

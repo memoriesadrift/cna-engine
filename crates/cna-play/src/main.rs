@@ -32,6 +32,9 @@ enum Cmd {
         /// `--without breakdown,fleet`. An unknown name lists them all.
         #[arg(long, value_delimiter = ',', value_name = "MODULE")]
         without: Vec<String>,
+        /// Play with the Air Game (unfinished; Graziani's Offensive only).
+        #[arg(long)]
+        air: bool,
         #[arg(short, long, default_value = "state.json")]
         output: PathBuf,
     },
@@ -172,10 +175,12 @@ fn main() -> Result<()> {
             scenario,
             seed,
             without,
+            air,
             output,
         } => {
             let data = Data::load(&scenario)?;
-            let modules = modules_without(&without)?;
+            let mut modules = modules_without(&without)?;
+            modules.air_game = air;
             let state = GameState::with_modules(&data, seed, modules)?;
             write_state(&output, &state)?;
             println!("{}", show(&state));

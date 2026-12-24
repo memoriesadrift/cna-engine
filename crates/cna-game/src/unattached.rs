@@ -24,14 +24,14 @@ pub struct MotorisationQuota {
 impl GameState {
     /// The scenario's unattached rows as quotas, with the modules on.
     pub(crate) fn start_unattached_motorisation(&mut self, data: &Data) -> anyhow::Result<()> {
-        if !(self.modules.unattached_motorisation && self.modules.abstract_supply) {
+        if !(self.modules.abstract_supply
+            && (self.modules.unattached_motorisation || self.modules.air_game))
+        {
             return Ok(());
         }
         let rows = data
             .scenario
-            .abstractions
-            .as_ref()
-            .and_then(|a| a.air_and_logistics.as_ref())
+            .abstraction(self.modules.air_game)
             .and_then(|a| a.motorisation.as_ref())
             .map(|m| m.unattached.clone())
             .unwrap_or_default();
@@ -52,7 +52,39 @@ impl GameState {
                     });
             }
         }
+        if self.modules.air_game {
+            self.air_facility_trucks(data);
+        }
         Ok(())
+    }
+
+    /// 47.52: the second- and third-line trucks a scenario lists at its
+    /// air facilities are motorisation points, for their owner to spread
+    /// over its airfields.
+    fn air_facility_trucks(&mut self, data: &Data) {
+        for side in [Side::Axis, Side::Cw] {
+            let trucks = data
+                .air
+                .facility_trucks
+                .get(&side.to_string())
+                .copied()
+                .unwrap_or_default();
+            let points = trucks.medium + trucks.heavy;
+            let mut hexes: Vec<HexId> = self
+                .air_ref()
+                .facilities
+                .values()
+                .filter(|f| f.side == side && f.kind == cna_data::air::FacilityType::Airfield)
+                .filter_map(|f| f.at.hex().cloned())
+                .collect();
+            hexes.sort();
+            if points > 0 && !hexes.is_empty() {
+                self.motorisation_to_place
+                    .entry(side)
+                    .or_default()
+                    .push(MotorisationQuota { hexes, points });
+            }
+        }
     }
 
     /// `Order::PlaceMotorisation`: the side setting up puts `points` of

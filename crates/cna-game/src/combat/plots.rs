@@ -101,6 +101,9 @@ impl GameState {
         id: &PieceId,
     ) -> Result<&Piece, Illegal> {
         let p = self.own_piece(player, id, "12.2x")?;
+        if self.air_pin(id).is_some() {
+            return Err(Illegal::new("41.91", format!("{id} is pinned by bombing")));
+        }
         if self.raw_of(data, p, Kind::Barrage) == 0 {
             return Err(Illegal::new("12.0", format!("{id} has no barrage rating")));
         }
@@ -473,6 +476,9 @@ impl GameState {
                 "15.1x",
                 format!("{id} has no TOE points to commit"),
             ));
+        }
+        if self.air_pin(id).is_some() {
+            return Err(Illegal::new("41.91", format!("{id} is pinned by bombing")));
         }
         if self.combat.pinned.contains(id) {
             return Err(Illegal::new(

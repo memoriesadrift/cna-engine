@@ -457,6 +457,7 @@ impl GameState {
                     .any(|p| p.side == side && p.is_pending())
                     || self.works_open(data, side)
                     || self.motorisation_to_place.contains_key(&side)
+                    || self.air_unconfirmed(side)
             })
             .map(|side| Pending::SetUp { side })
     }

@@ -67,6 +67,8 @@ pub struct Data {
     pub raid_on_rommel: cna_data::raid::RaidOnRommel,
     pub chariot_raid: cna_data::chariot::ChariotRaid,
     pub fleet: cna_data::fleet::FleetSchedule,
+    /// The Air Game's charts and set-up (`air_game`).
+    pub air: cna_data::air::AirData,
     /// The scenario's roads and railroads built at set-up.
     pub built: crate::built::Built,
 }
@@ -123,6 +125,7 @@ impl Data {
             raid_on_rommel: cna_data::raid::RaidOnRommel::load_from(src)?,
             chariot_raid: cna_data::chariot::ChariotRaid::load_from(src)?,
             fleet: cna_data::fleet::FleetSchedule::load_from(src)?,
+            air: cna_data::air::AirData::load_from(src, slug)?,
         };
         data.built = crate::built::Built::load(&data.scenario, &data.map)?;
         Ok(data)

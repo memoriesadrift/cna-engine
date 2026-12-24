@@ -69,7 +69,7 @@ pub fn expand(
     map: &Map,
     modules: Modules,
 ) -> Result<Setup> {
-    let scenario = scenario.land_only();
+    let scenario = scenario.abstracted(modules.air_game);
     // 32.5, 59.63: which truck classes give motorisation points, as the
     // scenario's abstraction types them; none named, none given.
     let mut setup = Setup {
@@ -128,7 +128,7 @@ pub fn expand(
                 }
             }
             // Each truck point of a motorising class is one point.
-            let points = motorising_points(&scenario, d.trucks);
+            let points = motorising_points(&scenario, d.trucks, modules.air_game);
             if modules.abstract_supply && points > 0 {
                 setup.motorisation.push(Motorisation {
                     side,
@@ -570,14 +570,16 @@ pub(crate) fn piece_for(side: Side, unit: &Unit, chars: &Characteristics, oa: &O
 /// Motorisation points from `trucks` (32.5, 59.63): one per truck point
 /// of a class the scenario's abstraction types as motorising; none
 /// named, none given.
-pub(crate) fn motorising_points(scenario: &Scenario, trucks: Option<Trucks>) -> u32 {
+pub(crate) fn motorising_points(
+    scenario: &Scenario,
+    trucks: Option<Trucks>,
+    air_game: bool,
+) -> u32 {
     let Some(t) = trucks else {
         return 0;
     };
     scenario
-        .abstractions
-        .as_ref()
-        .and_then(|a| a.air_and_logistics.as_ref())
+        .abstraction(air_game)
         .and_then(|a| a.motorisation.as_ref())
         .map_or(0, |m| {
             m.from

@@ -28,7 +28,10 @@ impl GameState {
         self.plan_before_play(data, events);
         self.plan_supply(data, events);
         self.roll_for_bizerta(data, events);
-        self.motorisation_losses(data, events);
+        // 47.5: with the Air Game these are lost to bombing instead.
+        if !self.modules.air_game {
+            self.motorisation_losses(data, events);
+        }
     }
 
     /// With the `pre_play_convoys` module on, a scenario that starts on
@@ -227,6 +230,11 @@ impl GameState {
     /// stream of their own, seeded by the game and the turn, so bombing
     /// never shifts the dice of play. Returns the units sunk.
     fn bomb_convoy(&mut self, data: &Data, lane: u8, units: u32, events: &mut Vec<Event>) -> u32 {
+        // 47.6 replaces the simplified convoys; until the strategic air
+        // war is built they arrive unbombed.
+        if self.modules.air_game {
+            return 0;
+        }
         let west = self
             .pieces
             .values()
