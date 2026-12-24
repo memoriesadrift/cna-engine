@@ -231,6 +231,8 @@ const COMBAT_FILTERS: &[&str] = &[
 /// and, whenever the Commonwealth viewer is to act in a campaign game,
 /// `voluntary_options`, the units it may withdraw voluntarily or bring
 /// back and its net withdrawal half-points (20.9, 64.75),
+/// and `surrender_options`, the viewer's hexes it may surrender and the
+/// enemy hexes to surrender them into (17.5),
 /// and in phase L `patrol_options`, the viewer's units that may patrol
 /// and where (16.x): built from who holds each hex, which both sides see;
 /// and in phase E `station_options`, the ships the Commonwealth may
@@ -305,6 +307,13 @@ pub fn view_for(
         .unwrap_or_default();
     if !dummies.is_empty() {
         obj.insert("dummy_tank_options".into(), json!(dummies));
+    }
+    // The hexes the viewer may surrender now, and to where (17.5).
+    let surrenders = viewer
+        .map(|side| state.surrender_options(data, side))
+        .unwrap_or_default();
+    if !surrenders.is_empty() {
+        obj.insert("surrender_options".into(), json!(surrenders));
     }
     // The Commonwealth viewer's voluntary withdrawals and returns open
     // now (20.9, 64.75).

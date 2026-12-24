@@ -301,6 +301,9 @@ pub struct Modules {
     /// rating in Cairo, Helwan or Alexandria.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub training: bool,
+    /// A player may surrender a hex's units to an adjacent enemy (17.5).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub voluntary_surrender: bool,
 }
 
 impl Modules {
@@ -347,6 +350,7 @@ impl Modules {
         zoc_terrain_cost: true,
         land_gaps: true,
         training: true,
+        voluntary_surrender: true,
     };
 
     pub(crate) fn is_default(&self) -> bool {
@@ -1158,6 +1162,9 @@ impl GameState {
                 self.raid_dump(data, player, piece, target)
             }
             (None, Order::TrySpot { piece }) => self.try_spot(player, piece),
+            (None, Order::Surrender { hex, into, destroy }) => {
+                self.voluntary_surrender(data, player, hex, into, *destroy)
+            }
             (None, Order::SetLossOrder { piece, weapons }) => {
                 self.set_loss_order(player, piece, weapons)
             }

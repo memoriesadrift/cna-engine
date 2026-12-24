@@ -196,7 +196,7 @@ mod tests {
         let unit = other.unit();
         let kind = match pick(rng, kinds_for(state)) {
             Some(k) if !rng.next_u32().is_multiple_of(4) => k,
-            _ => rng.next_u32() % 40,
+            _ => rng.next_u32() % 41,
         };
         Some(match kind {
             0 => Order::Attach {
@@ -332,6 +332,11 @@ mod tests {
                 piece: own,
                 target: hex,
                 points: small(rng),
+            },
+            39 => Order::Surrender {
+                hex: at,
+                into: hex,
+                destroy: rng.next_u32() & 1 == 0,
             },
             _ => Order::Unplace { piece: own },
         })

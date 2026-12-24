@@ -414,7 +414,13 @@ impl GameState {
     /// `captor` takes the non-combat piece `id` in `hex`: removed, or
     /// under abstract supply a real supply unit goes over whole. A combat
     /// unit with no TOE (R-164) gives no prisoner points: it has none.
-    fn capture(&mut self, id: &PieceId, captor: Side, hex: &HexId, events: &mut Vec<Event>) {
+    pub(crate) fn capture(
+        &mut self,
+        id: &PieceId,
+        captor: Side,
+        hex: &HexId,
+        events: &mut Vec<Event>,
+    ) {
         let module = self.modules.abstract_supply;
         if self.pieces[id].kind == PieceKind::Combat {
             self.release_attached(id);

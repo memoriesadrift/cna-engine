@@ -1586,7 +1586,7 @@ impl GameState {
 
     /// `ids` surrender to `captor`: their points become prisoners and
     /// captured equipment at `captor_hex` (15.88, 28.0).
-    fn surrender(
+    pub(crate) fn surrender(
         &mut self,
         data: &Data,
         ids: &[PieceId],

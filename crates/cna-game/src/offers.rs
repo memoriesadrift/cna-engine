@@ -39,8 +39,17 @@ mod tests {
     }
 
     /// The kinds of offer, in the order they are reported.
-    const KINDS: [&str; 9] = [
-        "work", "patrol", "withdraw", "return", "pick", "station", "shift", "rail", "fuel",
+    const KINDS: [&str; 10] = [
+        "work",
+        "patrol",
+        "withdraw",
+        "return",
+        "pick",
+        "station",
+        "shift",
+        "rail",
+        "fuel",
+        "surrender",
     ];
 
     fn slugs() -> Vec<String> {
@@ -232,6 +241,16 @@ mod tests {
                 let what = format!("{} patrolling {target} with {}", o.piece, o.points);
                 tally.take(data, state, side, "patrol", &what, order);
             }
+        }
+
+        for o in sample(&state.surrender_options(data, side), 3) {
+            let order = Order::Surrender {
+                hex: o.hex.clone(),
+                into: o.into[0].clone(),
+                destroy: true,
+            };
+            let what = format!("{} into {}", o.hex, o.into[0]);
+            tally.take(data, state, side, "surrender", &what, order);
         }
 
         let v = state.voluntary_options(data, side);

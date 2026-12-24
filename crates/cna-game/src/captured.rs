@@ -100,6 +100,19 @@ pub(crate) fn wreck_spoil(
     }
 }
 
+/// What a replacement point `side` holds under `key` is worth to its
+/// captor (17.52, R-152): a captured key as it is, one of its own
+/// weapons by its class.
+pub(crate) fn as_spoil(data: &Data, side: Side, key: &str) -> Option<(&'static str, u32)> {
+    if let Some(captured) = key_static(key) {
+        return Some((captured, 1));
+    }
+    [Nation::Cw, Nation::De, Nation::It]
+        .into_iter()
+        .filter(|n| side_of(*n) == side)
+        .find_map(|n| wreck_spoil(data, n, key))
+}
+
 /// The side a nation's units fight for.
 pub(crate) fn side_of(nation: Nation) -> Side {
     match nation {

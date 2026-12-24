@@ -50,7 +50,8 @@
     "land_combat": true,
     "zoc_terrain_cost": true,
     "land_gaps": true,
-    "training": true
+    "training": true,
+    "voluntary_surrender": true
   },
   "seed": 7,
   "orders": [
