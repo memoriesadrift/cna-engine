@@ -246,6 +246,11 @@ pub enum Event {
         side: Side,
         points: u32,
     },
+    /// A unit's morale training raised its rating a point (17.34).
+    Trained {
+        piece: PieceId,
+        morale: i32,
+    },
     /// Pieces that surrendered when assaulted (15.88, E-009).
     Surrendered {
         pieces: Vec<PieceId>,

@@ -116,7 +116,13 @@ impl GameState {
         // Morale training (17.3x) is not simulated, so a unit whose sheet
         // prints an untrained rating never trains up to its assigned
         // morale (R-150); every other unit is at it, bar one in training.
-        if data.oa.untrained(&source_unit.id) {
+        // With training played it is the rating it holds now that counts.
+        let untrained = if self.modules.training {
+            crate::training::below_assigned(data, source)
+        } else {
+            data.oa.untrained(&source_unit.id)
+        };
+        if untrained {
             return Err(bad(format!(
                 "{from} is untrained, below its assigned morale (27.12, R-150)"
             )));

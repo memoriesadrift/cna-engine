@@ -11,10 +11,11 @@ use crate::order::{LoggedOrder, Order};
 use crate::piece::{Piece, PieceId};
 use crate::rng::GameRng;
 use crate::setup;
+use crate::training::untrain;
 use crate::victory::VictoryReport;
 use anyhow::Result;
 use cna_data::map::HexId;
-use cna_data::scenario::Side;
+use cna_data::scenario::{Side, Status};
 use cna_rules::ruleset::Ruleset;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -295,6 +296,11 @@ pub struct Modules {
     /// points (9.16c).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub land_gaps: bool,
+    /// Commonwealth morale training (17.3): units whose sheet prints an
+    /// untrained rating start at it, and train up to their assigned
+    /// rating in Cairo, Helwan or Alexandria.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub training: bool,
 }
 
 impl Modules {
@@ -340,6 +346,7 @@ impl Modules {
         land_combat: true,
         zoc_terrain_cost: true,
         land_gaps: true,
+        training: true,
     };
 
     pub(crate) fn is_default(&self) -> bool {
@@ -515,6 +522,10 @@ pub struct GameState {
     /// two supply units at most (32.3x).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub railed: BTreeSet<PieceId>,
+    /// Operations Stages of training each unit has done toward its next
+    /// point of morale (17.34).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub training: BTreeMap<PieceId, u32>,
     /// The Game-Turn each side last flew a supply unit (32.37).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub air_lifted: BTreeMap<Side, u8>,
@@ -698,6 +709,17 @@ impl GameState {
                 (None, None) => {}
             }
         }
+        // Set-up units of a later scenario have been in Egypt for some
+        // time, so only the opening Game-Turn's and those the scenario
+        // marks as training start untrained.
+        if modules.training {
+            let opening = data.scenario.start.game_turn == 1;
+            for p in &mut setup.pieces {
+                if opening || p.status == Some(Status::InTraining) {
+                    untrain(data, p);
+                }
+            }
+        }
         if data.scenario.motorised_infantry {
             setup
                 .pieces
@@ -745,6 +767,7 @@ impl GameState {
             destroyed_rolled: BTreeSet::new(),
             repaired: BTreeMap::new(),
             railed: BTreeSet::new(),
+            training: BTreeMap::new(),
             prisoners: BTreeMap::new(),
             prisoners_out: BTreeMap::new(),
             prisoners_off_map: BTreeMap::new(),

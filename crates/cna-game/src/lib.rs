@@ -65,6 +65,7 @@ mod soak;
 mod spot_try;
 pub mod state;
 mod supply;
+mod training;
 pub mod unattached;
 pub mod victory;
 pub mod view;

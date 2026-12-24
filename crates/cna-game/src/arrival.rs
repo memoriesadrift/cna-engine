@@ -132,6 +132,8 @@ impl GameState {
                     if let Some(back) = self.withdrawn.remove(&p.id) {
                         p = back;
                         p.location = at.clone();
+                    } else if self.modules.training {
+                        crate::training::untrain(data, &mut p);
                     }
                     p.landed = true;
                     if by_row {

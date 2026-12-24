@@ -351,7 +351,8 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         | E::CombatCp { piece, .. }
         | E::CombatCpRefunded { piece, .. }
         | E::Absorbed { piece, .. }
-        | E::LossOrderSet { piece, .. } => Own(of(piece)),
+        | E::LossOrderSet { piece, .. }
+        | E::Trained { piece, .. } => Own(of(piece)),
         E::FuelSpent { from, .. }
         | E::AmmunitionSpent { from, .. }
         | E::LoadTransferred { from, .. } => Own(of(from)),

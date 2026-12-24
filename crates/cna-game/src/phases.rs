@@ -3,10 +3,10 @@
 //! this mission passes through. `advance` runs the clock from wherever it
 //! stands to the next moment that waits for an order.
 
-use crate::piece::PieceId;
 use crate::clock::Phase;
 use crate::data::Data;
 use crate::event::{Event, Illegal};
+use crate::piece::PieceId;
 
 use crate::state::{GameState, Weather};
 use cna_data::cp::Cp;
@@ -159,6 +159,7 @@ impl GameState {
                 Phase::InitiativeDeclaration => {
                     self.count_construction(data, events);
                     self.clear_blockship(data, events);
+                    self.train(data, events);
                     self.start_stage();
                     if clock.stage == 1 {
                         self.roll_rommel_recall(data, events);
@@ -247,6 +248,7 @@ impl GameState {
     fn pass_over(&mut self, data: &Data, seq: &Sequence, events: &mut Vec<Event>) {
         match self.clock.phase {
             Phase::InitiativeDeclaration => {
+                self.train(data, events);
                 self.start_stage();
                 self.initiative = Some(data.scenario.initiative.map_or(seq.player_a, |i| i.side));
                 self.player_a = Some(seq.player_a);

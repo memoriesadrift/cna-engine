@@ -41,6 +41,7 @@
 //! | `transport_out` | as is: the printed motorisation that left with a withdrawal, as the public `withdrawn` event shows it |
 //! | `planned`, `broken_down`, `field_rolled`, `destroyed_tanks`, `destroyed_rolled` | own entries only: the enemy's plans, wrecks' and destroyed tanks' contents and repair rolls are its own |
 //! | `split` | own entries only: who detached from whom is composition |
+//! | `training` | own only: morale is secret (3.61) |
 //! | `scuttled`, `raided`, `spot_chances`, `spot_tried`, `railed`, `moved`, `continuing`, `vacated`, `advance_open`, `shifted`, `escorts` | as is, aliased: what moved where is on the board (a raid puts its raider on the map, 27.5x) |
 //! | `pieces` | `ENEMY_PIECE_KEEPS` only (the face, and the board's markers: `contact`, `engaged`, `reserve`, `garrison_of`); a dummy supply unit's `kind` is `supply-unit`; a piece still to be placed is `location: "pending"` without its placement |
 //! | `pending` | as is, aliased; `forced-retreat.raw` (a function of TOE) only for the side retreating |
@@ -189,6 +190,7 @@ const STATE_FILTERS: &[&str] = &[
     "destroyed_tanks",
     "destroyed_rolled",
     "split",
+    "training",
     "pieces",
     "pending",
     "combat",
@@ -530,8 +532,17 @@ pub fn view_for(
     {
         o.remove("convoy_lanes");
     }
-    if let Some(m) = v.get_mut("split").and_then(Value::as_object_mut) {
-        m.retain(|id, _| !enemy_piece(id));
+    // Morale and its training are secret (3.61).
+    for key in ["split", "training"] {
+        if let Some(m) = v.get_mut(key).and_then(Value::as_object_mut) {
+            m.retain(|id, _| !enemy_piece(id));
+        }
+    }
+    if let Some(o) = v.as_object_mut()
+        && o.get("training")
+            .is_some_and(|m| m.as_object().is_some_and(Map::is_empty))
+    {
+        o.remove("training");
     }
     if let Some(Pending::ForcedRetreat { side, .. }) = &state.pending
         && is_enemy(*side)
