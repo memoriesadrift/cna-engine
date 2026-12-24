@@ -377,11 +377,16 @@ capacity; a field-repair die worth two medium or light points repairs one
 heavy instead when there is one; repaired trucks become or join a convoy in
 the hex.
 
-The computer opponent splits its larger convoys, draws wells, drives convoys
-to hexes that are short, unloads them there (into a dump, built if need be)
-and refills them from spare dump stock or the base. It does not bring trucks
-or supplies out of the off-map boxes, move supply by rail, order half
-rations, poison or sweeten wells, blow or recover anything, or keep its
-fighting units within reach of supply; in a test game of Graziani's
-Offensive the Axis starves almost entirely and about one Commonwealth unit
-in six goes unfed.
+The computer opponent plans the Axis's convoys as the engine suggests,
+splits its larger convoys, keeps each convoy's own water, fills them with
+stores at spare dumps and drives them to the hungry, brings trucks out of
+the Tripoli box, sends the coastal ships forward, ships and rails
+Commonwealth supplies, stocks units' first-line trucks at dumps, clears
+harbours, recovers what broken trucks it can and draws hungry units toward
+dumps. It does this greedily, a move at a time: it has no plan across
+stages, takes no account of breakdown when it routes (the long runs from
+Tripoli strand much of the Axis truck park), does not order half rations,
+blow dumps or lay them ahead of an advance. Over five test games of
+Graziani's Offensive the Axis ends with 18 to 58 of about 160 units unfed,
+the Commonwealth with at most one; the stores to feed them arrive, so the
+shortfall is the opponent's handling.

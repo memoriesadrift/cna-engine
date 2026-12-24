@@ -167,16 +167,41 @@ impl Game {
     /// only the sealed answers and the owner's secrets (3.61) of the side
     /// not to act are hidden, and no ids are aliased.
     pub fn view(&self) -> Result<Value> {
-        if let Some(s) = &self.seat {
-            return view_for(&self.state, self.data, &s.aliases, Some(s.side), false);
+        let mut view = match &self.seat {
+            Some(s) => view_for(&self.state, self.data, &s.aliases, Some(s.side), false),
+            None => view_for(
+                &self.state,
+                self.data,
+                &Aliases::new([0; 32]),
+                self.state.to_act(),
+                true,
+            ),
+        }?;
+        self.logistics_offers(&mut view);
+        Ok(view)
+    }
+
+    /// What the Logistics Game's panels start from: a cargo plan for the
+    /// side that must make one, when it is the viewer (56.2), and the
+    /// railway's hexes in phase J.
+    fn logistics_offers(&self, view: &mut Value) {
+        use cna_game::state::Pending;
+        if !self.state.modules.logistics_game {
+            return;
         }
-        view_for(
-            &self.state,
-            self.data,
-            &Aliases::new([0; 32]),
-            self.state.to_act(),
-            true,
-        )
+        let own = self
+            .seat
+            .as_ref()
+            .is_none_or(|s| self.state.to_act() == Some(s.side));
+        if own
+            && matches!(self.state.pending, Some(Pending::ConvoyPlan { .. }))
+            && let Some(&turn) = self.state.logistics.sea.open.keys().next()
+        {
+            view["convoy_suggestion"] = json!(self.state.suggested_convoys(self.data, turn));
+        }
+        if self.state.clock.phase == cna_game::clock::Phase::Rail {
+            view["railway"] = json!(self.state.railhead_hexes(self.data));
+        }
     }
 
     /// The hexes `place` would accept for a pending piece of the side
@@ -324,6 +349,37 @@ mod tests {
     fn setup_log() -> Log {
         let path = cna_data::repo_root().join("tests/games/setup.json");
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn the_planner_alone_is_offered_a_cargo_plan_56_2() {
+        let mut game = Game::logistics("grazianis-offensive", 7).unwrap();
+        while let Some(Pending::SetUp { side }) = game.state.pending.clone() {
+            assert!(game.view().unwrap().get("convoy_suggestion").is_none());
+            let (piece, hex) = game
+                .state
+                .pieces
+                .values()
+                .filter(|p| p.side == side && p.is_pending())
+                .find_map(|p| {
+                    let hex = game.state.placements(game.data, &p.id).into_iter().next()?;
+                    Some((p.id.clone(), hex))
+                })
+                .expect("something to place");
+            game.state
+                .apply(game.data, side, Order::Place { piece, hex })
+                .unwrap();
+        }
+        assert!(matches!(
+            game.state.pending,
+            Some(Pending::ConvoyPlan { .. })
+        ));
+        assert!(game.view().unwrap()["convoy_suggestion"].is_array());
+        // A seated Commonwealth player is shown neither.
+        game.seat("cw", 1).unwrap();
+        let view = game.view().unwrap();
+        assert!(view.get("convoy_suggestion").is_none());
+        assert!(view["logistics"]["sea"].get("open").is_none());
     }
 
     #[test]
