@@ -165,7 +165,19 @@ fn random_sorties(state: &GameState, side: Side, rng: &mut ChaCha8Rng) -> Vec<So
         };
         let h = enemy_hexes[pick(rng, enemy_hexes.len())].clone();
         let field = enemy_fields[pick(rng, enemy_fields.len())].clone();
-        let mission = match pick(rng, 8) {
+        let mission = match pick(rng, 12) {
+            8 => Mission::Cap {
+                hex: h,
+                offensive: pick(rng, 2) == 0,
+            },
+            9 => Mission::FlakSuppression { hex: h },
+            10 => Mission::Bomb {
+                target: BombTarget::Flak { hex: h },
+            },
+            11 => Mission::Cap {
+                hex: h,
+                offensive: true,
+            },
             0 => Mission::Transfer {
                 to: mine[pick(rng, mine.len())].clone(),
             },
@@ -197,6 +209,7 @@ fn random_sorties(state: &GameState, side: Side, rng: &mut ChaCha8Rng) -> Vec<So
             from: plane.facility.clone(),
             count: 1 + pick(rng, 9) as u32,
             mission,
+            night: pick(rng, 8) == 0,
         };
         out.push(sortie);
         // Only what the engine would take is kept.
@@ -207,11 +220,67 @@ fn random_sorties(state: &GameState, side: Side, rng: &mut ChaCha8Rng) -> Vec<So
     out
 }
 
+/// Some of the open interceptions, and a squadron or two up.
+fn random_response(state: &GameState, side: Side, rng: &mut ChaCha8Rng) -> Order {
+    let intercepts: Vec<Intercept> = state
+        .air_intercepts(data(), side)
+        .into_iter()
+        .filter(|_| pick(rng, 3) == 0)
+        .collect();
+    let air = state.air_ref();
+    let hexes: Vec<HexId> = air
+        .sky
+        .iter()
+        .flat_map(|s| &s.flights)
+        .filter(|f| f.side != side)
+        .filter_map(|f| f.to.clone())
+        .collect();
+    let mut scrambles = Vec::new();
+    for a in air.aircraft.values() {
+        if hexes.is_empty() || scrambles.len() > 1 || pick(rng, 20) != 0 {
+            continue;
+        }
+        scrambles.push(Scramble {
+            squadron: a.squadron.clone(),
+            from: a.facility.clone(),
+            count: 1 + pick(rng, 4) as u32,
+            hex: hexes[pick(rng, hexes.len())].clone(),
+        });
+        if state.air_scrambles(data(), side, &scrambles).is_err() {
+            scrambles.pop();
+        }
+    }
+    Order::Air(AirOrder::Respond {
+        intercepts,
+        scrambles,
+    })
+}
+
+fn random_engagement(state: &GameState, rng: &mut ChaCha8Rng) -> Order {
+    let mut fight = Vec::new();
+    let mut abort = Vec::new();
+    for f in state.air_ref().sky.iter().flat_map(|s| &s.flights) {
+        let Some(hex) = f.to.clone() else { continue };
+        if pick(rng, 2) == 0 {
+            fight.push(hex.clone());
+        }
+        if pick(rng, 8) == 0 {
+            abort.push(Abort {
+                squadron: f.squadron.clone(),
+                hex,
+            });
+        }
+    }
+    Order::Air(AirOrder::Engage { fight, abort })
+}
+
 /// One order for whoever is to act: random in the air, passive on land.
 pub(super) fn step(state: &mut GameState, rng: &mut ChaCha8Rng) {
     let player = state.to_act().expect("no soft lock: someone is to act");
     let order = match &state.pending {
         Some(Pending::Air { step, .. }) => match step {
+            AirStep::Respond => random_response(state, player, rng),
+            AirStep::Engage => random_engagement(state, rng),
             AirStep::Missions => Order::Air(AirOrder::Fly {
                 sorties: random_sorties(state, player, rng),
             }),
@@ -371,6 +440,7 @@ pub(super) fn a_sortie(
                     from: a.facility.clone(),
                     count,
                     mission: mission.clone(),
+                    night: false,
                 })
         })
         .find(|s| {
@@ -599,6 +669,7 @@ fn bombing_a_facility_takes_levels_and_grounded_planes_41_36() {
                             from: a.facility.clone(),
                             count: 6,
                             mission: mission.clone(),
+                            night: false,
                         };
                         let mut all = sorties.clone();
                         all.push(s.clone());
@@ -621,6 +692,17 @@ fn bombing_a_facility_takes_levels_and_grounded_planes_41_36() {
                 Order::Pass
             };
             events.extend(state.apply(data(), side, order).unwrap());
+        }
+        // Both sides then answer the missions in the air (40.3x, 45.14).
+        while matches!(
+            state.pending,
+            Some(Pending::Air {
+                step: AirStep::Respond | AirStep::Engage,
+                ..
+            })
+        ) {
+            let side = state.to_act().unwrap();
+            events.extend(state.apply(data(), side, Order::Pass).unwrap());
         }
         assert!(
             events
@@ -684,6 +766,10 @@ fn a_crash_landing_accounts_for_every_plane_and_pilot_37_23() {
             from: field.clone(),
             planes: ids.clone(),
             mission: Mission::Recon { hex: hex("C4021") },
+            pilots: Default::default(),
+            to: Some(hex("C4021")),
+            night: false,
+            scrambled: false,
         };
         // Its base gone and nothing else in range: down it comes.
         let air = state.air_mut();

@@ -212,6 +212,7 @@ fn strafing_a_port_only_adds_to_a_bombing_raid_40_66() {
                 from: a.facility.clone(),
                 count: 1,
                 mission: strafe.clone(),
+                night: false,
             };
             match state.plan_flights(data(), Side::Axis, &[s]) {
                 Err(e) if e.case == "40.66" => Some(e),

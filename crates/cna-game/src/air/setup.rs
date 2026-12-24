@@ -112,6 +112,7 @@ impl Builder<'_> {
                     // 59.32: every plane begins fuelled and armed.
                     fuelled: true,
                     armed: true,
+                    until: 0,
                 },
             );
         }
@@ -372,6 +373,7 @@ pub(crate) fn build(data: &Data) -> Result<AirState> {
             recovering: Vec::new(),
             pilots_lost: BTreeMap::new(),
             malta_aa: 0,
+            sky: None,
             flown_in: BTreeSet::new(),
             raided: BTreeSet::new(),
             ports: BTreeMap::new(),
@@ -495,6 +497,45 @@ impl GameState {
     }
 
     /// `AirOrder::Pilots` at set-up.
+    /// 40.13–40.14: pilots sent to another squadron in play sit out the
+    /// stage, or three if the planes there are new to them.
+    pub(super) fn air_move_pilots(
+        &mut self,
+        data: &Data,
+        player: Side,
+        from: &str,
+        to: &str,
+        rating: u8,
+        count: u32,
+    ) -> Result<(), Illegal> {
+        let flown = |s: &str| -> BTreeSet<String> {
+            self.air_ref()
+                .aircraft
+                .values()
+                .filter(|a| a.squadron == s)
+                .map(|a| a.type_id.clone())
+                .collect()
+        };
+        let new = flown(from).is_disjoint(&flown(to));
+        self.air_pilots(data, player, from, to, rating, count)?;
+        let until = self.air_now_stage() + if new { 3 } else { 1 };
+        let air = self.air_mut();
+        let q = air.squadrons.get_mut(to).expect("checked");
+        let n = q.pilots.get_mut(&rating).expect("just moved");
+        *n -= count;
+        if *n == 0 {
+            q.pilots.remove(&rating);
+        }
+        for _ in 0..count {
+            air.recovering.push(super::Recovering {
+                squadron: to.to_owned(),
+                rating,
+                until,
+            });
+        }
+        Ok(())
+    }
+
     pub(super) fn air_pilots(
         &mut self,
         data: &Data,

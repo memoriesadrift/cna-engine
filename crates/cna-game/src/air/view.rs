@@ -54,12 +54,38 @@ pub(crate) fn view(state: &GameState, data: &Data, viewer: Option<Side>, open: b
         .filter(|(s, _)| mine(**s))
         .map(|(s, sorties)| (s.to_string(), json!(sorties)))
         .collect();
+    // Flights in the air: a side's own in full; of the enemy's only the
+    // hexes they are bound for, by day or night (34.71, 41.44).
+    let up = air.sky.iter().flat_map(|s| &s.flights);
+    let flights: Vec<Value> = up
+        .clone()
+        .filter(|f| mine(f.side))
+        .map(|f| {
+            json!({
+                "side": f.side, "squadron": f.squadron, "from": f.from,
+                "hex": f.to, "mission": f.mission, "night": f.night,
+                "planes": f.planes.len(),
+            })
+        })
+        .collect();
+    let contacts: BTreeSet<(Side, &str, bool)> = up
+        .filter(|f| viewer.is_some_and(|v| v != f.side))
+        .filter_map(|f| Some((f.side, f.to.as_ref()?.as_str(), f.night)))
+        .collect();
+    let contacts: Vec<Value> = contacts
+        .into_iter()
+        .map(|(side, hex, night)| json!({"side": side, "hex": hex, "night": night}))
+        .collect();
+    let intercepts = viewer.map_or_else(Vec::new, |v| state.air_intercepts(data, v));
     let unconfirmed: BTreeSet<Side> = air.unconfirmed.clone();
     json!({
         "facilities": facilities,
         "squadrons": squadrons,
         "sgsus": sgsus,
         "committed": committed,
+        "flights": flights,
+        "contacts": contacts,
+        "intercepts": intercepts,
         "pinned": air.pinned,
         "unconfirmed": unconfirmed,
         "ports": air.ports,

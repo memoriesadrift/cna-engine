@@ -21,12 +21,23 @@ fn refuse(case: &'static str, why: impl Into<String>) -> Illegal {
 }
 
 /// Planes picked for one sortie.
-pub(super) struct Flight {
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Flight {
     pub(super) side: Side,
     pub(super) squadron: String,
     pub(super) from: String,
     pub(super) planes: Vec<u32>,
     pub(super) mission: Mission,
+    /// The rating of the pilot in each fighter.
+    #[serde(default)]
+    pub pilots: BTreeMap<u32, u8>,
+    /// The hex flown to.
+    pub to: Option<HexId>,
+    #[serde(default)]
+    pub night: bool,
+    /// Went up in answer to the enemy (40.3x).
+    #[serde(default)]
+    pub scrambled: bool,
 }
 
 impl GameState {
@@ -80,6 +91,8 @@ impl GameState {
             && match m {
                 Mission::Transfer { .. } => true,
                 Mission::Transport { .. } => refitted && t.lift > 0,
+                Mission::Cap { .. } => refitted && armed && t.can.cap,
+                Mission::FlakSuppression { .. } => refitted && armed && t.can.strafe,
                 Mission::Bomb { .. } => refitted && armed && t.can.bomb,
                 Mission::Strafe { .. } => refitted && armed && t.can.strafe,
                 Mission::Recon { .. } => refitted && armed && t.can.recon,
@@ -181,6 +194,10 @@ impl GameState {
                     )?;
                     on_map(hex)
                 }
+                BombTarget::Flak { hex } => {
+                    need(enemy_in(hex, false), "41.33", "no enemy units there")?;
+                    on_map(hex)
+                }
                 BombTarget::Port { .. }
                 | BombTarget::Mine { .. }
                 | BombTarget::Road { .. }
@@ -219,6 +236,7 @@ impl GameState {
                 )?;
                 on_map(&hex)
             }
+            Mission::Cap { hex, .. } | Mission::FlakSuppression { hex } => on_map(hex),
             Mission::Recon { hex } => {
                 need(enemy_in(hex, false), "42.22", "no enemy unit there")?;
                 need(
@@ -290,6 +308,22 @@ impl GameState {
             {
                 return Err(refuse("42.25", "no reconnaissance over a hex being bombed"));
             }
+            // 39.42, 41.46: what may be flown by night.
+            if s.night
+                && !matches!(
+                    s.mission,
+                    Mission::Cap { .. }
+                        | Mission::Bomb {
+                            target: BombTarget::Facility { .. }
+                                | BombTarget::Fortification { .. }
+                                | BombTarget::Port { .. }
+                                | BombTarget::Road { .. }
+                                | BombTarget::Railway { .. }
+                        }
+                )
+            {
+                return Err(refuse("39.42", "that mission is not flown by night"));
+            }
             if let Mission::Transport { to, unit } = &s.mission {
                 self.air_cargo(data, side, unit, f.at.hex())?;
                 if to == &s.from || air.facilities[to].at.hex().is_none() {
@@ -310,7 +344,14 @@ impl GameState {
             let picks: Vec<u32> = air
                 .flyable(&s.squadron, &s.from)
                 .filter(|(id, a)| {
+                    let t = &data.air.types[&a.type_id];
+                    let dark = !s.night
+                        || match s.mission {
+                            Mission::Cap { .. } => t.can.night_cap,
+                            _ => t.can.night,
+                        };
                     !taken.contains(*id)
+                        && dark
                         && Self::air_fit(
                             &data.air.types[&a.type_id],
                             a.fuelled,
@@ -406,6 +447,10 @@ impl GameState {
                 from: s.from.clone(),
                 planes: picks,
                 mission: s.mission.clone(),
+                pilots: BTreeMap::new(),
+                to: self.air_mission_hex(&s.mission),
+                night: s.night,
+                scrambled: false,
             });
         }
         Ok(flights)
@@ -420,10 +465,9 @@ impl GameState {
         self.plan_flights(data, side, sorties).map(|_| ())
     }
 
-    /// Both sides' committed missions flown: all take off at once, then
-    /// transfers land, reconnaissance reports, and Player A's attacks
-    /// fall before Player B's.
-    pub(super) fn fly_missions(&mut self, data: &Data, events: &mut Vec<Event>) {
+    /// Both sides' committed missions take off, all at once, and the
+    /// transfers land. Whether anything is left in the air.
+    pub(super) fn air_launch(&mut self, data: &Data, events: &mut Vec<Event>) -> bool {
         let committed = std::mem::take(&mut self.air_mut().committed);
         let first = self.player_a.unwrap_or(Side::Axis);
         let mut flights = Vec::new();
@@ -434,25 +478,9 @@ impl GameState {
             }
         }
         for f in &flights {
-            let bombs = matches!(f.mission, Mission::Bomb { .. });
-            let air = self.air_mut();
-            for id in &f.planes {
-                let a = air.aircraft.get_mut(id).expect("picked");
-                a.fuelled = false;
-                a.refitted = false;
-                // 38.45: a bomb load is gone on any mission it flew.
-                if bombs {
-                    a.armed = false;
-                }
-            }
-            air.squadrons.get_mut(&f.squadron).expect("own").sorties += f.planes.len() as u32;
-            air.facilities
-                .get_mut(&f.from)
-                .expect("own")
-                .busy
-                .insert(f.squadron.clone());
+            self.air_take_off(f);
         }
-        let airborne: BTreeSet<u32> = flights.iter().flat_map(|f| f.planes.clone()).collect();
+        self.air_crew(data, &mut flights);
         for f in &flights {
             let Mission::Transfer { to } = &f.mission else {
                 continue;
@@ -469,10 +497,39 @@ impl GameState {
                 planes: f.planes.len() as u32,
             }));
         }
-        self.air_transport(&flights, events);
-        self.air_reconnaissance(data, &flights, events);
-        self.air_attacks(data, &flights, &airborne, events);
-        self.air_return(data, &flights, events);
+        flights.retain(|f| !matches!(f.mission, Mission::Transfer { .. }));
+        let up = !flights.is_empty();
+        self.air_mut().sky = up.then(|| super::Sky {
+            flights,
+            ..Default::default()
+        });
+        up
+    }
+
+    /// The day's missions, then the night's (39.41, 41.44): air combat,
+    /// flak, what each came to do, and the flight home.
+    pub(super) fn air_resolve(&mut self, data: &Data, events: &mut Vec<Event>) {
+        let Some(sky) = self.air_mut().sky.take() else {
+            return;
+        };
+        let airborne: BTreeSet<u32> = sky.flights.iter().flat_map(|f| f.planes.clone()).collect();
+        for night in [false, true] {
+            let flights: Vec<Flight> = sky
+                .flights
+                .iter()
+                .filter(|f| f.night == night)
+                .cloned()
+                .collect();
+            if flights.is_empty() {
+                continue;
+            }
+            let flights = self.air_engagements(data, flights, &sky, events);
+            let flights = self.air_flak(data, flights, night, events);
+            self.air_transport(&flights, events);
+            self.air_reconnaissance(data, &flights, events);
+            self.air_attacks(data, &flights, &airborne, events);
+            self.air_return(data, &flights, events);
+        }
     }
 
     /// 37.23: planes whose base can no longer take them go to another
@@ -555,7 +612,7 @@ impl GameState {
                         air.recovering.push(Recovering {
                             squadron: squadron.to_owned(),
                             rating,
-                            game_turn: turn + 1,
+                            until: u32::from(turn) * 3 + 1,
                         });
                     } else {
                         *air.pilots_lost.entry(side).or_default() += 1;

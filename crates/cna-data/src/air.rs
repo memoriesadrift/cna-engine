@@ -32,6 +32,12 @@ pub struct Capability {
     pub dual: bool,
     pub recon: bool,
     pub transport: bool,
+    /// May fly combat air patrol (40.21): the F column.
+    pub cap: bool,
+    /// May patrol by night (40.9x, 41.46).
+    pub night_cap: bool,
+    /// May be held to scramble (40.31): the S column.
+    pub scramble: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,6 +122,9 @@ fn aircraft(row: &Value) -> Result<AircraftType> {
         dual: dual && bombs > 0,
         recon: mark("R").is_some(),
         transport: mark("Transport").is_some(),
+        cap: mark("F").is_some(),
+        night_cap: mark("F") == Some("N"),
+        scramble: mark("S").is_some(),
     };
     Ok(AircraftType {
         id: id.to_owned(),
@@ -385,6 +394,124 @@ pub struct MiningRow {
     pub mined: u32,
 }
 
+/// A span of a signed number; an open end is none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct Signed {
+    pub from: Option<i32>,
+    pub to: Option<i32>,
+}
+
+impl Signed {
+    pub fn holds(&self, n: i32) -> bool {
+        self.from.is_none_or(|f| n >= f) && self.to.is_none_or(|t| n <= t)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct ScrambleRow {
+    pub distance: Span,
+    pub scramble: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct KillRow {
+    pub differential: Signed,
+    pub kill_max: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct ManeuverRow {
+    pub differential: Span,
+    pub adjustment: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct FlakRow {
+    pub result: u32,
+    pub dice: Vec<Option<Span>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct FlakOther {
+    pub destroyed: Vec<FlakRow>,
+    pub aborted: Vec<FlakRow>,
+}
+
+/// The Anti-Aircraft Results Table (46.3).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Flak {
+    pub columns: Vec<Span>,
+    pub fighter_missions: Vec<FlakRow>,
+    pub other_missions: FlakOther,
+}
+
+impl Flak {
+    pub fn read(&self, rows: &[FlakRow], column: usize, dice: u32) -> u32 {
+        rows.iter()
+            .find(|r| {
+                r.dice
+                    .get(column)
+                    .copied()
+                    .flatten()
+                    .is_some_and(|s| s.holds(dice))
+            })
+            .map_or(0, |r| r.result)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ShotDown {
+    pub plane: String,
+    pub pilot: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct RecoveryRow {
+    pub die: Span,
+    pub shot_down: ShotDown,
+}
+
+impl AirData {
+    /// 40.4: the die at or under which a scramble over `distance` hexes
+    /// finds the enemy; none past the table.
+    pub fn scramble_need(&self, distance: u32) -> u32 {
+        self.scramble
+            .iter()
+            .find(|r| r.distance.holds(distance))
+            .map_or(0, |r| r.scramble)
+    }
+
+    /// 45.5: the highest two-dice reading that kills.
+    pub fn kill_max(&self, differential: i32) -> Option<u32> {
+        self.kill
+            .iter()
+            .find(|r| r.differential.holds(differential))
+            .and_then(|r| r.kill_max)
+    }
+
+    /// 45.4: the Tacair points a difference in manoeuvre is worth.
+    pub fn maneuver_adjustment(&self, difference: u32) -> u32 {
+        self.maneuver
+            .iter()
+            .find(|r| r.differential.holds(difference))
+            .map_or(0, |r| r.adjustment)
+    }
+
+    /// 45.63, 45.66: for a fighter shot down, whether the plane and the
+    /// pilot come back.
+    pub fn recovery(&self, die: u32) -> (bool, bool) {
+        self.recovery
+            .iter()
+            .find(|r| r.die.holds(die))
+            .map_or((false, false), |r| {
+                (
+                    r.shot_down.plane == "repairable",
+                    r.shot_down.pilot == "survives",
+                )
+            })
+    }
+}
+
 /// A starting facility: at a hex, or a fixed one by id.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(untagged)]
@@ -493,6 +620,11 @@ pub struct AirData {
     pub recon: Reconnaissance,
     pub ports: Vec<Port>,
     pub mining: Vec<MiningRow>,
+    pub scramble: Vec<ScrambleRow>,
+    pub kill: Vec<KillRow>,
+    pub maneuver: Vec<ManeuverRow>,
+    pub flak: Flak,
+    pub recovery: Vec<RecoveryRow>,
     pub fixed: Vec<FixedFacility>,
     pub off_map: OffMapAir,
     /// `sides.*.air`, for the sides the scenario gives one.
@@ -556,6 +688,19 @@ impl AirData {
                 .context("port-capacity")?,
             mining: serde_json::from_value(load_table(src, "harbour-mining")?["rows"].clone())
                 .context("harbour-mining")?,
+            scramble: serde_json::from_value(load_table(src, "scramble")?["rows"].clone())
+                .context("scramble")?,
+            kill: serde_json::from_value(load_table(src, "tacair-kill")?["rows"].clone())
+                .context("tacair-kill")?,
+            maneuver: serde_json::from_value(
+                load_table(src, "maneuver-adjustment")?["rows"].clone(),
+            )
+            .context("maneuver-adjustment")?,
+            flak: typed(src, "anti-aircraft-results")?,
+            recovery: serde_json::from_value(
+                load_table(src, "pilot-plane-recovery")?["rows"].clone(),
+            )
+            .context("pilot-plane-recovery")?,
             fixed,
             off_map: typed(src, "air-off-map-distances")?,
             sides,

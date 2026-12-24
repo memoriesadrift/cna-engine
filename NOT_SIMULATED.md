@@ -18,7 +18,7 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-026 | Logistics Game (§48–58): not in the engine yet |
 | R-027 | Logistics Game (§48–58): port efficiency; not in the engine yet |
 | R-030 | Logistics Game (§48–58): not in the engine yet |
-| R-031 | Air Game: not in the engine yet (slice 3 on) |
+| R-031 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): one air phase an OpStage in place of the air segments of the land sequence; the Air Game is otherwise partly built |
 | R-032 | Air Game and Logistics Game: not in the engine yet |
 | R-040 | Logistics Game (§48–58): not in the engine yet |
 | R-041 | Logistics Game (§48–58): not in the engine yet |
@@ -59,11 +59,11 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-107 | scenario set-up: applied in cna's scenario data, so the engine follows it by loading the data |
 | R-108 | applied in cna's scenario data (`start`, `end`), which the engine's clock follows |
 | R-109 | in part: a points win's level in the campaign games comes from their `victory.ratios` (64.76), larger total to smaller, a positive total over zero or less reaching the top rung, equal totals a draw (`cna-game::victory::ratio_level`). With the `campaign_victory` and `abstract_supply` modules on (new games; `cna-play new --without campaign_victory` turns it off), in the campaign games (the points victories with `ratios`), `cna-game::campaign`: the Logistics Game's "convoy route of no more than 90 (60) truck Movement Points to a Supply Dump that is itself supplied from Tobruk or Tripoli" is read under §32 as a friendly supply unit with ammunition or fuel left within 90 (60) Movement Points of the unit, traced from the supply unit as a medium truck moves in the stage's weather through no hex 32.17 blocks, that supply unit having an unbroken route (R-110, any length) from a hex of Tobruk not blocked to it, or from Nofilia, the map's end of the road to Tripoli. Both automatic wins are judged only between OpStages, as phase A of the next opens, not within one. 64.71: the Axis wins (at the level of cna's Axis `levels` row, strategic) when every hex of Alexandria and Cairo has held only Axis combat units, one of them so supplied, at every such check from the start of a Game-Turn through its end. 64.72: from the check that opens Game-Turn 35 OpStage 1, the Commonwealth wins (recorded as strategic: cna gives it no level) when no Axis combat unit on the map is so supplied within 60. 64.73: a place scores only if a combat unit of its holder there has a TOE point and a supply unit to draw on (32.17); the week's stores and water and the fuel and ammunition for three fires and 20 CP are not counted out, as §32 keeps no stores or water and a unit's needs are drawn only when it moves or fires. 64.75's withdrawal points are the voluntary withdrawals' row below; the schedule's compulsory withdrawals (R-154–R-157) earn nothing. A unit earns at most three withdrawal points in the whole game (`cna-game::voluntary`). Not built: 64.74, as the engine has no Production Charts and so no replacement points allotted to leave unused (rows below) |
-| R-111 | Air Game: not in the engine yet |
+| R-111 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): no printed map or box flak is added |
 | R-112 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): as decided, the refit die's nation modifier goes by the squadron's nationality |
-| R-113 | Air Game: not in the engine yet |
-| R-114 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): the AA thinning of 32.8 and 32.81 is off; flak itself waits for slice 3 |
-| R-115 | Air Game: not in the engine yet |
+| R-113 | superseded by R-192 |
+| R-114 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): the AA thinning of 32.8 and 32.81 is off |
+| R-115 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): no pilot is rated 5 |
 | R-116 | Air Game: not in the engine yet |
 | R-120 | abstract supply, a unit that cannot pay: the land move and the attack are refused as decided (`cna-game::fuel`, `cna-game::ammo`); a committed defender out of ammunition does not defend, and when every committed defender that owes ammunition is out the hex surrenders, HQs included (`cna-game::combat::assault`) |
 | R-182 | as decided with the `blind_barrage` module on (new games): as step 2 opens the engine numbers each side's targets by hex and class in an order a keyed hash of the game's secret seed shuffles (no dice are drawn) (the owner's numbering, made for him as the engine makes a defender's patrol choices), a dummy tank formation one more armour target; the firer fires at `blind:<hex>:<class>:<n>` and names a unit only once a patrol has described it or it fought his units in a close assault, or a ship (always identified). A fire at a dummy is rolled and does nothing. Each side sees only its own numbering; a refusal names the number, not the unit (`cna-game::blind`). Not built: a mixed artillery or anti-tank unit as two targets (note to 3.22; it is one, of its highest class); identification by anti-armour fire or a barrage's result; a pin, which the board shows, still marks the unit behind the number. Units identified to the firer, ships and hidden raiders get no number (one name per target, so 12.32 holds; 27.31). The enemy sees every counter's face, so an armour number more than the armour counters shown, or a *pinned* result that pins no counter, can betray a dummy tank formation; R-188 lets that stand |
@@ -76,12 +76,12 @@ Every ruling in `vendor/cna/rulings/` either has a switch in
 | R-189 | as decided with the `setup_stacking` module on (new games): a placement is refused when the hex would go over its 9.14 ceiling as it would then stand, so an HQ placed on its own units counts the formation it completes; a group the scenario sets up in a place of several hexes (Cairo's five) is divided among them by the engine, each formation (an HQ with what is attached to it there) or other piece whole, in id order, into the first of the place's hexes it fits, the principal hex first (the owner's division is not offered); a hex still over its ceiling as play starts (Crusader's El Adem, seven Italian artillery units in one clear hex) holds an allowance of its stacking points then, which falls to what it holds as each movement segment opens and closes (so combat losses and retreats count) and goes once it is within the ceiling, so a stop that adds no stacking points (Rommel, a lone HQ) is no violation and a battalion that left cannot be replaced. With the module off (older saves), the set-up is placed as before and an overfilled hex binds only once the pieces moved into it in the segment raise its stacking points |
 | R-190 | supersedes R-026. Logistics Game (§48–58): not in the engine yet |
 | R-191 | supersedes R-050. Logistics Game (§48–58): not in the engine yet |
-| R-192 | supersedes R-113. Air Game (§33–47): not in the engine yet |
+| R-192 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): as decided, one column for each full twelve bombers beyond twelve (E-036) |
 | R-193 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): as decided (12 and 4 before Game-Turn 39, 18 and 6 from it) |
 | R-194 | supersedes R-163. Logistics Game (§48–58): not in the engine yet; Mission 6 (spec PR #148) starts each unit with full tanks and one fire as R-194 decides |
-| R-195 | Air Game (§33–47): not in the engine yet |
-| R-196 | Air Game (§33–47): not in the engine yet |
-| R-197 | Air Game (§33–47): not in the engine yet |
+| R-195 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): as decided: flak never fires at suppressing fighters |
+| R-196 | Air Game (§33–47): no convoy mission is built yet, so no fighter flies for or against one |
+| R-197 | Air Game (§33–47): no night fighter rules for German types are built |
 
 # Rulings implemented as decided
 
@@ -154,7 +154,7 @@ rulings*). Each names where it is enforced.
 | R-169 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): aircraft are keyed by the `aircraft_id` cna gives each scenario row |
 | R-170 | Air Game (§33–47): not in the engine yet; Mission 7 (spec PR #161) reads Crusader's second-line Blenheim IV F by its `chart` key |
 | R-171 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): as decided for bombing and strafing supply units; unattached and supply-carrying motorisation points are trucks in convoy. No combat unit holds first-line trucks, so there is nothing for 47.5's first-line case to hit |
-| R-172 | Air Game (§33–47): not in the engine yet; Mission 7 (spec PR #161) keeps ports and the pipeline as targets under §47 |
+| R-172 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): ports are targets and their lost levels and mines recorded; nothing reads them, and there is no water pipeline to bomb |
 | R-173 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): an SGSU pays no upkeep |
 | R-174 | with the `air_game` module on (unfinished, off by default; see *The Air Game* below): a refit costs no stores |
 | R-176 | with the `parent_shifts` module on (new games): a shift in a unit's OA `shifts` is made in its month or never (`Order::ShiftParent`; Organisation row) |
@@ -257,9 +257,19 @@ it on does not do:
 
 | Rule | What the engine does instead |
 |---|---|
-| Air combat: patrols, interception, scramble, air ZOC (§40, §45–46) | nothing opposes a mission; pilots' ratings and aircraft manoeuvre are unused (slice 3) |
-| Flak and flak suppression (§40.7, §46), flak destruction bombing (41.33), flak ammunition (47.21) | none fires; Malta's AA points are recorded only (slice 3) |
-| Night missions (39.4, 41.4) | not offered |
+| The attacker's allocation of fighters (45.23, 45.33) | the engine covers each defender, then piles the rest on the weakest; spare fighters are spread over the screened planes and always attack them |
+| Patrols divided in a hex; only one hex of an air zone of control attacked (40.26) | a patrol of three or more with no enemy in its own hex moves to the first neighbouring hex that has one; an interception takes on every enemy mission bound for that hex |
+| A flight path chosen by its owner (40.27) | the shortest path from base to target, ties by hex id; a flight from off the map is not intercepted |
+| A scramble's path through other enemy fighters (40.33) | not checked |
+| Scrambles against night bombers, and night fighters as such (40.9x, 41.46) | no night scramble. A night patrol, which needs the night mark in its F column, finds the enemy in its own hex on a 1–3 |
+| Dive bombers (45.34, 45.36) | treated as other bombers |
+| Planes without ammunition holding fire (45.17) | a mission needs armed planes, and arming is not spent by air combat |
+| Holding anti-aircraft fire, and dividing it among target groups (46.2x) | every gun of the hex fires once, at the largest group |
+| Flak ammunition (47.21) and printed map and box flak (R-111) | none is paid or added; Malta's points are recorded only |
+| Flak along a flight path | only at the target hex |
+| Cargo lost with a transport shot down (42.3) | a unit is flown if a transport of its sortie survives |
+| Stores and fuel to repair a plane shot down or crash-landed (45.62, R-174) | repair costs nothing |
+| Storms along a flight path (37.22) | only the take-off and target hexes are checked |
 | The strategic air war: planning, Malta raids and its construction, convoy reconnaissance, cover and bombing, bombing Tripoli, strategic recovery (§41.6, §42.5, §43–44) | none. The Axis's simplified convoy bombing (32.6) is off with the module, so **convoys arrive unbombed** (slice 4) |
 | Abstract convoys and depots (47.6, 47.14, 47.4), depot movement (47.3), aircraft carrying supply (47.35) | 32.x's convoys and supply units stand (slices 4 and 5) |
 | Aircraft and pilot reinforcements, new SGSUs, withdrawals (34.7–34.8, 35.3) | the scenario's starting force is all there is (slice 5) |
@@ -276,7 +286,6 @@ it on does not do:
 | Emergency flight's choices (37.3x) | taken by the engine as an enemy combat unit comes next to the facility: once a stage, to the nearest friendly facility within double range |
 | A reconnoitred player's licence to misstate TOE strength by two (42.24) | the true strength is reported |
 | The attacker's choice of which planes and pilots; mixed-type squadrons (35.2) | squadrons are formed one type each by the engine; the lowest-numbered fit planes fly |
-| Storms along a flight path (37.22) | only the take-off and target hexes are checked |
 | Full-game fuel per aircraft, bomb loads as ammunition per plane (34.17, 38.43) | §47's flat costs per squadron |
 | The Air Game's victory conditions, if any beyond 60.7 | the Land Game's |
 

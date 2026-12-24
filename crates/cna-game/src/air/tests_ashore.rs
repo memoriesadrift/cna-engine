@@ -191,6 +191,7 @@ fn transports_carry_infantry_between_facilities_42_3() {
             to: to.clone(),
             unit: unit.clone(),
         },
+        night: false,
     };
     // Two planes cannot lift three points.
     let mut small = sortie.clone();

@@ -187,6 +187,7 @@ impl GameState {
             BombTarget::Port { hex } => ("port", Some(hex.clone()), "port"),
             BombTarget::Road { hex } => ("road", Some(hex.clone()), "road"),
             BombTarget::Railway { hex } => ("railroad", Some(hex.clone()), "railway"),
+            BombTarget::Flak { hex } => ("flak-suppression", Some(hex.clone()), "flak positions"),
             BombTarget::Mine { .. } => unreachable!("laid above"),
             BombTarget::Ship { ship } => (
                 "commonwealth-fleet",
@@ -194,6 +195,10 @@ impl GameState {
                 "ship",
             ),
         };
+        // 41.45: half the load by night.
+        if flights.first().is_some_and(|f| f.night) {
+            points /= 2;
+        }
         let mut column = data.air.bombardment.column(points);
         // 41.31, as the printed clarification under it says: troops in a
         // level-2 fortification outside a city are bombed one column left.
@@ -246,6 +251,7 @@ impl GameState {
             BombTarget::Railway { hex } if text == "destroyed" => {
                 self.air_mut().rail_cut.insert(hex.clone());
             }
+            BombTarget::Flak { hex } => self.air_lose_guns(data, enemy, hex, number, events),
             BombTarget::Road { .. } | BombTarget::Railway { .. } | BombTarget::Mine { .. } => {}
         }
     }

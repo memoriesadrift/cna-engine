@@ -6,7 +6,9 @@
 //! strategic air war yet (`NOT_SIMULATED.md`).
 
 mod ashore;
+mod combat;
 mod effects;
+mod flak;
 pub mod flight;
 mod ground;
 mod maintenance;
@@ -19,8 +21,11 @@ mod tests;
 #[cfg(test)]
 mod tests_ashore;
 #[cfg(test)]
+mod tests_combat;
+#[cfg(test)]
 mod tests_ground;
 
+pub use combat::{Abort, Intercept, Scramble, Sky, air_path};
 pub use effects::PinLevel;
 pub use ground::Port;
 
@@ -159,6 +164,9 @@ pub struct Aircraft {
     pub refitted: bool,
     pub fuelled: bool,
     pub armed: bool,
+    /// A repaired plane flies no sooner than this stage (45.62).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub until: u32,
 }
 
 /// A pilot who survived a crash landing and is on the way back (37.23).
@@ -166,8 +174,8 @@ pub struct Aircraft {
 pub struct Recovering {
     pub squadron: String,
     pub rating: u8,
-    /// The first Game-Turn he may fly again.
-    pub game_turn: u8,
+    /// The first stage, counted from the game's first, he may fly.
+    pub until: u32,
 }
 
 /// A target of a bombing mission (41.3).
@@ -199,6 +207,8 @@ pub enum BombTarget {
     Road { hex: HexId },
     /// A railway hex (41.38).
     Railway { hex: HexId },
+    /// The anti-aircraft guns in a hex (41.33).
+    Flak { hex: HexId },
 }
 
 /// A target of a strafing mission (40.5).
@@ -246,6 +256,16 @@ pub enum Mission {
         to: String,
         unit: PieceId,
     },
+    /// Combat air patrol over a hex (40.2x).
+    Cap {
+        hex: HexId,
+        #[serde(default)]
+        offensive: bool,
+    },
+    /// Fighters drawing the guns' fire (40.7x).
+    FlakSuppression {
+        hex: HexId,
+    },
 }
 
 /// `count` planes of one squadron from one facility on one mission.
@@ -255,6 +275,9 @@ pub struct Sortie {
     pub from: String,
     pub count: u32,
     pub mission: Mission,
+    /// Flown after the day's missions (39.4).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub night: bool,
 }
 
 /// Everything a player can tell the Air Game. `Order::Pass` means
@@ -293,6 +316,22 @@ pub enum AirOrder {
     },
     /// All the maintenance that can be done, squadron by squadron.
     MaintainAll,
+    /// What a side does about the missions it can see in the air: its
+    /// patrols' interceptions and its scrambles (40.27, 40.3x).
+    Respond {
+        #[serde(default)]
+        intercepts: Vec<Intercept>,
+        #[serde(default)]
+        scrambles: Vec<Scramble>,
+    },
+    /// Where it asks to fight, and which missions it turns back (45.14,
+    /// 39.3).
+    Engage {
+        #[serde(default)]
+        fight: Vec<HexId>,
+        #[serde(default)]
+        abort: Vec<Abort>,
+    },
     /// An SGSU drives, in the truck convoy phase (35.12).
     MoveSgsu {
         sgsu: String,
@@ -313,6 +352,10 @@ pub enum AirOrder {
 pub enum AirStep {
     /// Both sides commit missions in secret.
     Missions,
+    /// Sealed: interception and scramble, once the missions are up.
+    Respond,
+    /// Sealed: whether to fight, and aborts.
+    Engage,
     /// Tactical maintenance, one side at a time.
     Maintenance,
 }
@@ -418,6 +461,46 @@ pub enum AirEvent {
         planes: u32,
         raider_lost: bool,
     },
+    /// An air combat; `side` attacks (45.16).
+    Dogfight {
+        side: Side,
+        hex: HexId,
+    },
+    /// A plane brought down, by fighters or flak.
+    ShotDown {
+        side: Side,
+        aircraft: String,
+        cause: String,
+    },
+    /// An enemy mission met on its way (40.27).
+    Intercepted {
+        side: Side,
+        hex: HexId,
+    },
+    Scrambled {
+        side: Side,
+        squadron: String,
+        hex: HexId,
+        success: bool,
+    },
+    Aborted {
+        side: Side,
+        squadron: String,
+        hex: HexId,
+        allowed: bool,
+    },
+    /// Neither side would fight, and every mission there went home
+    /// (45.14).
+    Cancelled {
+        hex: HexId,
+    },
+    /// Anti-aircraft fire; `side` fired. Its strength is not told.
+    Flak {
+        side: Side,
+        hex: HexId,
+        destroyed: u32,
+        aborted: u32,
+    },
     /// A facility has been occupied (36.15); `side` is who lost it.
     Overrun {
         side: Side,
@@ -443,7 +526,14 @@ impl AirEvent {
             | AirEvent::SgsuMoved { side, .. }
             | AirEvent::SgsuLost { side, .. }
             | AirEvent::Carried { side, .. }
-            | AirEvent::Raided { side, .. } => *side,
+            | AirEvent::Raided { side, .. }
+            | AirEvent::Dogfight { side, .. }
+            | AirEvent::ShotDown { side, .. }
+            | AirEvent::Intercepted { side, .. }
+            | AirEvent::Scrambled { side, .. }
+            | AirEvent::Aborted { side, .. }
+            | AirEvent::Flak { side, .. } => *side,
+            AirEvent::Cancelled { .. } => Side::Axis,
         }
     }
 
@@ -459,6 +549,11 @@ impl AirEvent {
                 | AirEvent::Repaired { .. }
                 | AirEvent::SgsuLost { .. }
                 | AirEvent::Raided { .. }
+                | AirEvent::Dogfight { .. }
+                | AirEvent::ShotDown { .. }
+                | AirEvent::Intercepted { .. }
+                | AirEvent::Cancelled { .. }
+                | AirEvent::Flak { .. }
         )
     }
 }
@@ -494,6 +589,9 @@ pub struct AirState {
     pub recovering: Vec<Recovering>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub pilots_lost: BTreeMap<Side, u32>,
+    /// The missions in the air, between launch and return.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sky: Option<Sky>,
     /// Units flown this OpStage, which move no further (42.34).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub flown_in: BTreeSet<PieceId>,
@@ -646,13 +744,13 @@ impl GameState {
 
     /// The new OpStage's bookkeeping.
     pub(crate) fn air_start_stage(&mut self) {
-        let turn = self.clock.game_turn;
         let stage = self.clock.stage;
+        let now = self.air_now_stage();
         let Some(air) = self.air.as_deref_mut() else {
             return;
         };
         for a in air.aircraft.values_mut() {
-            if a.condition == Condition::Down {
+            if a.condition == Condition::Down && a.until <= now {
                 a.condition = Condition::Active;
                 a.refitted = false;
             }
@@ -683,10 +781,10 @@ impl GameState {
         let back: Vec<Recovering> = air
             .recovering
             .iter()
-            .filter(|r| r.game_turn <= turn)
+            .filter(|r| r.until <= now)
             .cloned()
             .collect();
-        air.recovering.retain(|r| r.game_turn > turn);
+        air.recovering.retain(|r| r.until > now);
         for r in back {
             if let Some(s) = air.squadrons.get_mut(&r.squadron) {
                 *s.pilots.entry(r.rating).or_default() += 1;
@@ -762,6 +860,46 @@ impl GameState {
                         self.air_mut().committed.insert(player, sorties.clone());
                     }
                     (AirStep::Missions, None) => {}
+                    (
+                        AirStep::Missions,
+                        Some(AirOrder::Pilots {
+                            from,
+                            to,
+                            rating,
+                            count,
+                        }),
+                    ) => {
+                        self.air_move_pilots(data, player, from, to, *rating, *count)?;
+                        return Ok(events);
+                    }
+                    (
+                        AirStep::Respond,
+                        Some(AirOrder::Respond {
+                            intercepts,
+                            scrambles,
+                        }),
+                    ) => {
+                        let open = self.air_intercepts(data, player);
+                        if let Some(i) = intercepts.iter().find(|i| !open.contains(i)) {
+                            return Err(Illegal::new(
+                                "40.27",
+                                format!("{}: no path to intercept there", i.squadron),
+                            ));
+                        }
+                        self.air_scrambles(data, player, scrambles)?;
+                        let answer = (intercepts.clone(), scrambles.clone());
+                        let sky = self.air_mut().sky.as_mut().expect("missions up");
+                        sky.respond.insert(player, answer);
+                    }
+                    (AirStep::Engage, Some(AirOrder::Engage { fight, abort })) => {
+                        let sky = self.air_mut().sky.as_mut().expect("missions up");
+                        sky.fight.extend(fight.iter().cloned());
+                        sky.abort.insert(player, abort.iter().cloned().collect());
+                    }
+                    (AirStep::Respond | AirStep::Engage, None) => {}
+                    (AirStep::Respond | AirStep::Engage, Some(_)) => {
+                        return Err(Illegal::new("39.0", "answer the missions, or pass"));
+                    }
                     (AirStep::Missions, Some(_)) => {
                         return Err(Illegal::new("39.0", "commit missions, or pass"));
                     }
@@ -780,8 +918,23 @@ impl GameState {
                     return Ok(events);
                 }
                 self.pending = None;
-                if step == AirStep::Missions {
-                    self.fly_missions(data, &mut events);
+                match step {
+                    AirStep::Missions => {
+                        // With nothing up there is nothing to answer.
+                        if self.air_launch(data, &mut events) {
+                            self.air_ask(AirStep::Respond);
+                            return Ok(events);
+                        }
+                    }
+                    AirStep::Respond => {
+                        self.air_respond(data, &mut events);
+                        self.air_ask(AirStep::Engage);
+                        return Ok(events);
+                    }
+                    AirStep::Engage | AirStep::Maintenance => {}
+                }
+                if step != AirStep::Maintenance {
+                    self.air_resolve(data, &mut events);
                     if self.open_maintenance(data) {
                         return Ok(events);
                     }
