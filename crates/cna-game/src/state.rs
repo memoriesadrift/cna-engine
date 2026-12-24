@@ -239,6 +239,10 @@ pub struct Modules {
     /// from the enemy, each hex not retreated costing 10 % (15.82).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub full_retreat: bool,
+    /// Motorisation points carried in the off-map boxes count toward the
+    /// month's losses (32.57).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub boxed_motorisation: bool,
     /// Machine-gun and heavy-weapons units (`infantry_type`, R-179) count
     /// toward a parent's Maximum Attachment Chart total but not against
     /// its infantry limit (19.5).
@@ -356,6 +360,7 @@ impl Modules {
         dummy_tanks: true,
         bombardment: true,
         full_retreat: true,
+        boxed_motorisation: true,
         infantry_types: true,
         substitute_arrival: true,
         scenario_arrivals: true,

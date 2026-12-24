@@ -45,6 +45,19 @@ struct Group {
     points: u32,
 }
 
+/// `n` of the medium and heavy points lost, spread over the two as evenly
+/// as they come (21.36).
+pub(crate) fn spread(have: TruckPoints, n: u32) -> TruckPoints {
+    let both = have.medium.saturating_add(have.heavy);
+    let n = n.min(both);
+    let heavy = ((n * have.heavy + both / 2) / both.max(1)).min(have.heavy);
+    TruckPoints {
+        light: 0,
+        heavy,
+        medium: (n - heavy).min(have.medium),
+    }
+}
+
 impl GameState {
     /// The truck points' share of a step's breakdown points (21.2x), and
     /// the light trucks' extra off the road (54.2 note). Trucks that
@@ -294,12 +307,7 @@ impl GameState {
                 ..Default::default()
             }
         } else {
-            let heavy = n.min(have.heavy);
-            TruckPoints {
-                light: 0,
-                heavy,
-                medium: (n - heavy).min(have.medium),
-            }
+            spread(have, n)
         };
         let p = &self.pieces[id];
         let (side, Some(stop)) = (p.side, p.hex().cloned()) else {
@@ -766,6 +774,10 @@ impl GameState {
         let mut hexes = data.map.neighbours(at);
         hexes.push(at.clone());
         for hex in hexes {
+            // Adjacent through terrain that can be passed (21.54).
+            if hex != *at && self.captor_across(data, pieces, at, &hex).is_none() {
+                continue;
+            }
             let Some(i) = self.logistics.wrecks.get(&hex).and_then(|v| {
                 v.iter()
                     .position(|w| w.side != side && !w.abandoned && w.trucks.total() > 0)

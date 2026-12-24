@@ -97,7 +97,7 @@ impl Stock {
 
     pub fn add(&mut self, other: Stock) {
         for s in SUPPLIES {
-            *self.get_mut(s) += other.get(s);
+            *self.get_mut(s) = self.get(s).saturating_add(other.get(s));
         }
     }
 
@@ -119,7 +119,9 @@ pub struct TruckPoints {
 
 impl TruckPoints {
     pub fn total(&self) -> u32 {
-        self.light + self.medium + self.heavy
+        self.light
+            .saturating_add(self.medium)
+            .saturating_add(self.heavy)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -140,9 +142,9 @@ impl TruckPoints {
     }
 
     pub fn add(&mut self, o: TruckPoints) {
-        self.light += o.light;
-        self.medium += o.medium;
-        self.heavy += o.heavy;
+        self.light = self.light.saturating_add(o.light);
+        self.medium = self.medium.saturating_add(o.medium);
+        self.heavy = self.heavy.saturating_add(o.heavy);
     }
 }
 
@@ -423,7 +425,10 @@ impl GameState {
     pub(crate) fn take(&mut self, by: &PieceId, source: &Source, what: Supply, n: u32) {
         let side = self.pieces[by].side;
         match source {
-            Source::Base => *self.ledger_mut(side).received.get_mut(what) += n,
+            Source::Base => {
+                let all = self.ledger_mut(side).received.get_mut(what);
+                *all = all.saturating_add(n);
+            }
             Source::Dump(d) => {
                 *self
                     .logistics
@@ -575,6 +580,7 @@ impl GameState {
             self.fill(data, &id);
         }
         self.note_ports(data);
+        self.cancel_captured_lanes(data, events);
         self.settle_water(data);
         self.settle_pasta(data);
     }

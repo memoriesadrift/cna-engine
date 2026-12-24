@@ -75,6 +75,10 @@ pub(crate) fn sea_distance(data: &Data, from: &str, to: &str) -> Option<u32> {
     if from == to {
         return Some(0);
     }
+    // Box to box stays among the boxes, not round by Nofilia (56.31).
+    if extra_a > 0 && extra_b > 0 {
+        return Some(extra_a.abs_diff(extra_b));
+    }
     let is_sea = |h: &HexId| data.map.hex(h).is_some_and(|x| x.terrain == Terrain::Sea);
     let goal: Vec<HexId> = data.map.neighbours(&b);
     let mut dist: BTreeMap<HexId, u32> = BTreeMap::new();

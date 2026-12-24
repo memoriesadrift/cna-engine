@@ -18,6 +18,9 @@ const LOAD_CP: u32 = 2;
 /// A unit this badly disorganised keeps its trucks (53.23).
 const NO_DETACH_COHESION: i32 = -5;
 
+/// More of one supply than any game holds.
+const MOST_AT_ONCE: u32 = 1_000_000;
+
 impl GameState {
     /// The CPA of a convoy: its slowest class's (53.22).
     pub(crate) fn convoy_cpa(&self, data: &Data, id: &PieceId) -> Option<u32> {
@@ -141,6 +144,13 @@ impl GameState {
         let in_h = self.organising(player, case)?;
         if points == 0 {
             return Err(Illegal::new(case, "nothing to move"));
+        }
+        // The base has no limit of its own; the sums kept of it do.
+        if points > MOST_AT_ONCE {
+            return Err(Illegal::new(
+                case,
+                format!("at most {MOST_AT_ONCE} points move at once"),
+            ));
         }
         let at = self.own_at(player, to, case)?.location.clone();
         let origin = match from {
@@ -269,12 +279,8 @@ impl GameState {
             *lot.cargo.get_mut(supply) += cargo;
         }
         if stock > 0 {
-            *self
-                .logistics
-                .dumps
-                .entry(to.clone())
-                .or_default()
-                .get_mut(supply) += stock;
+            let dump = self.logistics.dumps.entry(to.clone()).or_default();
+            *dump.get_mut(supply) = dump.get(supply).saturating_add(stock);
         }
         if in_h {
             self.no_leapfrog(origin.as_ref(), to);
@@ -294,25 +300,32 @@ impl GameState {
         let Some(from) = from else { return };
         let carried = match self.pieces[from].kind {
             PieceKind::Convoy => self.pieces[from].cp_spent,
-            PieceKind::Dump => self
-                .logistics
-                .freight
-                .get(from)
-                .copied()
-                .unwrap_or(Cp::ZERO),
-            _ => Cp::ZERO,
+            PieceKind::Dump => self.freight_cp(from),
+            // A unit's trucks: its own moving, and what reached them.
+            _ => self.pieces[from].cp_spent + self.freight_cp(from),
         };
         match self.pieces[to].kind {
             PieceKind::Convoy => {
                 let p = self.pieces.get_mut(to).expect("listed");
                 p.cp_spent = p.cp_spent.max(carried);
             }
-            PieceKind::Dump if carried > Cp::ZERO => {
-                let f = self.logistics.freight.entry(to.clone()).or_default();
-                *f = (*f).max(carried);
+            kind => {
+                // A unit keeps what its own moving does not account for.
+                let over = if kind == PieceKind::Dump {
+                    carried
+                } else {
+                    carried.saturating_sub(self.pieces[to].cp_spent)
+                };
+                if over > Cp::ZERO {
+                    let f = self.logistics.freight.entry(to.clone()).or_default();
+                    *f = (*f).max(over);
+                }
             }
-            _ => {}
         }
+    }
+
+    fn freight_cp(&self, id: &PieceId) -> Cp {
+        self.logistics.freight.get(id).copied().unwrap_or(Cp::ZERO)
     }
 
     /// The next free number for a piece of `side`'s supply.

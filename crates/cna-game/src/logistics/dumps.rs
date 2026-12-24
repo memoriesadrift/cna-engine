@@ -240,8 +240,9 @@ impl GameState {
         let Some(basic) = self.base_cpa(p) else {
             return Err(Illegal::new(case, format!("{piece} has no CPA")));
         };
-        let cost = Cp::whole(basic.div_ceil(3) * (1 + u32::from(extra)));
-        if cost > Cp::whole(basic) || p.cp_spent + cost > Cp::whole(self.cpa(p).unwrap_or(0)) {
+        // Never more than the basic CPA, thirds rounded up or not (54.14).
+        let cost = Cp::whole((basic.div_ceil(3) * (1 + u32::from(extra))).min(basic));
+        if p.cp_spent + cost > Cp::whole(self.cpa(p).unwrap_or(0)) {
             return Err(Illegal::new(case, format!("{piece} has not the CP")));
         }
         let sp = cna_rules::stacking::points(&data.stacking, p.equivalent);

@@ -731,14 +731,14 @@ impl GameState {
         Ok(Vec::new())
     }
 
-    fn cancel_captured_lanes(&mut self, data: &Data, events: &mut Vec<Event>) {
-        let turn = self.clock.game_turn;
+    /// 56.15: whatever is bound for a port no longer the Axis's never
+    /// sails, taken back later or not.
+    pub(crate) fn cancel_captured_lanes(&mut self, data: &Data, events: &mut Vec<Event>) {
         let lost: BTreeSet<u8> = self
             .logistics
             .sea
             .afloat
             .iter()
-            .filter(|c| c.turn == turn)
             .map(|c| c.shipment.lane)
             .filter(|lane| {
                 Self::lane_destination(data, *lane)
@@ -749,7 +749,7 @@ impl GameState {
             self.logistics
                 .sea
                 .afloat
-                .retain(|c| !(c.turn == turn && c.shipment.lane == lane));
+                .retain(|c| c.shipment.lane != lane);
             events.push(Event::ConvoyCancelled { lane });
         }
     }

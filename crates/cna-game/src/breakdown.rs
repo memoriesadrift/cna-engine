@@ -169,7 +169,7 @@ impl GameState {
     /// from `at` into `to` (21.51: the hexes must join through terrain
     /// the captor can pass, so tanks below an escarpment take nothing
     /// above it).
-    fn captor_across(
+    pub(crate) fn captor_across(
         &self,
         data: &Data,
         pieces: &[PieceId],

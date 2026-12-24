@@ -151,7 +151,13 @@ impl GameState {
             let attached: u32 = self
                 .pieces
                 .values()
-                .filter(|p| p.side == side && p.hex().is_some())
+                // 32.57: the Tripolitania and Tunis boxes are on the map.
+                .filter(|p| {
+                    p.side == side
+                        && (p.hex().is_some()
+                            || self.modules.boxed_motorisation
+                                && matches!(p.location, crate::piece::Location::Box(_)))
+                })
                 .map(|p| p.motorised)
                 .sum();
             let pooled: u32 = self.motorisation.get(&side).map_or(0, |m| m.values().sum());
