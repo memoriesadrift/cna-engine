@@ -355,6 +355,9 @@ pub struct Modules {
     /// walking home (28.12, 28.14, 28.24).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub prisoner_rules: bool,
+    /// Malta's fields counted in planes, not squadrons (44.14).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub air_extras: bool,
     /// The Air Game (§33–47) with abstract logistics: aircraft,
     /// squadrons and air facilities; unfinished, so not in `ALL`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -414,6 +417,7 @@ impl Modules {
         small_units: true,
         tank_delivery: true,
         prisoner_rules: true,
+        air_extras: true,
         logistics_game: false,
         // Unfinished: a game opts in (`--air`).
         air_game: false,

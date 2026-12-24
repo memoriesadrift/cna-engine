@@ -68,6 +68,7 @@ mod rommel;
 #[cfg(test)]
 mod scenarios;
 pub mod setup;
+mod small_rules;
 mod soak;
 mod spot_try;
 mod squadrons;

@@ -117,7 +117,8 @@ impl GameState {
             .collect();
         let mut formations: BTreeSet<PieceId> = BTreeSet::new();
         let mut sp = 0;
-        for p in &in_hex {
+        let free = self.free_at_facilities(data, hex, &in_hex);
+        for p in in_hex.iter().filter(|p| !free.contains(&p.id)) {
             match self.top_parent(p, hex) {
                 Some(hq) => {
                     formations.insert(hq.id.clone());

@@ -9,7 +9,7 @@ use rand_chacha::ChaCha8Rng;
 use rand_core::{RngCore, SeedableRng};
 use std::sync::OnceLock;
 
-pub(super) fn data() -> &'static Data {
+pub(crate) fn data() -> &'static Data {
     static DATA: OnceLock<Data> = OnceLock::new();
     DATA.get_or_init(|| Data::load(SUPPORTED_SCENARIOS[0]).unwrap())
 }
@@ -24,7 +24,7 @@ pub(super) fn hex(s: &str) -> HexId {
     HexId::parse(s).unwrap()
 }
 
-pub(super) fn game(seed: u64) -> GameState {
+pub(crate) fn game(seed: u64) -> GameState {
     let mut state = GameState::with_modules(data(), seed, modules()).unwrap();
     auto_place(data(), &mut state);
     state

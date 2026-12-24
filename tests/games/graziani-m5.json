@@ -59,7 +59,8 @@
     "tank_delivery": true,
     "works_in_play": true,
     "small_units": true,
-    "prisoner_rules": true
+    "prisoner_rules": true,
+    "air_extras": true
   },
   "seed": 7,
   "orders": [
