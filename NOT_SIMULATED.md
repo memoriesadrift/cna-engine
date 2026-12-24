@@ -246,14 +246,17 @@ only that phase.
 | Tanks that start broken down (61.38, 62.32, 63.42), Mission 5 | with the `broken_down_starts` and `breakdown` modules on (new games): each `broken_down` row's points start loose as broken-down vehicles in its hex, assigned to no unit, under the weapon's first OA name; a row offering a choice of hexes (Crusader's "either Alexandria hex") takes the first, E3613. A row's `repair_from` bars field and facility repair of every broken-down vehicle in that hex until that OpStage (`GameState::repair_holds`), so a vehicle that breaks down there in Crusader's first OpStage waits too; it would not have begun the stage there anyway (22.31). With the `tanks_with_units` and `breakdown` modules on (new games), Rommel's Arrival's `all_tanks` row: once set-up is done (the owner places the 7th Armoured), every tank TOE point at the OA maximum of the 7th Armoured Division's units and HQs, as set up, starts broken down in the unit's hex, held for that unit; a battalion left with no TOE stands and is not eliminated by breakdown, but an assault that leaves its side no combat unit or HQ with TOE in its hex eliminates it (it has nothing to defend with or lose, 3.5, 15.55, 19.62; `GameState::eliminate_bare`), its tanks staying broken down there; barrage or anti-armour fire alone does not, as it is no barrage target. Field or facility repair of those points puts them straight back into the unit (wherever it stands, while it is in play) instead of leaving replacement points; towed, they stay the unit's; captured, they become loose. Rommel's Arrival's unattached motorisation points (61.72) are R-160's row |
 | Unused replacement points (64.74) | not scored: replacement points come only from repair and captured equipment (R-152), never from the Production Charts, which belong to the Logistics Game, so no allotment exists to go unused |
 | Voluntary Commonwealth withdrawals (20.9, 64.75) | in part: with the `voluntary_withdrawals` module on, in the campaign games, `Order::WithdrawVoluntarily` and `Order::ReturnWithdrawn` (`cna-game::voluntary`), given whenever the Commonwealth is to act with nothing pending, withdraw a non-HQ combat unit (a battalion or equivalent, as 19.5's battalion row counts it) whose TOE is not all anti-aircraft, at 75 % of its maximum TOE in Cairo or Alexandria and not named in the movement or combat segment under way, and bring it back to Cairo as it left. It earns half a point for each whole Game-Turn away (the Game-Turn it left in not whole), at most three points a unit over the game (R-109); a return costs two points and bars another withdrawal for 26 Game-Turns. The points join the Commonwealth's 64.75 total; the ratio is judged with the half points, the reported total rounds them down. No schedule row brings such a unit back. In the browser, a *Withdraw (64.75)* button on an eligible unit in the stack panel and a *Withdrawn voluntarily* panel with *Bring back*; the schedule's compulsory withdrawals are R-154's row |
-| The Air Game (§33–47) | left out by default, as 60.9 allows. With the unfinished `air_game` module (`cna-play new --air`, the browser's checkbox; Graziani's Offensive only) set-up, maintenance and the Land Support Air Phase are played, and the rest is listed under *The Air Game* below |
+| The Air Game (§33–47) | left out by default, as 60.9 allows. With the unfinished `air_game` module (`cna-play new --air`, the browser's checkbox; every scenario but Operation Brevity) set-up, maintenance and the Land Support Air Phase are played, and the rest is listed under *The Air Game* below |
 | The Logistics Game (§48–58) | left out, as 60.92 allows; victory's supply clause is R-110's route trace |
 | Limited intelligence (3.6x), dummy supply units as hidden information | online, each side sees only `view_for` its side (Mission 4); hot-seat in the browser shows the whole state |
 
 # The Air Game (`air_game`, unfinished)
 
-Off by default and refused outside Graziani's Offensive. What a game with
-it on does not do:
+Off by default. It sets up on Graziani's Offensive, Rommel's Arrival,
+Crusader, The Last Chance, The Long Retreat and the four campaigns, and is
+refused on Operation Brevity (no air set-up in the data). The computer has
+played three Game-Turns of each; no long campaign game has been played with
+it. What a game with it on does not do:
 
 | Rule | What the engine does instead |
 |---|---|
@@ -274,8 +277,14 @@ it on does not do:
 | Rebuilding the Commonwealth's off-map air facilities (36.5) | nothing can damage them yet |
 | AA replacement points sent to Malta (44.18), and AA points placed by facility | Malta keeps its starting points, shared evenly among the fields raided; no raid takes them out |
 | Aircraft from outside the game on a Malta raid (44.25) | the engine adds them to the Axis's first sortie of their type, so a type held back gets none; they fly without pilot ratings |
-| German bombers' obligatory Mediterranean share, Crete's Suez raids, and box aircraft needing no crews (43.1–43.2) | not built: no German aircraft are in the one scenario (slice 6) |
-| Flying a raid on Malta, or covering convoys from Italy and Sicily, in this scenario | Graziani's gives the Axis no aircraft there, so neither happens in play; both are tested with aircraft moved there by hand |
+| Facilities a scenario lets its owner place (59.2) | the engine places them (a town first, at least 15 hexes from the enemy's starting units where it can); the owner cannot move them |
+| Where the owner stations each plane at set-up | the engine deals them; German long-range bombers go to Sicily, or half to Crete from Game-Turn 35. Each side may rebase squadrons before it passes |
+| German ground crews and pilots where a scenario leaves them to the rules (61.42) | one crew for each German squadron on the map; one roll of pilots as for March 1941 |
+| Crete's four OpStages over Suez (43.23) | fixed: the first OpStage of each month's first four Game-Turns |
+| Transfers between Italy, Sicily and Crete (43.14) | made like any transfer: the planes arrive when flown and fly no more that stage |
+| Crete and, in campaigns begun in 1940, Italy and Sicily | opened when the first German long-range bombers arrive (Crete from Game-Turn 35); bombers move to Crete by themselves then |
+| Malta raids in the Italian and Desert Fox campaigns | the commitment chart (44.41) prints no row for them |
+| USAAF ground crews (35.18) | the data has no American aircraft |
 | Flak from a convoy, and flak suppression over it (56.16, 41.65 E and F) | none: 56.16 counts a convoy's flak by its tons, and 47.61's convoys have no tonnage |
 | Replacement points by convoy (47.61–47.65) | convoys carry supply units, depots and motorisation points only |
 | What a successful convoy reconnaissance is told of size (42.53) | it learns the lane's supply units, depots and motorisation points (47.63); an empty lane reads as empty |
