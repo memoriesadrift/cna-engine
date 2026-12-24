@@ -1,5 +1,6 @@
 //! The strategic air war's convoys (41.6, 41.65, 42.5, 47.6).
 
+use super::malta;
 use super::strategic::{Convoy, lane_distance, losses, with_torpedoes};
 use super::tests::{data, game};
 use super::*;
@@ -146,6 +147,7 @@ fn struck(seed: u64) -> Option<(GameState, Vec<Event>)> {
             Order::Air(AirOrder::Plan {
                 squadrons: held.clone(),
                 recon: recon.clone(),
+                raid: None,
             })
         } else {
             Order::Pass
@@ -344,4 +346,172 @@ fn the_commonwealth_receives_one_depot_a_turn_in_1940_47_42() {
     let before = state.air_ref().depots.len();
     state.land_cw_depots(data(), &mut Vec::new());
     assert_eq!(state.air_ref().depots.len(), before + 1);
+}
+
+/// Malta raids need the Mediterranean bases Operation Crusader has and
+/// Graziani's Offensive does not: a squadron is moved to Sicily by hand.
+fn with_a_squadron_in_sicily(seed: u64) -> (GameState, String, String) {
+    let mut state = at_strategic(seed, 0);
+    let squadron = state
+        .air_ref()
+        .aircraft
+        .values()
+        .find(|a| a.type_id == "aircraft:it:s-m-79-sparviero")
+        .unwrap()
+        .squadron
+        .clone();
+    let air = state.air_mut();
+    air.facilities.insert(
+        "sicily".into(),
+        Facility {
+            side: Side::Axis,
+            name: "Sicily".into(),
+            kind: cna_data::air::FacilityType::Airfield,
+            at: Site::Away("sicily".into()),
+            level: 12,
+            busy: BTreeSet::new(),
+        },
+    );
+    for a in air.aircraft.values_mut().filter(|a| a.squadron == squadron) {
+        a.facility = "sicily".into();
+        a.refitted = true;
+        a.fuelled = true;
+        a.armed = true;
+    }
+    (state, squadron, "sicily".into())
+}
+
+#[test]
+fn a_level_is_picked_only_as_the_commitment_allows_44_24() {
+    let state = at_strategic(6, 0);
+    // Graziani's: level I for ever, no other at all.
+    state.air_check_level(data(), 1).unwrap();
+    for level in 2..=4 {
+        assert_eq!(
+            state.air_check_level(data(), level).unwrap_err().case,
+            "44.24"
+        );
+    }
+    // The printed example: level II, a 7, 25/50.
+    assert_eq!(data().air.malta.availability(7, 1), (25, 50));
+}
+
+#[test]
+fn the_raid_takes_its_share_of_sicily_and_as_many_from_outside_44_25() {
+    let (mut state, squadron, from) = with_a_squadron_in_sicily(6);
+    let type_id = "aircraft:it:s-m-79-sparviero";
+    let there = state
+        .air_ref()
+        .aircraft
+        .values()
+        .filter(|a| a.squadron == squadron)
+        .count() as u32;
+    state.air_mut().raid = Some(Raid {
+        level: 1,
+        in_play: 50,
+        outside: 100,
+        ..Default::default()
+    });
+    state.air_mut().strategic.insert(squadron.clone());
+    assert_eq!(state.air_raid_allowance()[type_id], (there / 2, there));
+    let raid = |count| Sortie {
+        squadron: squadron.clone(),
+        from: from.clone(),
+        count,
+        mission: Mission::Bomb {
+            target: BombTarget::Facility {
+                facility: "luqa".into(),
+            },
+        },
+        night: false,
+    };
+    let e = state
+        .check_strikes(data(), Side::Axis, &[raid(there / 2 + 1)])
+        .unwrap_err();
+    assert_eq!(e.case, "44.25");
+    state
+        .check_strikes(data(), Side::Axis, &[raid(there / 2)])
+        .unwrap();
+}
+
+#[test]
+fn losses_are_shared_by_the_in_play_aircraft_44_28() {
+    // 36 bombers, 12 in play, 9 lost: 3.
+    assert_eq!(malta::in_play_share(9, 12, 36), 3);
+    assert_eq!(malta::in_play_share(1, 12, 36), 1);
+    assert_eq!(malta::in_play_share(0, 12, 36), 0);
+}
+
+#[test]
+fn a_raid_damages_malta_and_outside_aircraft_are_never_lost_44_27_44_28() {
+    let mut damaged = false;
+    for seed in 0..6 {
+        let (mut state, squadron, from) = with_a_squadron_in_sicily(seed);
+        let planes = state.air_ref().aircraft.len();
+        state.air_mut().raid = Some(Raid {
+            level: 1,
+            in_play: 100,
+            outside: 300,
+            ..Default::default()
+        });
+        state.air_mut().strategic.insert(squadron.clone());
+        state.air_mut().malta_aa = 30;
+        let count = state
+            .air_ref()
+            .aircraft
+            .values()
+            .filter(|a| a.squadron == squadron)
+            .count()
+            .min(9) as u32;
+        let sorties = vec![Sortie {
+            squadron,
+            from,
+            count,
+            mission: Mission::Bomb {
+                target: BombTarget::Facility {
+                    facility: "luqa".into(),
+                },
+            },
+            night: false,
+        }];
+        state.check_strikes(data(), Side::Axis, &sorties).unwrap();
+        let level = state.air_ref().facilities["luqa"].level;
+        state.air_mut().committed.insert(Side::Axis, sorties);
+        let mut events = Vec::new();
+        state.air_strike_convoys(data(), &mut events);
+        // No outside aircraft stays on the books, and each loss named is
+        // one of the Axis's own.
+        assert_eq!(state.air_ref().aircraft.len(), planes);
+        state.air_check().unwrap();
+        let lost = state
+            .air_ref()
+            .aircraft
+            .values()
+            .filter(|a| {
+                a.condition != Condition::Active
+                    && state.air_ref().squadrons[&a.squadron].side == Side::Axis
+            })
+            .count();
+        let named = events
+            .iter()
+            .filter(|e| matches!(e, Event::Air(AirEvent::ShotDown { .. })))
+            .count();
+        assert_eq!(lost, named);
+        assert!(lost <= count as usize);
+        damaged |= state.air_ref().facilities["luqa"].level < level;
+    }
+    assert!(damaged);
+}
+
+#[test]
+fn malta_builds_back_to_its_standard_level_44_13() {
+    let mut state = game(7);
+    pass_air(&mut state);
+    state.air_mut().facilities.get_mut("luqa").unwrap().level = 0;
+    for _ in 0..40 {
+        state.air_build_malta(data(), &mut Vec::new());
+    }
+    assert_eq!(state.air_ref().facilities["luqa"].level, 6);
+    assert_eq!(data().air.malta.built(1), 0);
+    assert_eq!(data().air.malta.built(6), 2);
 }

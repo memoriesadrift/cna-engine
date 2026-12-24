@@ -617,6 +617,8 @@ pub struct AirData {
     pub axis_trucks: Vec<TruckRow>,
     /// The Commonwealth Truck Production Table (20.78), for 47.53.
     pub cw_trucks: CwTrucks,
+    /// Malta: the raid tables (44.25, 44.29) and construction (44.13).
+    pub malta: Malta,
     /// Convoy reconnaissance (42.53): planes on a lane and the two-dice
     /// reading at or under which the Axis must answer.
     pub convoy_recon: Vec<ConvoyReconRow>,
@@ -696,6 +698,20 @@ impl AirData {
                 load_table(src, "convoy-reconnaissance")?["rows"].clone(),
             )
             .context("convoy-reconnaissance")?,
+            malta: Malta {
+                availability: serde_json::from_value(
+                    load_table(src, "axis-malta-availability")?["rows"].clone(),
+                )
+                .context("axis-malta-availability")?,
+                commitment: serde_json::from_value(
+                    load_table(src, "axis-malta-commitment")?["rows"].clone(),
+                )
+                .context("axis-malta-commitment")?,
+                construction: serde_json::from_value(
+                    load_table(src, "malta-construction")?["rows"].clone(),
+                )
+                .context("malta-construction")?,
+            },
             types,
             refit: typed(src, "aircraft-refit")?,
             bombardment: typed(src, "air-bombardment")?,
@@ -782,6 +798,86 @@ impl AirData {
                 && r.planes.to.is_none_or(|t| planes <= t)
                 && reading <= r.respond
         })
+    }
+}
+
+/// The Axis's raid tables and Malta's construction table.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Malta {
+    pub availability: Vec<AvailabilityRow>,
+    pub commitment: Vec<CommitmentRow>,
+    pub construction: Vec<ConstructionRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct AvailabilityRow {
+    pub dice: u8,
+    /// Levels I to IV; none is the chart's dash.
+    pub levels: Vec<Option<Share>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct Share {
+    pub in_play: u32,
+    pub strategic: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct CommitmentRow {
+    pub scenarios: Vec<String>,
+    /// `"unlimited"`, a number of Game-Turns, or none.
+    pub levels: Vec<serde_json::Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ConstructionRow {
+    pub die: OpenSpan,
+    pub levels: u32,
+}
+
+/// How often a scenario lets a level be used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Allowed {
+    Unlimited,
+    Times(u32),
+}
+
+impl Malta {
+    /// Level `level` (0 for I) in `scenario`, by its slug or scenario id.
+    pub fn commitment(&self, scenario: &str, level: usize) -> Allowed {
+        let slug = scenario.trim_start_matches("scenario:");
+        let cell = self
+            .commitment
+            .iter()
+            .find(|r| {
+                r.scenarios
+                    .iter()
+                    .any(|s| s.trim_start_matches("scenario:") == slug)
+            })
+            .and_then(|r| r.levels.get(level));
+        match cell {
+            Some(v) if v.as_str() == Some("unlimited") => Allowed::Unlimited,
+            Some(v) => Allowed::Times(v.as_u64().unwrap_or(0) as u32),
+            None => Allowed::Times(0),
+        }
+    }
+
+    /// The in-play and outside percentages for two dice at `level`.
+    pub fn availability(&self, dice: u8, level: usize) -> (u32, u32) {
+        self.availability
+            .iter()
+            .find(|r| r.dice == dice)
+            .and_then(|r| r.levels.get(level).copied().flatten())
+            .map_or((0, 0), |s| (s.in_play, s.strategic))
+    }
+
+    /// Levels built on a construction die.
+    pub fn built(&self, die: u8) -> u32 {
+        let die = u32::from(die);
+        self.construction
+            .iter()
+            .find(|r| die >= r.die.from && r.die.to.is_none_or(|t| die <= t))
+            .map_or(0, |r| r.levels)
     }
 }
 

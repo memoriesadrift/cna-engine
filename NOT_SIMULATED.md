@@ -270,7 +270,12 @@ it on does not do:
 | Cargo lost with a transport shot down (42.3) | a unit is flown if a transport of its sortie survives |
 | Stores and fuel to repair a plane shot down or crash-landed (45.62, R-174) | repair costs nothing |
 | Storms along a flight path (37.22) | only the take-off and target hexes are checked |
-| Malta raids and its construction and AA, bombing Tripoli, off-map facilities' rebuilding (§43–44, 41.8, 36.5) | none: of the strategic air war only planning, convoy reconnaissance, cover and bombing are played |
+| Bombing Tripoli and the Tunisia box, and the printed flak there (41.8, R-111) | not built |
+| Rebuilding the Commonwealth's off-map air facilities (36.5) | nothing can damage them yet |
+| AA replacement points sent to Malta (44.18), and AA points placed by facility | Malta keeps its starting points, shared evenly among the fields raided; no raid takes them out |
+| Aircraft from outside the game on a Malta raid (44.25) | the engine adds them to the Axis's first sortie of their type, so a type held back gets none; they fly without pilot ratings |
+| German bombers' obligatory Mediterranean share, Crete's Suez raids, and box aircraft needing no crews (43.1–43.2) | not built: no German aircraft are in the one scenario (slice 6) |
+| Flying a raid on Malta, or covering convoys from Italy and Sicily, in this scenario | Graziani's gives the Axis no aircraft there, so neither happens in play; both are tested with aircraft moved there by hand |
 | Flak from a convoy, and flak suppression over it (56.16, 41.65 E and F) | none: 56.16 counts a convoy's flak by its tons, and 47.61's convoys have no tonnage |
 | Replacement points by convoy (47.61–47.65) | convoys carry supply units, depots and motorisation points only |
 | What a successful convoy reconnaissance is told of size (42.53) | it learns the lane's supply units, depots and motorisation points (47.63); an empty lane reads as empty |

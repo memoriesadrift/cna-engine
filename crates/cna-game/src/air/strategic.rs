@@ -132,6 +132,8 @@ impl GameState {
         let air = self.air_mut();
         air.strategic.clear();
         air.found.clear();
+        air.raid = None;
+        self.air_build_malta(data, events);
         self.sail_convoys(data, events);
         self.plan_trucks(data);
         let waiting = self.air_sides();
@@ -253,7 +255,14 @@ impl GameState {
         side: Side,
         squadrons: &BTreeSet<String>,
         recon: &[Sortie],
+        raid: Option<u8>,
     ) -> Result<(), Illegal> {
+        if let Some(level) = raid {
+            if side != Side::Axis {
+                return Err(Illegal::new("44.24", "only the Axis raids Malta"));
+            }
+            self.air_check_level(data, level)?;
+        }
         let air = self.air_ref();
         if let Some(s) = squadrons
             .iter()
@@ -278,6 +287,12 @@ impl GameState {
         self.plan_flights(data, side, recon)?;
         let air = self.air_mut();
         air.strategic.extend(squadrons.iter().cloned());
+        if let Some(level) = raid {
+            air.raid = Some(super::Raid {
+                level,
+                ..Default::default()
+            });
+        }
         air.committed.insert(side, recon.to_vec());
         Ok(())
     }
@@ -293,9 +308,13 @@ impl GameState {
     ) -> Result<(), Illegal> {
         let air = self.air_ref();
         for s in sorties {
-            let Some(lane) = lane_of(&s.mission) else {
-                return Err(Illegal::new("41.65", "only convoy missions are flown now"));
-            };
+            let lane = lane_of(&s.mission);
+            if lane.is_none() && !self.air_over_malta(&s.mission) {
+                return Err(Illegal::new(
+                    "41.65",
+                    "only convoy and Malta missions are flown now",
+                ));
+            }
             if !air.strategic.contains(&s.squadron) {
                 return Err(Illegal::new(
                     "41.65",
@@ -306,6 +325,9 @@ impl GameState {
                 return Err(Illegal::new("39.42", "that mission is not flown by night"));
             }
             match s.mission {
+                // 44.0: cover over Malta, and the Axis's raid on it.
+                Mission::MaltaCap => {}
+                Mission::Bomb { .. } if side == Side::Axis => {}
                 Mission::ConvoyCap { .. } => {
                     let off_africa = air.facilities.get(&s.from).is_some_and(|f| match &f.at {
                         Site::Away(a) => {
@@ -320,8 +342,9 @@ impl GameState {
                         ));
                     }
                 }
-                Mission::ConvoyBomb { .. } if side == Side::Cw && air.found.contains(&lane) => {}
-                Mission::ConvoyBomb { .. } => {
+                Mission::ConvoyBomb { lane, .. }
+                    if side == Side::Cw && air.found.contains(&lane) => {}
+                Mission::ConvoyBomb { lane, .. } => {
                     return Err(Illegal::new(
                         "41.64",
                         format!("no convoy of the enemy's has been found in lane {lane}"),
@@ -330,7 +353,11 @@ impl GameState {
                 _ => return Err(Illegal::new("41.65", "cover or bomb a convoy lane")),
             }
         }
-        self.plan_flights(data, side, sorties).map(|_| ())
+        let flights = self.plan_flights(data, side, sorties)?;
+        if side == Side::Axis {
+            self.air_check_raid(data, &flights)?;
+        }
+        Ok(())
     }
 
     /// Squadrons held for strategic missions fly no land support (41.65).
@@ -341,10 +368,10 @@ impl GameState {
         sorties: &[Sortie],
     ) -> Result<(), Illegal> {
         for s in sorties {
-            if lane_of(&s.mission).is_some() {
+            if lane_of(&s.mission).is_some() || self.air_over_malta(&s.mission) {
                 return Err(Illegal::new(
                     "41.65",
-                    "convoy missions are flown in the strategic air stage",
+                    "convoy and Malta missions are flown in the strategic air stage",
                 ));
             }
             if self.air_ref().strategic.contains(&s.squadron) {
@@ -415,6 +442,7 @@ impl GameState {
     /// Air combat over each lane, then the bombing (41.65 D to G).
     pub(super) fn air_strike_convoys(&mut self, data: &Data, events: &mut Vec<Event>) {
         let mut flights = self.strategic_flights(data);
+        self.air_raid_malta(data, &mut flights, events);
         let lanes: BTreeSet<u8> = flights.iter().filter_map(|f| lane_of(&f.mission)).collect();
         for lane in lanes {
             let who: Vec<usize> = (0..flights.len())

@@ -34,7 +34,8 @@ fn group(m: &Mission) -> Option<u8> {
         | Mission::Transfer { .. }
         | Mission::ConvoyRecon { .. }
         | Mission::ConvoyCap { .. }
-        | Mission::ConvoyBomb { .. } => None,
+        | Mission::ConvoyBomb { .. }
+        | Mission::MaltaCap => None,
     }
 }
 
@@ -192,35 +193,17 @@ impl GameState {
                 .sum();
             light = light.saturating_sub(suppressing as u32 / 3);
             let points = heavy + light;
-            let table = &data.air.flak;
-            let Some(column) = table
-                .columns
-                .iter()
-                .position(|c| c.holds(points))
-                .or_else(|| (points > 0).then(|| table.columns.len() - 1))
-            else {
-                continue;
-            };
             let bombers = planes
                 .iter()
                 .filter(|(_, p)| self.air_type(data, *p).class == AircraftClass::Bomber)
                 .count();
-            let column = column + density_shift(bombers);
-            // 41.48: a column less by night, and nothing below the first.
-            let Some(column) = column.checked_sub(usize::from(night)) else {
-                continue;
-            };
-            let column = column.min(table.columns.len() - 1);
-            let reading = u32::from(self.rng.two_dice_sequential());
-            let (destroyed, aborted) = if strafing {
-                (table.read(&table.fighter_missions, column, reading), 0)
+            let volley = if strafing {
+                self.air_flak_strafers(data, points, bombers, night)
             } else {
-                let destroyed = table.read(&table.other_missions.destroyed, column, reading);
-                let second = u32::from(self.rng.two_dice_sequential());
-                (
-                    destroyed,
-                    table.read(&table.other_missions.aborted, column, second),
-                )
+                self.air_flak_volley(data, points, bombers, night)
+            };
+            let Some((destroyed, aborted)) = volley else {
+                continue;
             };
             events.push(Event::Air(AirEvent::Flak {
                 side: side.other(),
@@ -228,22 +211,82 @@ impl GameState {
                 destroyed,
                 aborted,
             }));
-            let mut left = planes;
-            for n in 0..destroyed + aborted {
-                if left.is_empty() {
-                    break;
-                }
-                let roll = (0..3).fold(0usize, |n, _| n * 6 + usize::from(self.rng.d6() - 1));
-                let pick = roll % left.len();
-                let (i, plane) = left.remove(pick);
-                if n < destroyed {
-                    self.air_shot_down(data, &mut flights[i], plane, "flak", events);
-                } else {
-                    flights[i].planes.retain(|p| *p != plane);
-                }
-            }
+            self.air_flak_losses(data, &mut flights, planes, destroyed, aborted, events);
         }
         flights.retain(|f| !f.planes.is_empty());
         flights
+    }
+
+    /// The table's column for `points` against `bombers` (46.2), none
+    /// where nothing fires.
+    fn air_flak_column(data: &Data, points: u32, bombers: usize, night: bool) -> Option<usize> {
+        let table = &data.air.flak;
+        let column = table
+            .columns
+            .iter()
+            .position(|c| c.holds(points))
+            .or_else(|| (points > 0).then(|| table.columns.len() - 1))?;
+        // 41.48: a column less by night, and nothing below the first.
+        let column = (column + density_shift(bombers)).checked_sub(usize::from(night))?;
+        Some(column.min(table.columns.len() - 1))
+    }
+
+    fn air_flak_strafers(
+        &mut self,
+        data: &Data,
+        points: u32,
+        bombers: usize,
+        night: bool,
+    ) -> Option<(u32, u32)> {
+        let column = Self::air_flak_column(data, points, bombers, night)?;
+        let reading = u32::from(self.rng.two_dice_sequential());
+        let table = &data.air.flak;
+        Some((table.read(&table.fighter_missions, column, reading), 0))
+    }
+
+    /// Planes destroyed and turned back by `points` of flak (46.0), two
+    /// readings.
+    pub(super) fn air_flak_volley(
+        &mut self,
+        data: &Data,
+        points: u32,
+        bombers: usize,
+        night: bool,
+    ) -> Option<(u32, u32)> {
+        let column = Self::air_flak_column(data, points, bombers, night)?;
+        let table = &data.air.flak;
+        let reading = u32::from(self.rng.two_dice_sequential());
+        let destroyed = table.read(&table.other_missions.destroyed, column, reading);
+        let second = u32::from(self.rng.two_dice_sequential());
+        Some((
+            destroyed,
+            table.read(&table.other_missions.aborted, column, second),
+        ))
+    }
+
+    /// Takes the losses from `planes`, each drawn by die.
+    pub(super) fn air_flak_losses(
+        &mut self,
+        data: &Data,
+        flights: &mut [Flight],
+        planes: Vec<(usize, u32)>,
+        destroyed: u32,
+        aborted: u32,
+        events: &mut Vec<Event>,
+    ) {
+        let mut left = planes;
+        for n in 0..destroyed + aborted {
+            if left.is_empty() {
+                break;
+            }
+            let roll = (0..3).fold(0usize, |n, _| n * 6 + usize::from(self.rng.d6() - 1));
+            let pick = roll % left.len();
+            let (i, plane) = left.remove(pick);
+            if n < destroyed {
+                self.air_shot_down(data, &mut flights[i], plane, "flak", events);
+            } else {
+                flights[i].planes.retain(|p| *p != plane);
+            }
+        }
     }
 }

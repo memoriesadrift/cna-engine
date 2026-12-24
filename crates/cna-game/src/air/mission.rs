@@ -97,7 +97,7 @@ impl GameState {
                 Mission::Strafe { .. } => refitted && armed && t.can.strafe,
                 Mission::Recon { .. } => refitted && armed && t.can.recon,
                 Mission::ConvoyRecon { .. } => refitted && t.can.recon,
-                Mission::ConvoyCap { .. } => refitted && armed && t.can.cap,
+                Mission::ConvoyCap { .. } | Mission::MaltaCap => refitted && armed && t.can.cap,
                 // 41.75: the chart's T rating; a plane with no bomb
                 // load (the Swordfish) flies only with torpedoes.
                 Mission::ConvoyBomb { torpedoes, .. } => {
@@ -149,8 +149,9 @@ impl GameState {
                 .ok_or_else(|| refuse("41.36", format!("{id}: no enemy facility to attack")))?;
             match &f.at {
                 Site::Hex(_) => Ok(f.at.clone()),
-                // 36.5: off-map facilities are not destroyed by bombing;
-                // Malta is the strategic air war's (slice 4).
+                // 44.0: Malta, in the strategic air war.
+                Site::Away(a) if a == "malta" && side == Side::Axis => Ok(f.at.clone()),
+                // 36.5: off-map facilities are not destroyed by bombing.
                 Site::Away(_) => Err(refuse(
                     "36.5",
                     "off-map facilities are not attacked in this phase",
@@ -254,6 +255,7 @@ impl GameState {
             Mission::ConvoyRecon { .. }
             | Mission::ConvoyCap { .. }
             | Mission::ConvoyBomb { .. } => Ok(Site::Away(String::new())),
+            Mission::MaltaCap => Ok(Site::Away("malta".into())),
             Mission::Recon { hex } => {
                 need(enemy_in(hex, false), "42.22", "no enemy unit there")?;
                 need(

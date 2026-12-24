@@ -116,7 +116,10 @@ pub fn air_path(data: &Data, from: &HexId, to: &HexId) -> Vec<HexId> {
 }
 
 fn is_cap(f: &Flight) -> bool {
-    matches!(f.mission, Mission::Cap { .. } | Mission::ConvoyCap { .. })
+    matches!(
+        f.mission,
+        Mission::Cap { .. } | Mission::ConvoyCap { .. } | Mission::MaltaCap
+    )
 }
 
 /// A patrol that attacks without being asked (45.14): offensive, or
@@ -221,6 +224,11 @@ impl GameState {
         cause: &str,
         events: &mut Vec<Event>,
     ) {
+        // 44.28: a raid's losses are shared out when it is over.
+        if self.air_raid_loss(flight) {
+            flight.planes.retain(|p| *p != id);
+            return;
+        }
         let piloted = self.air_type(data, id).class == AircraftClass::Fighter;
         let (saved, survives) = if piloted {
             let die = u32::from(self.rng.d6());
@@ -833,7 +841,8 @@ impl GameState {
             Mission::Transfer { to } | Mission::Transport { to, .. } => field(to),
             Mission::ConvoyRecon { .. }
             | Mission::ConvoyCap { .. }
-            | Mission::ConvoyBomb { .. } => None,
+            | Mission::ConvoyBomb { .. }
+            | Mission::MaltaCap => None,
             Mission::Recon { hex }
             | Mission::Cap { hex, .. }
             | Mission::FlakSuppression { hex } => Some(hex.clone()),

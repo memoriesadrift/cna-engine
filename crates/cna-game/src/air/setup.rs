@@ -376,6 +376,8 @@ pub(crate) fn build(data: &Data) -> Result<AirState> {
             found: BTreeSet::new(),
             depots: BTreeSet::new(),
             trucks_due: Vec::new(),
+            raid: None,
+            levels_used: [0; 4],
             sky: None,
             flown_in: BTreeSet::new(),
             raided: BTreeSet::new(),

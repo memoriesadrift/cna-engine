@@ -12,6 +12,7 @@ mod flak;
 pub mod flight;
 mod ground;
 mod maintenance;
+mod malta;
 mod mission;
 pub(crate) mod setup;
 mod strategic;
@@ -31,6 +32,7 @@ mod tests_strategic;
 pub use combat::{Abort, Intercept, Scramble, Sky, air_path};
 pub use effects::PinLevel;
 pub use ground::Port;
+pub use malta::Raid;
 pub use strategic::{Convoy, DEPOT_AMMO, DEPOT_FUEL, lane_distance};
 
 use crate::data::Data;
@@ -335,6 +337,8 @@ pub enum Mission {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         torpedoes: bool,
     },
+    /// Combat air patrol over Malta, either side's (44.0).
+    MaltaCap,
 }
 
 /// `count` planes of one squadron from one facility on one mission.
@@ -380,6 +384,9 @@ pub enum AirOrder {
         squadrons: BTreeSet<String>,
         #[serde(default)]
         recon: Vec<Sortie>,
+        /// The Axis's availability level for a raid on Malta (44.24).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        raid: Option<u8>,
     },
     /// Tactical maintenance (38.x) of one squadron's planes, by the SGSUs
     /// where they stand.
@@ -630,6 +637,30 @@ pub enum AirEvent {
         depots: u32,
         motorisation: u32,
     },
+    /// The raid's level and what its two dice gave (44.25).
+    MaltaLevel {
+        side: Side,
+        level: u8,
+        dice: u8,
+        in_play: u32,
+        outside: u32,
+    },
+    MaltaRaided {
+        side: Side,
+        facilities: Vec<String>,
+    },
+    MaltaFlak {
+        side: Side,
+        facility: String,
+        destroyed: u32,
+        aborted: u32,
+    },
+    /// A Maltese field's level after construction (44.13).
+    MaltaBuilt {
+        side: Side,
+        facility: String,
+        level: u32,
+    },
     /// Motorisation points landed (47.53).
     Motorised {
         side: Side,
@@ -667,7 +698,11 @@ impl AirEvent {
             | AirEvent::ConvoySighted { side, .. }
             | AirEvent::ConvoyStruck { side, .. }
             | AirEvent::ConvoyLost { side, .. }
-            | AirEvent::Motorised { side, .. } => *side,
+            | AirEvent::Motorised { side, .. }
+            | AirEvent::MaltaLevel { side, .. }
+            | AirEvent::MaltaRaided { side, .. }
+            | AirEvent::MaltaFlak { side, .. }
+            | AirEvent::MaltaBuilt { side, .. } => *side,
             AirEvent::Cancelled { .. } => Side::Axis,
         }
     }
@@ -691,6 +726,8 @@ impl AirEvent {
                 | AirEvent::Flak { .. }
                 | AirEvent::Scouted { .. }
                 | AirEvent::ConvoyStruck { .. }
+                | AirEvent::MaltaRaided { .. }
+                | AirEvent::MaltaFlak { .. }
         )
     }
 }
@@ -766,6 +803,16 @@ pub struct AirState {
     /// Motorisation points planned and on their way (47.53).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trucks_due: Vec<(Side, u8, u32)>,
+    /// This Game-Turn's raid on Malta, the Axis's secret until flown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raid: Option<Raid>,
+    /// How often each availability level has been used (44.24).
+    #[serde(default, skip_serializing_if = "unused")]
+    pub levels_used: [u8; 4],
+}
+
+fn unused(levels: &[u8; 4]) -> bool {
+    *levels == [0; 4]
 }
 
 impl AirState {
@@ -1020,8 +1067,15 @@ impl GameState {
                     (_, Some(o @ (AirOrder::Tactics(_) | AirOrder::Fallback { .. }))) => {
                         return self.air_now(data, player, o);
                     }
-                    (AirStep::Strategic, Some(AirOrder::Plan { squadrons, recon })) => {
-                        self.air_plan(data, player, squadrons, recon)?;
+                    (
+                        AirStep::Strategic,
+                        Some(AirOrder::Plan {
+                            squadrons,
+                            recon,
+                            raid,
+                        }),
+                    ) => {
+                        self.air_plan(data, player, squadrons, recon, *raid)?;
                     }
                     (AirStep::Convoy, Some(AirOrder::Fly { sorties })) => {
                         self.check_strikes(data, player, sorties)?;
@@ -1097,6 +1151,7 @@ impl GameState {
                 self.pending = None;
                 match step {
                     AirStep::Strategic => {
+                        self.air_roll_raid(data, &mut events);
                         self.air_reconnoitre_convoys(data, &mut events);
                         self.air_ask(AirStep::Convoy);
                         return Ok(events);

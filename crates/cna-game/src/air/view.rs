@@ -99,6 +99,8 @@ pub(crate) fn view(state: &GameState, data: &Data, viewer: Option<Side>, open: b
         "convoys": if mine(Side::Axis) { air.convoys.clone() } else { Vec::new() },
         "found": if mine(Side::Cw) { air.found.clone() } else { BTreeSet::new() },
         "depots": air.depots.iter().filter(|id| state.is_depot(id) && state.pieces.get(*id).is_some_and(|p| mine(p.side))).collect::<Vec<_>>(),
+        "raid": if mine(Side::Axis) { air.raid.clone() } else { None },
+        "raid_allowance": if mine(Side::Axis) { state.air_raid_allowance() } else { BTreeMap::new() },
         "tactics": air.tactics.iter().filter(|(s, _)| mine(**s)).map(|(s, t)| (s.to_string(), json!(t))).collect::<Map<String, Value>>(),
     })
 }
