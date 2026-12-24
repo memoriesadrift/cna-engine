@@ -57,7 +57,7 @@ impl GameState {
     /// more than 1 SP of combat units, not collapsed, with 10 raw
     /// defence points.
     pub(crate) fn could_exert(&self, data: &Data, hex: &HexId) -> bool {
-        self.could_exert_with(data, &self.pieces_at(hex))
+        self.exerting_remembered(hex, || self.could_exert_with(data, &self.pieces_at(hex)))
     }
 
     /// `could_exert` for the given pieces, as if they stood together.
@@ -122,6 +122,10 @@ impl GameState {
     /// player's eligible hexes always exert; the non-phasing player's
     /// only when declared (10.16).
     pub(crate) fn zoc_at(&self, data: &Data, hex: &HexId, side: Side) -> Zoc {
+        self.zoc_remembered(hex, side, || self.zoc_found(data, hex, side))
+    }
+
+    fn zoc_found(&self, data: &Data, hex: &HexId, side: Side) -> Zoc {
         let phasing = self.phasing();
         let mut undeclared = Vec::new();
         for n in data.map.neighbours(hex) {

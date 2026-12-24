@@ -45,11 +45,18 @@ impl GameState {
                     Side::Axis => "axis",
                     Side::Cw => "cw",
                 };
-                s.get(side_name)
-                    .is_some_and(|s| self.rail_joined(data, &hexes(s), hex))
+                s.get(side_name).is_some_and(|s| {
+                    self.rails_remembered(false, side, || self.rail_joined(data, &hexes(s)))
+                        .contains(hex)
+                })
             }
             // 52.22: every working railroad hex is Commonwealth pipeline.
-            None => side == Side::Cw && self.railway(data).contains(hex),
+            None => {
+                side == Side::Cw
+                    && self
+                        .rails_remembered(true, side, || self.railway(data).into_iter().collect())
+                        .contains(hex)
+            }
         };
         rail || side == Side::Cw
             && laid(data)
@@ -58,15 +65,13 @@ impl GameState {
                 .any(|h| h == hex)
     }
 
-    /// Whether a run of working railroad joins `to` to one of `sources`.
-    fn rail_joined(&self, data: &Data, sources: &[HexId], to: &HexId) -> bool {
+    /// The hexes a run of working railroad joins to one of `sources`,
+    /// those among them.
+    fn rail_joined(&self, data: &Data, sources: &[HexId]) -> BTreeSet<HexId> {
         let cut = &data.built.railroad_destroyed;
         let mut queue: VecDeque<HexId> = sources.iter().cloned().collect();
         let mut seen: BTreeSet<HexId> = queue.iter().cloned().collect();
         while let Some(at) = queue.pop_front() {
-            if at == *to {
-                return true;
-            }
             for n in data.map.neighbours(&at) {
                 let rail = !seen.contains(&n)
                     && !cut.contains(&n)
@@ -79,7 +84,7 @@ impl GameState {
                 }
             }
         }
-        false
+        seen
     }
 
     /// 52.25: laid pipeline an Axis combat unit stands on is destroyed.

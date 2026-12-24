@@ -192,10 +192,15 @@ impl GameState {
                 (n > 0).then(|| (p.id.clone(), n))
             })
             .collect();
+        // Drinking moves no piece, so one index serves them all.
+        let held = !due.is_empty() && self.hold_index();
         for (id, n) in due {
             if self.drink(data, &id, n) {
                 self.logistics.water.drunk.insert(id);
             }
+        }
+        if held {
+            self.drop_index();
         }
     }
 

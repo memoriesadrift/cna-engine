@@ -186,6 +186,7 @@ impl GameState {
             self.check_water_to_move(data, pieces)?;
         }
         let _indexed = self.index_hexes();
+        self.remember_zocs();
         let mover = self.mover(data, pieces, purpose);
         let (start_in_zoc, start_flagged) = match self.start(
             data,

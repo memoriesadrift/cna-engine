@@ -17,7 +17,10 @@ use crate::state::{GameState, Pending};
 use cna_data::map::HexId;
 use cna_data::scenario::Side;
 use cna_rules::supply::Role;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The ammunition an attacker's assignments put by, by target.
+type Reserved = BTreeMap<HexId, Vec<crate::ammo::AmmoPayment>>;
 
 impl GameState {
     /// Whether a piece of `side` on the map stands next to an enemy piece.
@@ -230,10 +233,78 @@ impl GameState {
             }
             None => return Err(Illegal::new("11.0", "nobody is waiting to answer")),
         }
+        // Judging a plot moves no piece, and asks much about who stands
+        // where.
+        let held = self.hold_index();
+        let sealed = self.seal_plot(data, player, order);
+        if held {
+            self.drop_index();
+        }
+        sealed?;
+        let mut events = vec![Event::Sealed { side: player, step }];
+        let left: Vec<Side> = waiting[1..].to_vec();
+        if !left.is_empty() {
+            self.pending = Some(Pending::Sealed {
+                step,
+                waiting: left,
+            });
+            return Ok(events);
+        }
+        self.pending = None;
+        self.reveal(data, step, &mut events);
+        Ok(events)
+    }
+
+    /// Whether [`GameState::apply`] would take `order` as `player`'s
+    /// answer to the sealed step now open, with the refusal it would give
+    /// if not. Nothing is copied or changed, so a plot may be built up by
+    /// asking.
+    pub fn would_seal(&self, data: &Data, player: Side, order: &Order) -> Result<(), Illegal> {
+        let waiting = match &self.pending {
+            Some(Pending::Sealed { step, waiting }) if step.matches(order) => waiting,
+            _ => return Err(Illegal::new("11.0", "no sealed combat step is pending")),
+        };
+        if waiting.first() != Some(&player) || self.over.is_some() {
+            return Err(Illegal::new("11.0", "not yours to answer"));
+        }
+        self.release_check(data, player, order)?;
+        let _indexed = self.index_hexes();
+        self.check_plot(data, player, order).map(|_| ())
+    }
+
+    /// Judges `player`'s answer to the open step and keeps it.
+    fn seal_plot(&mut self, data: &Data, player: Side, order: &Order) -> Result<(), Illegal> {
+        let reserved = self.check_plot(data, player, order)?;
+        match order {
+            Order::GunPositions { forward } => {
+                self.combat.forward.extend(forward.iter().cloned());
+            }
+            Order::Barrage { fires } => {
+                self.combat.plots.insert(player, fires.clone());
+            }
+            Order::AssignForces { assignments } => {
+                if let Some(reserved) = reserved {
+                    self.combat.reserved = reserved;
+                }
+                self.combat.assignments.insert(player, assignments.clone());
+            }
+            _ => unreachable!("matched by the caller"),
+        }
+        Ok(())
+    }
+
+    /// The refusals of `player`'s answer to the open step, and, for an
+    /// attacker's assignments, what is put by to pay for them.
+    fn check_plot(
+        &self,
+        data: &Data,
+        player: Side,
+        order: &Order,
+    ) -> Result<Option<Reserved>, Illegal> {
+        let mut reserved = None;
         match order {
             Order::GunPositions { forward } => {
                 self.check_gun_positions(data, player, forward)?;
-                self.combat.forward.extend(forward.iter().cloned());
             }
             Order::Barrage { fires } => {
                 self.check_barrage(data, player, fires)?;
@@ -253,7 +324,6 @@ impl GameState {
                     .map(|f| (f.piece.clone(), Action::Barrage, f.points))
                     .collect();
                 self.check_volley(data, &plotted)?;
-                self.combat.plots.insert(player, fires.clone());
             }
             Order::AssignForces { assignments } => {
                 self.check_assignments(data, player, assignments)?;
@@ -272,7 +342,7 @@ impl GameState {
                 // The attacker must be able to pay for what it commits
                 // to assault (32.21); defenders fight regardless.
                 if self.phasing() == Some(player) && self.modules.land_combat {
-                    self.combat.reserved = self.reserve_assaults(data, assignments)?;
+                    reserved = Some(self.reserve_assaults(data, assignments)?);
                 } else if self.phasing() == Some(player) {
                     let attackers: Vec<PieceId> = assignments
                         .iter()
@@ -282,22 +352,10 @@ impl GameState {
                     self.plan_ammo(data, &attackers, Role::Assault, true)
                         .refuse()?;
                 }
-                self.combat.assignments.insert(player, assignments.clone());
             }
             _ => unreachable!("matched by the caller"),
         }
-        let mut events = vec![Event::Sealed { side: player, step }];
-        let left: Vec<Side> = waiting[1..].to_vec();
-        if !left.is_empty() {
-            self.pending = Some(Pending::Sealed {
-                step,
-                waiting: left,
-            });
-            return Ok(events);
-        }
-        self.pending = None;
-        self.reveal(data, step, &mut events);
-        Ok(events)
+        Ok(reserved)
     }
 
     /// Both answers are in: show them, resolve the step, open the next.

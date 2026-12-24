@@ -176,6 +176,9 @@ impl GameState {
     /// the ground there captured. A major city shelters it (E-042).
     pub(super) fn air_sgsus_react(&mut self, data: &Data, events: &mut Vec<Event>) {
         let ids: Vec<String> = self.air_ref().sgsus.keys().cloned().collect();
+        // Where each side's combat units stand, asked once: no piece
+        // moves here.
+        let mut combatants: BTreeMap<Side, BTreeSet<HexId>> = BTreeMap::new();
         for id in ids {
             let g = &self.air_ref().sgsus[&id];
             let (side, moved) = (g.side, g.moved);
@@ -189,19 +192,20 @@ impl GameState {
             {
                 continue;
             }
-            let enemy: BTreeSet<HexId> = self
-                .pieces
-                .values()
-                .filter(|p| p.side != side && self.is_combatant(p))
-                .filter_map(|p| p.hex().cloned())
-                .collect();
+            let enemy = &*combatants.entry(side.other()).or_insert_with(|| {
+                self.pieces
+                    .values()
+                    .filter(|p| p.side != side && self.is_combatant(p))
+                    .filter_map(|p| p.hex().cloned())
+                    .collect()
+            });
             let threatened = |h: &HexId| {
                 enemy.contains(h) || data.map.neighbours(h).iter().any(|n| enemy.contains(n))
             };
             let guarded = self
-                .pieces
-                .values()
-                .any(|p| p.side == side && self.is_combatant(p) && p.hex() == Some(&at));
+                .pieces_at(&at)
+                .into_iter()
+                .any(|p| p.side == side && self.is_combatant(p));
             if guarded || !threatened(&at) {
                 continue;
             }

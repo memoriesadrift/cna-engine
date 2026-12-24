@@ -97,6 +97,10 @@ impl GameState {
         if !Self::holds_supply(p) || self.pouch_capacity(data, p) == 0 {
             return false;
         }
+        // Its own pouches are one of the sources, and the quickest to ask.
+        if self.has(id, &Source::Own, Supply::Ammo) > 0 {
+            return false;
+        }
         self.sources(data, id, Supply::Ammo)
             .iter()
             .all(|s| self.has(id, s, Supply::Ammo) == 0)

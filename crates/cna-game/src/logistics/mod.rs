@@ -388,6 +388,15 @@ impl GameState {
 
     /// The dumps of `side` standing at `at`, by id.
     pub(crate) fn dumps_at(&self, side: Side, at: &Location) -> Vec<PieceId> {
+        if let Location::Hex(hex) = at
+            && let Some(here) = self.indexed_at(hex)
+        {
+            return here
+                .into_iter()
+                .filter(|p| p.side == side && self.logistics.dumps.contains_key(&p.id))
+                .map(|p| p.id.clone())
+                .collect();
+        }
         self.logistics
             .dumps
             .keys()
@@ -404,6 +413,23 @@ impl GameState {
     /// by id. A convoy's load is not usable until off-loaded (49.16,
     /// 50.15).
     pub(crate) fn carriers_at(&self, side: Side, at: &Location, what: Supply) -> Vec<PieceId> {
+        if let Location::Hex(hex) = at
+            && let Some(here) = self.indexed_at(hex)
+        {
+            return here
+                .into_iter()
+                .filter(|p| {
+                    p.side == side
+                        && Self::holds_supply(p)
+                        && self
+                            .logistics
+                            .lots
+                            .get(&p.id)
+                            .is_some_and(|l| l.cargo.get(what) > 0)
+                })
+                .map(|p| p.id.clone())
+                .collect();
+        }
         self.logistics
             .lots
             .iter()
@@ -600,6 +626,8 @@ impl GameState {
             .is_some_and(|r| r.unit_type.contains("Recce"));
         self.vehicle_rate(data, p) > 0
             && (recce || self.parts(data, p).iter().any(|x| x.armoured()))
+            // Its own tanks are one of the sources.
+            && self.has(id, &Source::Own, Supply::Fuel) == 0
             && self
                 .sources(data, id, Supply::Fuel)
                 .iter()

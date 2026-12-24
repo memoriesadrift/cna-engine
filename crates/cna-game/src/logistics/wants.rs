@@ -41,8 +41,8 @@ impl GameState {
         let mut want = Stock::default();
         let mut have = Stock::default();
         let mut units = false;
-        for p in self.pieces.values() {
-            if p.side != side || p.location != at || !Self::holds_supply(p) {
+        for p in self.pieces_at(hex) {
+            if p.side != side || !Self::holds_supply(p) {
                 continue;
             }
             units = true;

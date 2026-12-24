@@ -365,6 +365,7 @@ impl GameState {
             return out;
         }
         let air = self.air_ref();
+        let _indexed = self.index_hexes();
         for (id, facility) in air.facilities.iter().filter(|(_, f)| f.side == side) {
             let crews = air.sgsus.values().filter(|g| g.facility == *id).count() as u32;
             if crews == 0 || self.air_unlimited(data, side, &facility.at) {

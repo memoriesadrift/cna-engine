@@ -572,12 +572,14 @@ impl GameState {
             .iter()
             .filter_map(|(id, f)| Some((id.clone(), f.side, f.at.hex()?.clone())))
             .collect();
+        // Crews and aircraft move here, pieces do not.
+        let held = self.hold_index();
         self.air_sgsus_react(data, events);
         for (id, side, hex) in at_hex {
             let units = |s: Side| {
-                self.pieces
-                    .values()
-                    .any(|p| p.side == s && self.is_combatant(p) && p.hex() == Some(&hex))
+                self.pieces_at(&hex)
+                    .into_iter()
+                    .any(|p| p.side == s && self.is_combatant(p))
             };
             if units(side) {
                 continue;
@@ -586,9 +588,10 @@ impl GameState {
                 self.air_overrun(&id, side, events);
                 continue;
             }
-            let near: BTreeSet<HexId> = data.map.neighbours(&hex).into_iter().collect();
-            let threatened = self.pieces.values().any(|p| {
-                p.side != side && self.is_combatant(p) && p.hex().is_some_and(|h| near.contains(h))
+            let threatened = data.map.neighbours(&hex).iter().any(|near| {
+                self.pieces_at(near)
+                    .into_iter()
+                    .any(|p| p.side != side && self.is_combatant(p))
             });
             let city = data
                 .map
@@ -597,6 +600,9 @@ impl GameState {
             if threatened && !city && !self.air_ref().scrambled_out.contains(&id) {
                 self.air_emergency_flight(data, &id, side, events);
             }
+        }
+        if held {
+            self.drop_index();
         }
     }
 
