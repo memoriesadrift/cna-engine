@@ -46,6 +46,21 @@ impl GameState {
     /// Placements the player chooses (a village in a region) are not
     /// resolved.
     pub fn repair_facilities(&self, data: &Data, side: Side) -> BTreeMap<HexId, FacilityKind> {
+        let mut out = self.listed_facilities(data, side);
+        // 24.8x: those built in play are temporary.
+        for hex in self
+            .works
+            .repair_facilities
+            .get(&side)
+            .into_iter()
+            .flatten()
+        {
+            out.entry(hex.clone()).or_insert(FacilityKind::Temporary);
+        }
+        out
+    }
+
+    fn listed_facilities(&self, data: &Data, side: Side) -> BTreeMap<HexId, FacilityKind> {
         let mut out: BTreeMap<HexId, FacilityKind> = BTreeMap::new();
         let mut add = |hex: &HexId, kind: FacilityKind| {
             let k = out.entry(hex.clone()).or_insert(kind);

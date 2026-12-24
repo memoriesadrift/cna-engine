@@ -160,6 +160,7 @@ impl GameState {
             match clock.phase {
                 Phase::InitiativeDeclaration => {
                     self.count_construction(data, events);
+                    self.count_works(data, events);
                     self.clear_blockship(data, events);
                     self.train(data, events);
                     self.train_replacements(events);
@@ -218,6 +219,7 @@ impl GameState {
                         || self.modules.logistics_game
                         || self.modules.construction
                         || self.modules.production
+                        || self.modules.works_in_play
                         || !self.repaired.is_empty() =>
                 {
                     events.push(Event::PhaseStarted { clock });

@@ -334,6 +334,11 @@ pub struct Modules {
     /// repair rolls by nation (22.6, 22.7, 22.14).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tank_delivery: bool,
+    /// Roads, railway, pipeline, air and repair facilities built in play
+    /// and paid for in a logistics game, and barrage of roads and
+    /// railways (24.5–24.8, 36.x, 52.24, 12.53).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub works_in_play: bool,
     /// The Logistics Game (48.0): supply points held by units, trucks and
     /// dumps in place of §32's supply units. Never with
     /// `abstract_supply`, and not in [`Modules::ALL`]: it is unfinished.
@@ -394,6 +399,7 @@ impl Modules {
         training: true,
         voluntary_surrender: true,
         production: true,
+        works_in_play: true,
         tank_delivery: true,
         logistics_game: false,
         // Unfinished: a game opts in (`--air`).
@@ -582,6 +588,9 @@ pub struct GameState {
         deserialize_with = "repaired_by_hex"
     )]
     pub repaired: Repaired,
+    /// What play has built and broken (24.5x–24.8x).
+    #[serde(default, skip_serializing_if = "crate::works::Works::is_empty")]
+    pub works: crate::works::Works,
     /// The repair squadrons (22.6, 22.7).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub squadrons: Vec<crate::squadrons::Squadron>,
@@ -862,6 +871,7 @@ impl GameState {
             destroyed_rolled: BTreeSet::new(),
             repaired: BTreeMap::new(),
             production: Default::default(),
+            works: Default::default(),
             squadrons: if modules.tank_delivery {
                 crate::squadrons::set_up(data)
             } else {
@@ -1215,6 +1225,14 @@ impl GameState {
             (None, Order::SquadronRepair { squadron, weapon }) => {
                 self.squadron_repair(data, player, *squadron, weapon)
             }
+            (
+                None,
+                Order::StartWork {
+                    work,
+                    hex,
+                    builders,
+                },
+            ) => self.start_work(data, player, *work, hex, builders),
             (Some(Pending::DeclareZoc { .. }), Order::DeclareZoc { exerting }) => {
                 self.declare_zoc(data, player, exerting)
             }
@@ -1426,6 +1444,9 @@ impl GameState {
             }
             (None, Order::RaidDump { piece, target }) => {
                 self.raid_dump(data, player, piece, target)
+            }
+            (None, Order::Raid { piece, hex, target }) => {
+                self.raid(data, player, piece, hex, *target)
             }
             (None, Order::TrySpot { piece }) => self.try_spot(data, player, piece),
             (None, Order::Surrender { hex, into, destroy }) => {

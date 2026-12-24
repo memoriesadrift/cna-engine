@@ -1083,6 +1083,43 @@ pub enum Event {
         hex: HexId,
         returns: u8,
     },
+    /// A raider's roll against a pipeline, field or convoy (27.91).
+    TargetRaided {
+        side: Side,
+        piece: PieceId,
+        hex: HexId,
+        target: crate::raids::RaidKind,
+        roll: u8,
+        hit: bool,
+    },
+    WorkBegun {
+        side: Side,
+        work: crate::works::Work,
+        hex: HexId,
+    },
+    /// Built, or lost because its builders left (24.11).
+    WorkEnded {
+        side: Side,
+        work: crate::works::Work,
+        hex: HexId,
+        built: bool,
+    },
+    /// What construction spent in a logistics game (24.12).
+    WorksSupplied {
+        side: Side,
+        hex: HexId,
+        stock: crate::logistics::Stock,
+    },
+    /// A barrage's roll against a road or railway (12.53).
+    LineShelled {
+        side: Side,
+        firers: Vec<PieceId>,
+        hex: HexId,
+        rail: bool,
+        points: u32,
+        reading: u8,
+        cut: bool,
+    },
     /// The scenario's last OpStage is over (60.22): each side's level
     /// and what was checked (60.8).
     GameOver {

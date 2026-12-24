@@ -25,6 +25,8 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Facility {
     Fort(HexId),
+    /// A road (false) or railway hex (12.51).
+    Line(HexId, bool),
     Dump(PieceId),
     Ship(PieceId),
 }
@@ -46,12 +48,29 @@ impl StageRecord {
     }
 }
 
+/// The name a barrage gives the road or railway of `hex` (12.51).
+pub fn line_target(hex: &HexId, rail: bool) -> PieceId {
+    PieceId::from(format!("{}:{hex}", if rail { "rail" } else { "road" }))
+}
+
 /// The name a barrage gives the fortification of `hex`.
 pub fn fort_target(hex: &HexId) -> PieceId {
     PieceId::from(format!("fort:{hex}"))
 }
 
 impl GameState {
+    fn has_line(&self, data: &Data, hex: &HexId, rail: bool) -> bool {
+        let feature = if rail {
+            cna_data::map::HexsideFeature::Railroad
+        } else {
+            cna_data::map::HexsideFeature::Road
+        };
+        data.map
+            .neighbours(hex)
+            .iter()
+            .any(|n| self.hexside(data, hex, n).is_some_and(|hs| hs.has(feature)))
+    }
+
     /// What `target` names besides a unit, for a barrage by `side`.
     pub(crate) fn facility(&self, side: Side, target: &PieceId) -> Option<Facility> {
         if !self.modules.bombardment {
@@ -59,6 +78,13 @@ impl GameState {
         }
         if let Some(hex) = target.as_str().strip_prefix("fort:") {
             return HexId::parse(hex).ok().map(Facility::Fort);
+        }
+        if self.modules.works_in_play {
+            for (prefix, rail) in [("road:", false), ("rail:", true)] {
+                if let Some(hex) = target.as_str().strip_prefix(prefix) {
+                    return HexId::parse(hex).ok().map(|h| Facility::Line(h, rail));
+                }
+            }
         }
         let p = self.pieces.get(target).filter(|p| p.side != side)?;
         match p.kind {
@@ -94,6 +120,7 @@ impl GameState {
     fn facility_hex(&self, facility: &Facility) -> Option<HexId> {
         match facility {
             Facility::Fort(hex) => Some(hex.clone()),
+            Facility::Line(hex, _) => Some(hex.clone()),
             Facility::Dump(id) | Facility::Ship(id) => self.pieces.get(id)?.hex().cloned(),
         }
     }
@@ -115,6 +142,17 @@ impl GameState {
                 return Err(Illegal::new("12.51", format!("{hex} has no fortification")));
             }
             if self.holder(hex) == Some(player) {
+                return Err(Illegal::new("12.51", format!("{hex} is your own")));
+            }
+        }
+        if let Facility::Line(hex, rail) = facility {
+            if !self.has_line(data, hex, *rail) {
+                return Err(Illegal::new(
+                    "12.51",
+                    format!("{hex} has no such line to cut"),
+                ));
+            }
+            if self.friendly_combat_in(hex, player, &[]) {
                 return Err(Illegal::new("12.51", format!("{hex} is your own")));
             }
         }
@@ -176,7 +214,12 @@ impl GameState {
             .values()
             .filter(|p| p.side != player && p.hex().is_some_and(|h| near.contains(h)))
             .map(|p| p.id.clone());
+        let lines: Vec<PieceId> = near
+            .iter()
+            .flat_map(|h| [line_target(h, false), line_target(h, true)])
+            .collect();
         forts
+            .chain(lines)
             .chain(pieces)
             .filter(|t| {
                 self.facility(player, t)
@@ -260,6 +303,28 @@ impl GameState {
                         reading,
                         level,
                         reduced,
+                    });
+                }
+                // 12.53: actual points, the barrage column.
+                Facility::Line(hex, rail) => {
+                    let points = actual(pool.mobile + pool.emplaced) + pool.ships;
+                    let table = if rail {
+                        &data.rail_bombardment
+                    } else {
+                        &data.road_bombardment
+                    };
+                    let cut = table.by_barrage(points, reading) == Some(1);
+                    if cut {
+                        self.cut_line(&hex, rail);
+                    }
+                    events.push(Event::LineShelled {
+                        side,
+                        firers: pool.firers,
+                        hex,
+                        rail,
+                        points,
+                        reading,
+                        cut,
                     });
                 }
                 // 12.54: raw points, the bombload column.

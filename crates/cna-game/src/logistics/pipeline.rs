@@ -51,11 +51,24 @@ impl GameState {
             // 52.22: every working railroad hex is Commonwealth pipeline.
             None => side == Side::Cw && self.railway(data).contains(hex),
         };
-        rail || side == Side::Cw
-            && laid(data)
-                .iter()
-                .take_while(|h| !self.logistics.pipeline_destroyed.contains(*h))
-                .any(|h| h == hex)
+        rail || self.laid_pipeline(data, side).contains(hex)
+            || self.built_pipeline(data, side).contains(hex)
+    }
+
+    /// The working run of the scenario's laid pipeline.
+    pub(crate) fn laid_pipeline(&self, data: &Data, side: Side) -> Vec<HexId> {
+        if side != Side::Cw {
+            return Vec::new();
+        }
+        laid(data)
+            .into_iter()
+            .take_while(|h| !self.logistics.pipeline_destroyed.contains(h))
+            .collect()
+    }
+
+    /// Every hex the scenario lays.
+    pub(crate) fn laid_hexes(&self, data: &Data) -> Vec<HexId> {
+        laid(data)
     }
 
     /// Whether a run of working railroad joins `to` to one of `sources`.
@@ -86,6 +99,18 @@ impl GameState {
     pub(crate) fn cut_pipelines(&mut self, data: &Data) {
         if !self.modules.logistics_game {
             return;
+        }
+        // Built pipeline falls to the other side's units (52.25).
+        for (side, hexes) in &self.works.pipeline {
+            for hex in hexes {
+                if self
+                    .pieces
+                    .values()
+                    .any(|p| p.side != *side && p.kind == PieceKind::Combat && p.hex() == Some(hex))
+                {
+                    self.logistics.pipeline_destroyed.insert(hex.clone());
+                }
+            }
         }
         for hex in laid(data) {
             let stood_on = self.pieces.values().any(|p| {

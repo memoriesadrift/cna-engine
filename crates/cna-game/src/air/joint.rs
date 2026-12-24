@@ -720,3 +720,49 @@ impl GameState {
             .collect()
     }
 }
+
+impl GameState {
+    /// What `side`'s dumps and first-line trucks in `hex` hold of `what`,
+    /// for construction (24.12).
+    pub(crate) fn air_holders_held(&self, side: Side, hex: &HexId, what: Supply) -> u32 {
+        self.air_holders(side, hex, what)
+            .iter()
+            .map(|s| match s {
+                Source::Dump(d) => self.logistics.dumps.get(d).map_or(0, |x| x.get(what)),
+                Source::Trucks(u) => self.logistics.lots.get(u).map_or(0, |l| l.cargo.get(what)),
+                Source::Base | Source::Own => 0,
+            })
+            .fold(0, u32::saturating_add)
+    }
+
+    /// Spends `n` of them, which [`Self::air_holders_held`] has said are
+    /// there.
+    pub(crate) fn spend_hex_supply(
+        &mut self,
+        data: &Data,
+        side: Side,
+        hex: &HexId,
+        what: Supply,
+        n: u32,
+    ) {
+        let _ = data;
+        let mut left = n;
+        for source in self.air_holders(side, hex, what) {
+            let held = match &source {
+                Source::Dump(d) => self.logistics.dumps.get_mut(d).map(|x| x.get_mut(what)),
+                Source::Trucks(u) => self
+                    .logistics
+                    .lots
+                    .get_mut(u)
+                    .map(|l| l.cargo.get_mut(what)),
+                Source::Base | Source::Own => None,
+            };
+            let Some(held) = held else { continue };
+            let take = left.min(*held);
+            *held -= take;
+            left -= take;
+        }
+        debug_assert_eq!(left, 0, "spent more than {hex} holds");
+        *self.ledger_mut(side).spent.get_mut(what) += n - left;
+    }
+}

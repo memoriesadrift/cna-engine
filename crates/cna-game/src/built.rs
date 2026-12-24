@@ -87,7 +87,49 @@ impl GameState {
         b: &HexId,
     ) -> Option<Cow<'a, Hexside>> {
         let hs = self.built_hexside(data, a, b)?;
+        let hs = self.works_hexside(a, b, hs);
         Some(self.air_cut(a, b, hs))
+    }
+
+    /// The hexside with what play has built and cut (24.5x, 24.6x,
+    /// 12.53).
+    fn works_hexside<'a>(
+        &self,
+        a: &HexId,
+        b: &HexId,
+        mut hs: Cow<'a, Hexside>,
+    ) -> Cow<'a, Hexside> {
+        let w = &self.works;
+        // A road hex is one with a road, or one built in play.
+        if hs.has(HexsideFeature::UnfinishedRoad) && (w.roads.contains(a) || w.roads.contains(b)) {
+            for f in &mut hs.to_mut().features {
+                if *f == HexsideFeature::UnfinishedRoad {
+                    *f = HexsideFeature::Road;
+                }
+            }
+        }
+        if hs.has(HexsideFeature::UnfinishedRailroad)
+            && (w.railway.contains(a) || w.railway.contains(b))
+        {
+            for f in &mut hs.to_mut().features {
+                if *f == HexsideFeature::UnfinishedRailroad {
+                    *f = HexsideFeature::Railroad;
+                }
+            }
+        }
+        if (w.roads_cut.contains(a) || w.roads_cut.contains(b)) && hs.has(HexsideFeature::Road) {
+            for f in &mut hs.to_mut().features {
+                if *f == HexsideFeature::Road {
+                    *f = HexsideFeature::Track;
+                }
+            }
+        }
+        if (w.rail_cut.contains(a) || w.rail_cut.contains(b)) && hs.has(HexsideFeature::Railroad) {
+            hs.to_mut()
+                .features
+                .retain(|f| *f != HexsideFeature::Railroad);
+        }
+        hs
     }
 
     /// The hexside as built, before anything is bombed out.

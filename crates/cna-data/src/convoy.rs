@@ -136,6 +136,11 @@ impl BombardmentGroup {
         Self::load_group(src, "fortification")
     }
 
+    /// The road and the railroad rows (12.53).
+    pub fn load_line(src: &dyn crate::source::Source, rail: bool) -> Result<Self> {
+        Self::load_group(src, if rail { "railroad" } else { "road" })
+    }
+
     fn load_group(src: &dyn crate::source::Source, id: &str) -> Result<Self> {
         let file: BombardmentFile =
             serde_json::from_value(crate::errata::load_table(src, "air-bombardment")?)?;
@@ -150,7 +155,7 @@ impl BombardmentGroup {
             .map(|r| {
                 let n = match r.result.as_str() {
                     Some("no-effect") => Some(0),
-                    Some("reduced") => Some(1),
+                    Some("reduced" | "destroyed") => Some(1),
                     _ => r.result.as_u64(),
                 }
                 .with_context(|| format!("a {id} result is a number"))?;

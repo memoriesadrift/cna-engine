@@ -217,10 +217,7 @@ impl GameState {
     ) -> Result<(), Illegal> {
         let rail = item == Item::RepairRailway;
         let case = if rail { "24.61" } else { "24.53" };
-        let cut = self
-            .air
-            .as_ref()
-            .is_some_and(|a| if rail { &a.rail_cut } else { &a.roads_cut }.contains(hex));
+        let cut = self.line_is_cut(hex, rail);
         if !cut {
             return Err(Illegal::new(case, format!("{hex} needs no rebuilding")));
         }
@@ -274,15 +271,10 @@ impl GameState {
                 .collect();
             hexes.extend(near);
         }
-        let air = self.air_mut();
-        let cut = if item == Item::RepairRailway {
-            &mut air.rail_cut
-        } else {
-            &mut air.roads_cut
-        };
+        let rail = item == Item::RepairRailway;
         let mut left = 3;
         for h in hexes {
-            if left > 0 && cut.remove(&h) {
+            if left > 0 && self.mend_line(&h, rail) {
                 left -= 1;
             }
         }

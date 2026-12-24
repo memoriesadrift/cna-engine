@@ -111,6 +111,13 @@ impl GameState {
     /// map's unfinished railroad, built by then), else from Mersa Matruh
     /// (60.7), as games before the module play.
     pub(crate) fn railway(&self, data: &Data) -> Vec<HexId> {
+        // 24.67: the line grows westward from its head.
+        let mut line: Vec<HexId> = self.works.railway.iter().rev().cloned().collect();
+        line.extend(self.old_railway(data));
+        line
+    }
+
+    fn old_railway(&self, data: &Data) -> Vec<HexId> {
         if self.modules.roads_built
             && let Some(line) = self.built_railway(data)
         {

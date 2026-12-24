@@ -182,6 +182,7 @@ const STATE_FILTERS: &[&str] = &[
     "repaired",
     "production",
     "squadrons",
+    "works",
     "pending_motorisation",
     "motorisation_to_place",
     "works_to_place",
@@ -335,6 +336,22 @@ pub fn view_for(
     if !voluntary.is_empty() {
         obj.insert("voluntary_options".into(), json!(voluntary));
     }
+    let raids = viewer
+        .map(|side| state.raid_options(data, side))
+        .unwrap_or_default();
+    if !raids.is_empty() {
+        let rows: Vec<Value> = raids
+            .iter()
+            .map(|(p, hex, target)| json!({"piece": p, "hex": hex, "target": target}))
+            .collect();
+        obj.insert("raid_options".into(), json!(rows));
+    }
+    let building = viewer
+        .map(|side| state.building_options(data, side))
+        .unwrap_or_default();
+    if !building.is_empty() {
+        obj.insert("building_options".into(), json!(building));
+    }
     let squadron_moves = viewer
         .map(|side| state.squadron_moves(data, side))
         .unwrap_or_default();
@@ -470,6 +487,15 @@ pub fn view_for(
             .and_then(Value::as_str)
             .is_some_and(|s| names.iter().any(|n| n == s))
     };
+    // Work under way is its builder's alone; what is built is on the
+    // board.
+    if let Some(m) = v
+        .get_mut("works")
+        .and_then(|w| w.get_mut("projects"))
+        .and_then(Value::as_object_mut)
+    {
+        m.retain(|_, p| !p.as_object().is_some_and(&side_is_enemy));
+    }
     // A squadron's counter shows where it is, not what it holds.
     if let Some(list) = v.get_mut("squadrons").and_then(Value::as_array_mut) {
         for s in list.iter_mut().filter_map(Value::as_object_mut) {

@@ -166,7 +166,12 @@ impl GameState {
                 self.repair_site(data, player, item, hex, builders)?
             }
         }
-        let mut events = Vec::new();
+        // 24.12: what the chart asks is spent as work begins.
+        let cost = self.build_cost(data, player, item, hex, builders);
+        let mut events: Vec<Event> = self
+            .pay_works(data, player, hex, cost)?
+            .into_iter()
+            .collect();
         self.projects.insert(
             hex.clone(),
             Project {
@@ -177,16 +182,44 @@ impl GameState {
                 halted: false,
             },
         );
-        events.insert(
-            0,
-            Event::ConstructionBegun {
-                side: player,
-                item,
-                hex: hex.clone(),
-                builders: builders.to_vec(),
-            },
-        );
+        events.push(Event::ConstructionBegun {
+            side: player,
+            item,
+            hex: hex.clone(),
+            builders: builders.to_vec(),
+        });
         Ok(events)
+    }
+
+    /// The Construction Chart's supplies for the items built here
+    /// (24.17).
+    fn build_cost(
+        &self,
+        data: &Data,
+        player: Side,
+        item: Item,
+        hex: &HexId,
+        builders: &[PieceId],
+    ) -> crate::logistics::Stock {
+        let mut cost = crate::logistics::Stock::default();
+        match item {
+            Item::Fortification => cost.stores = 30,
+            Item::RealMinefield => (cost.ammo, cost.stores) = (15, 15),
+            Item::DummyMinefield => cost.stores = 3,
+            Item::ClearMinefield => {}
+            Item::RepairRoad => {
+                let many = builders.iter().any(|id| {
+                    self.pieces
+                        .get(id)
+                        .is_some_and(|p| self.engineer_capable(data, p))
+                });
+                cost.stores = 2 * self.cut_reach(data, player, hex, false, many);
+            }
+            Item::RepairRailway => {
+                cost.stores = self.cut_reach(data, player, hex, true, true);
+            }
+        }
+        cost
     }
 
     /// Where and with whom a fortification level may be begun (24.4x).

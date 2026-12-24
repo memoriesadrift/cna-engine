@@ -187,6 +187,7 @@ pub fn events_for(
                     | Event::RommelRaided { .. }
                     | Event::RaiderFormed { .. }
                     | Event::DumpRaided { .. }
+                    | Event::TargetRaided { .. }
                     | Event::SpotTried { .. }
                     | Event::Air(crate::air::AirEvent::Raided { .. })
             );
@@ -376,6 +377,9 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         | E::SquadronReserve { side, .. }
         | E::SquadronRepaired { side, .. }
         | E::SquadronEliminated { side, .. }
+        |         E::WorkBegun { side, .. }
+        | E::WorkEnded { side, .. }
+        | E::WorksSupplied { side, .. }
         |         E::ReplacementsPlanned { side, .. }
         | E::ReplacementsArrived { side, .. }
         | E::ReplacementsTrained { side, .. }
@@ -401,7 +405,9 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         E::DumpCaptured { piece, .. } => Reduced(of(piece), &["lost"]),
         // The fire is seen; which units made it and what a dump held are
         // not.
-        E::FortificationBombarded { side, .. } | E::DumpBombarded { side, .. } => {
+        E::FortificationBombarded { side, .. }
+        | E::DumpBombarded { side, .. }
+        | E::LineShelled { side, .. } => {
             Reduced(Some(*side), &["firers"])
         }
         E::ShipShelled { side, .. } => Reduced(Some(*side), &["firers"]),
@@ -483,6 +489,7 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         // 27.56 reveals a dump's type and the raid its dice and survival;
         // what a real unit held (its losses are 10 % of it) and the
         // guards' raw strength (a function of TOE, 3.61) stay its owner's.
+        E::TargetRaided { side, .. } => Reduced(Some(*side), &[]),
         E::DumpRaided { target, .. } => {
             Reduced(of(target), &["ammo_lost", "fuel_lost", "guard_strength"])
         }

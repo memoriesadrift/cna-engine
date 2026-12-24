@@ -389,6 +389,13 @@ pub enum Order {
     /// Repair phase: a squadron tries the destroyed tanks in its hex
     /// (22.62).
     SquadronRepair { squadron: u8, weapon: String },
+    /// Phase C: `builders` in `hex` begin a road, railway, pipeline, air
+    /// or repair facility (24.5x–24.8x, 36.x, 52.24).
+    StartWork {
+        work: crate::works::Work,
+        hex: HexId,
+        builders: Vec<PieceId>,
+    },
     /// Phase C: `builders` in `hex` begin building `item` (24.1x).
     Build {
         item: crate::construction::Item,
@@ -431,6 +438,13 @@ pub enum Order {
     /// hex of enemy supply unit `target` (its alias, to the raider's
     /// side), spends 5 CP to raid it as a supply dump (27.55, R-149).
     RaidDump { piece: PieceId, target: PieceId },
+    /// A raider in its movement segment raids the pipeline, air facility
+    /// or truck convoy in or next to its hex (27.91).
+    Raid {
+        piece: PieceId,
+        hex: HexId,
+        target: crate::raids::RaidKind,
+    },
     /// The phasing player's movement segment: combat unit `piece`, told
     /// of an enemy raider in the hex it entered and still there, spends
     /// 1 CP to try to spot it (27.42–27.44).
