@@ -82,9 +82,8 @@ impl GameState {
         let have = self.by_it(id);
         let base = self.is_base(data, p.side, &p.location);
         let stores = self.rations_of(data, p).0 * test.stores_turns;
-        let water = (self.foot_water(data, p) + self.wheel_water(data, p))
-            * STAGES
-            * test.water_turns;
+        let water =
+            (self.foot_water(data, p) + self.wheel_water(data, p)) * STAGES * test.water_turns;
         let (_, fire) = self.capacity_of(data, id);
         let fuel = self.fuel_per_block(data, p) * test.cp.div_ceil(5);
         base || (have.get(Supply::Ammo) >= fire * test.fires

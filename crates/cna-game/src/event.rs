@@ -663,7 +663,10 @@ pub enum Event {
         reading: u8,
         percent: u32,
         lost: crate::logistics::Stock,
-        #[serde(default, skip_serializing_if = "crate::logistics::TruckPoints::is_empty")]
+        #[serde(
+            default,
+            skip_serializing_if = "crate::logistics::TruckPoints::is_empty"
+        )]
         trucks_lost: crate::logistics::TruckPoints,
     },
     /// Logistics Game: truck points planned to sail in Game-Turn `turn`

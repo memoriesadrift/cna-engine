@@ -14,11 +14,11 @@
 
 use crate::data::Data;
 use crate::event::Event;
+use crate::logistics::TruckPoints;
 use crate::piece::Location;
+use crate::piece::PieceId;
 use crate::setup;
 use crate::state::GameState;
-use crate::logistics::TruckPoints;
-use crate::piece::PieceId;
 use cna_data::oa::{Arrival, UnitId};
 use cna_data::scenario::{Locator, OffMapBox, Side};
 use cna_data::schedule::Row;

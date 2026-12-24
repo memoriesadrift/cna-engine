@@ -184,8 +184,8 @@ impl GameState {
     fn moved_by(order: &Order) -> Option<Moved<'_>> {
         match order {
             Order::Move { pieces, path, .. }
-            | Order::React { pieces, path }
-            | Order::RetreatBeforeAssault { pieces, path } => {
+            | Order::React { pieces, path, .. }
+            | Order::RetreatBeforeAssault { pieces, path, .. } => {
                 Some((pieces.clone(), path, Vec::new()))
             }
             Order::Rail {
@@ -562,6 +562,7 @@ mod tests {
             let order = Order::RetreatBeforeAssault {
                 pieces: held.clone(),
                 path: r.path.clone(),
+                fuel_from: None,
             };
             s.clone().apply(&data, Side::Cw, order).unwrap();
         }

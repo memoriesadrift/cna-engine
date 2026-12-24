@@ -178,6 +178,7 @@ impl GameState {
     /// `Order::RetreatAndBlow`: a unit retreating before assault tries to
     /// blow the dump in its hex as it goes, at a third of its CPA and no
     /// more, and leaves whatever the result (54.14).
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn retreat_and_blow(
         &mut self,
         data: &Data,
@@ -186,6 +187,7 @@ impl GameState {
         path: &[cna_data::map::HexId],
         blower: &PieceId,
         dump: &PieceId,
+        fuel_from: Option<&PieceId>,
     ) -> Result<Vec<Event>, Illegal> {
         let case = "54.14";
         if !self.modules.logistics_game {
@@ -198,7 +200,7 @@ impl GameState {
         let mut trial = self.clone();
         let mut events = trial.blow(data, player, blower, dump, 0)?;
         let left = trial.pieces[dump].location.clone();
-        events.extend(trial.retreat_before_assault(data, player, pieces, path)?);
+        events.extend(trial.retreat_before_assault(data, player, pieces, path, fuel_from)?);
         if trial.pieces[blower].location == left {
             return Err(Illegal::new(case, format!("{blower} must leave the hex")));
         }

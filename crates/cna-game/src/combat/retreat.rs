@@ -30,6 +30,7 @@ impl GameState {
         player: Side,
         pieces: &[PieceId],
         path: &[HexId],
+        fuel_from: Option<&PieceId>,
     ) -> Result<Vec<Event>, Illegal> {
         let pieces = &self.carried(pieces)?;
         let from = self.retreating_stack(player, pieces)?;
@@ -61,7 +62,7 @@ impl GameState {
             ));
         }
         // A land move: it pays its fuel, or is not made (32.22, R-120).
-        let payments = self.plan_fuel(data, pieces, total, None)?;
+        let payments = self.plan_fuel(data, pieces, total, fuel_from)?;
         let mut events = Vec::new();
         self.spend_fuel(data, total, payments, &mut events);
         if plan.break_off {
@@ -216,6 +217,7 @@ impl GameState {
         data: &Data,
         player: Side,
         path: Option<&[HexId]>,
+        fuel_from: Option<&PieceId>,
     ) -> Result<Vec<Event>, Illegal> {
         let Some(Pending::ForcedRetreat {
             side,
@@ -348,7 +350,7 @@ impl GameState {
                         .max()
                         .unwrap_or(Cp::ZERO);
                 }
-                Some((total, self.plan_fuel(data, &pieces, total, None)?))
+                Some((total, self.plan_fuel(data, &pieces, total, fuel_from)?))
             }
             None => None,
         };
@@ -506,6 +508,7 @@ mod tests {
         Order::RetreatBeforeAssault {
             pieces: pieces.iter().map(|p| pid(p)).collect(),
             path: path.iter().map(|h| hex(h)).collect(),
+            fuel_from: None,
         }
     }
 
@@ -759,6 +762,7 @@ mod tests {
     fn forced(path: &[&str]) -> Order {
         Order::Retreat {
             path: path.iter().map(|h| hex(h)).collect(),
+            fuel_from: None,
         }
     }
 

@@ -115,6 +115,7 @@ mod tests {
                             let order = Order::React {
                                 pieces: vec![id.clone()],
                                 path: r.path.clone(),
+                                fuel_from: None,
                             };
                             let mut trial = state.clone();
                             match trial.apply(data, side, order) {
@@ -162,6 +163,7 @@ mod tests {
                     if let Some(r) = pick(rng, &reaches) {
                         let order = Order::Retreat {
                             path: r.path.clone(),
+                            fuel_from: None,
                         };
                         let what = format!("a retreat to {} by {:?}", r.hex, r.path);
                         if try_order(data, state, side, order, &what, faults) {
@@ -181,6 +183,7 @@ mod tests {
                         let order = Order::RetreatBeforeAssault {
                             pieces: pieces.clone(),
                             path: r.path.clone(),
+                            fuel_from: None,
                         };
                         // Like a reaction's, this overlay quotes fuel
                         // nothing in range may pay (32.22), by design.

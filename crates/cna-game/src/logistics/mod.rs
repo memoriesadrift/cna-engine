@@ -11,11 +11,9 @@ mod pipeline;
 mod ports;
 #[cfg(test)]
 mod ports_tests;
+mod railway;
 #[cfg(test)]
 mod scenario_tests;
-#[cfg(test)]
-mod trucks_by_sea_tests;
-mod railway;
 mod setup;
 mod shipping;
 #[cfg(test)]
@@ -24,6 +22,8 @@ mod stores;
 #[cfg(test)]
 mod tests;
 mod trucks;
+#[cfg(test)]
+mod trucks_by_sea_tests;
 mod wants;
 mod water;
 mod wrecks;

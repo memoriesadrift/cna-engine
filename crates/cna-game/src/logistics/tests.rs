@@ -964,6 +964,7 @@ fn a_retreating_unit_may_blow_the_dump_it_leaves_54_14() {
                 path: to.path,
                 blower: unit.clone(),
                 dump: dump.clone(),
+                fuel_from: None,
             },
         )
         .unwrap();

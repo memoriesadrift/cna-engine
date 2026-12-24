@@ -98,7 +98,10 @@ fn a_pooled_block_is_shared_among_its_dumps_not_given_to_each_61_44() {
         water: 0,
     };
     for s in axis.iter().filter(|s| **s != tripoli) {
-        assert!(s.ammo <= 1250 && s.fuel <= 4800 && s.stores <= 475 && s.water <= 550, "{s:?}");
+        assert!(
+            s.ammo <= 1250 && s.fuel <= 4800 && s.stores <= 475 && s.water <= 550,
+            "{s:?}"
+        );
     }
 }
 
@@ -152,7 +155,10 @@ fn the_italian_first_line_trucks_go_to_italian_units_not_convoys_61_43() {
 fn the_suggested_plan_shares_a_ports_capacity_between_its_lanes_55_14() {
     let (data, mut state) = game("the-long-retreat");
     auto_place(&data, &mut state);
-    while !matches!(state.pending, Some(crate::state::Pending::ConvoyPlan { .. })) {
+    while !matches!(
+        state.pending,
+        Some(crate::state::Pending::ConvoyPlan { .. })
+    ) {
         let side = state.to_act().unwrap();
         state.apply(&data, side, crate::order::Order::Pass).unwrap();
     }
@@ -318,8 +324,7 @@ fn the_axis_traces_to_a_dump_supplied_from_tobruk_to_win_the_campaign_64_71() {
         state.axis_held_since = None;
         let mut events = Vec::new();
         for (gt, stage) in [(20, 1), (20, 2), (20, 3), (21, 1)] {
-            state.clock =
-                crate::clock::Clock::opening(cna_data::time::GameTime::new(gt, stage));
+            state.clock = crate::clock::Clock::opening(cna_data::time::GameTime::new(gt, stage));
             if state.end_by_automatic_win(&data, &mut events) {
                 return true;
             }
@@ -390,12 +395,7 @@ fn rommels_next_two_game_turns_of_convoys_are_planned_before_play_61_44() {
         pass_stage(&data, &mut state);
     }
     // Game-Turn 3's was planned already: only the fourth is now asked.
-    let asked = state
-        .logistics
-        .sea
-        .open
-        .keys()
-        .all(|t| *t == start + 3);
+    let asked = state.logistics.sea.open.keys().all(|t| *t == start + 3);
     assert!(asked, "{:?}", state.logistics.sea.open);
 }
 

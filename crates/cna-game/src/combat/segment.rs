@@ -137,7 +137,8 @@ impl GameState {
             }
             Segment::Barrage => {
                 // A ship may bombard a coast no land unit fights on (30.2x).
-                if (fighting && self.barrage_needed(data)) || self.ships_may_fire(data)
+                if (fighting && self.barrage_needed(data))
+                    || self.ships_may_fire(data)
                     || self.coastal_guns_may_fire(data)
                 {
                     self.number_targets(data);

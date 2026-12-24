@@ -168,6 +168,7 @@ mod tests {
                 Order::React {
                     pieces: vec![pid("unit:cw:4-rha")],
                     path: vec![hex("C3923")],
+                    fuel_from: None,
                 },
             )]
         };

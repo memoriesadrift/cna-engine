@@ -282,10 +282,7 @@ impl GameState {
                         self.stage_fire.coast.insert(id.clone());
                     }
                     let points = pool.mobile.div_ceil(2) + pool.emplaced;
-                    let damage = data
-                        .fleet_bombardment
-                        .percent(points, reading)
-                        .unwrap_or(0);
+                    let damage = data.fleet_bombardment.percent(points, reading).unwrap_or(0);
                     let sunk = self.damage_ship(data, &ship, damage);
                     events.push(Event::ShipShelled {
                         side,
@@ -387,10 +384,16 @@ mod tests {
                 .facility_targets(&data, Side::Cw, &gun)
                 .contains(&fort_target(&at))
         );
-        state.check_barrage(&data, Side::Cw, &fire(&fort_target(&at))).unwrap();
+        state
+            .check_barrage(&data, Side::Cw, &fire(&fort_target(&at)))
+            .unwrap();
         // With the module off there is no such target.
         state.modules.bombardment = false;
-        assert!(state.check_barrage(&data, Side::Cw, &fire(&fort_target(&at))).is_err());
+        assert!(
+            state
+                .check_barrage(&data, Side::Cw, &fire(&fort_target(&at)))
+                .is_err()
+        );
     }
 
     #[test]
@@ -432,7 +435,13 @@ mod tests {
             convoy.clone(),
             crate::setup::supply_piece(Side::Axis, PieceKind::Convoy, convoy.clone(), at, None),
         );
-        state.logistics.lots.entry(convoy.clone()).or_default().trucks.medium = 4;
+        state
+            .logistics
+            .lots
+            .entry(convoy.clone())
+            .or_default()
+            .trucks
+            .medium = 4;
         (state, dump, convoy)
     }
 
@@ -446,7 +455,9 @@ mod tests {
             state.check_barrage(&data, Side::Cw, &fire(&dump)).unwrap();
             let mut events = Vec::new();
             state.resolve_bombardment(&data, Side::Cw, &fire(&dump), &mut events);
-            let Some(Event::DumpBombarded { percent, points, .. }) = events
+            let Some(Event::DumpBombarded {
+                percent, points, ..
+            }) = events
                 .iter()
                 .find(|e| matches!(e, Event::DumpBombarded { .. }))
             else {

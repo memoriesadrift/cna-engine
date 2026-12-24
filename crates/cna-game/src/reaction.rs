@@ -118,6 +118,7 @@ impl GameState {
         player: Side,
         pieces: &[PieceId],
         path: &[HexId],
+        fuel_from: Option<&PieceId>,
     ) -> Result<Vec<Event>, Illegal> {
         let Some(Pending::Reaction { side, eligible }) = self.pending.clone() else {
             return Err(Illegal::new("8.5x", "no reaction is pending"));
@@ -152,7 +153,7 @@ impl GameState {
         // A reaction is a land move: it pays its fuel, or is not made
         // (32.22, R-120). Chosen from where the stack stands now.
         let total: Cp = plan.steps.iter().map(|(_, c)| *c).sum();
-        let payments = self.plan_fuel(data, pieces, total, None)?;
+        let payments = self.plan_fuel(data, pieces, total, fuel_from)?;
         // The ceiling binds where the reaction ends (9.14): the only
         // moment the engine can refuse it, so it is settled before any
         // CP is charged. The stack stands on its end hex for the count.
@@ -253,6 +254,7 @@ mod tests {
         Order::React {
             pieces: pieces.iter().map(|s| pid(s)).collect(),
             path: path.iter().map(|s| hex(s)).collect(),
+            fuel_from: None,
         }
     }
 
@@ -282,6 +284,55 @@ mod tests {
             .apply(data, Side::Cw, Order::DeclareZoc { exerting: vec![] })
             .unwrap();
         state
+    }
+
+    #[test]
+    fn a_reaction_may_name_the_source_that_pays_its_fuel_32_22_49_15() {
+        let data = graziani();
+        let mut state = tanks_near_halfaya_after(&data, |state| {
+            state.modules.abstract_supply = true;
+            // A full supply unit and an empty one in the guns' hex.
+            for (n, fuel) in [(901, 60), (902, 0)] {
+                let id = PieceId::supply(Side::Cw, n);
+                let mut p = crate::setup::supply_piece(
+                    Side::Cw,
+                    PieceKind::SupplyUnit,
+                    id.clone(),
+                    Location::Hex(hex("C3922")),
+                    None,
+                );
+                p.load = Some(crate::piece::Load { ammo: 0, fuel });
+                state.pieces.insert(id, p);
+            }
+            // The tanks' own move is paid for elsewhere.
+            state
+                .pieces
+                .get_mut(&pid("unit:it:lxiil-tank-bn"))
+                .unwrap()
+                .fuelled = true;
+        });
+        state
+            .apply(
+                &data,
+                Side::Axis,
+                mv(&["unit:it:lxiil-tank-bn"], &["C3923"]),
+            )
+            .unwrap();
+        let from = |n| {
+            let mut order = react(&["unit:cw:7-med"], &["C3822"]);
+            if let Order::React { fuel_from, .. } = &mut order {
+                *fuel_from = Some(PieceId::supply(Side::Cw, n));
+            }
+            order
+        };
+        let before = snapshot(&state);
+        let err = state.apply(&data, Side::Cw, from(902)).unwrap_err();
+        assert_eq!(err.case, "32.22");
+        assert_eq!(snapshot(&state), before);
+        let events = state.apply(&data, Side::Cw, from(901)).unwrap();
+        assert!(events.iter().any(
+            |e| matches!(e, Event::FuelSpent { from, .. } if *from == PieceId::supply(Side::Cw, 901))
+        ));
     }
 
     #[test]

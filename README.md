@@ -139,7 +139,8 @@ motorisation points, arrivals, convoys, rail, the air lift, capture),
 §21–22's breakdown and repair, §24–26's construction, the fleet (§30),
 patrols (§16), and each scenario's own set-up and victory rules (forts,
 railheads, withdrawals, release schedules, unattached motorisation,
-campaign wins). Attachment and detachment (§19, with 19.5's limits and
+campaign wins), and barrage of fortifications and coastal guns against
+ships (§12.5, §30.35). Attachment and detachment (§19, with 19.5's limits and
 9.26's shells) and prisoners with their guards (§28) need no module.
 Older saves load with the modules off and play as they did.
 
@@ -153,6 +154,19 @@ victory report are pinned). A scripted game pins the commit and the
 ruleset defaults, so a submodule bump or a changed default fails its
 replay test until the fixture is regenerated (the steps are under *Bumping
 `vendor/cna`* in [`AGENTS.md`](AGENTS.md)).
+
+## The Logistics Game (unfinished)
+
+`cna-play new <scenario> --logistics`, or the tick box on the browser's
+start screen, plays §48–58 in place of §32: supplies held by dumps, trucks
+and units, fuel, ammunition, water and stores, breakdown of supply lines,
+the Axis's naval convoys and truck reinforcements, ports, coastal ships,
+the Commonwealth's shipping and railway, and barrage of dumps. It starts in
+every scenario except Operation Brevity, which has its own sequence of
+play. It is not complete: production, replacement points by convoy,
+building in play and the Air Game are missing, and `NOT_SIMULATED.md` lists
+each gap. It is not one of the modules a new game turns on by itself, and
+it has not been combined with the Air Game.
 
 ## Probes
 

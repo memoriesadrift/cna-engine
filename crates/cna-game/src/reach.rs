@@ -456,10 +456,16 @@ impl GameState {
                     || *released.entry(inside).or_insert_with(|| {
                         let (pieces, path) = (pieces.to_vec(), r.path.clone());
                         let order = match purpose {
-                            Purpose::React => Order::React { pieces, path },
-                            Purpose::RetreatBeforeAssault => {
-                                Order::RetreatBeforeAssault { pieces, path }
-                            }
+                            Purpose::React => Order::React {
+                                pieces,
+                                path,
+                                fuel_from: None,
+                            },
+                            Purpose::RetreatBeforeAssault => Order::RetreatBeforeAssault {
+                                pieces,
+                                path,
+                                fuel_from: None,
+                            },
                             _ => Order::Move {
                                 pieces,
                                 path,
@@ -938,6 +944,7 @@ mod tests {
                 Order::React {
                     pieces: ids(&["unit:cw:4-rha"]),
                     path: reaches["C3923"].path.clone(),
+                    fuel_from: None,
                 },
             )
             .unwrap_err();
@@ -982,6 +989,7 @@ mod tests {
                     Order::React {
                         pieces: rha.clone(),
                         path: x.path.clone(),
+                        fuel_from: None,
                     },
                 )
                 .unwrap_or_else(|e| panic!("{}: {e}", x.hex));
@@ -1341,6 +1349,7 @@ mod tests {
                             Order::React {
                                 pieces: stack.clone(),
                                 path: vec![data.map.neighbours(hex)[0].clone()],
+                                fuel_from: None,
                             },
                         )
                         .unwrap_err();
@@ -1374,12 +1383,17 @@ mod tests {
             Purpose::React => Order::React {
                 pieces: stack.to_vec(),
                 path,
+                fuel_from: None,
             },
             Purpose::RetreatBeforeAssault => Order::RetreatBeforeAssault {
                 pieces: stack.to_vec(),
                 path,
+                fuel_from: None,
             },
-            Purpose::ForcedRetreat => Order::Retreat { path },
+            Purpose::ForcedRetreat => Order::Retreat {
+                path,
+                fuel_from: None,
+            },
             Purpose::Rail => Order::Rail {
                 pieces: stack.to_vec(),
                 path,

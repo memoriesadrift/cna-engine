@@ -35,7 +35,11 @@ fn schedule(trucks: TruckPoints) -> Order {
 }
 
 fn case(state: &mut GameState, data: &Data, order: Order) -> String {
-    state.apply(data, Side::Axis, order).unwrap_err().case.to_string()
+    state
+        .apply(data, Side::Axis, order)
+        .unwrap_err()
+        .case
+        .to_string()
 }
 
 #[test]
@@ -47,10 +51,14 @@ fn trucks_are_scheduled_two_turns_ahead_within_the_charts_limits_20_66() {
     assert_eq!(case(&mut state, &data, schedule(medium(1))), "20.66");
     asked_in(&mut state, 8, 20_000);
     assert_eq!(case(&mut state, &data, schedule(medium(21))), "20.66");
-    state.apply(&data, Side::Axis, schedule(medium(20))).unwrap();
+    state
+        .apply(&data, Side::Axis, schedule(medium(20)))
+        .unwrap();
     assert_eq!(state.logistics.sea.scheduled.get(&10), Some(&medium(20)));
     // Asked again, the new figure stands in place of the old.
-    state.apply(&data, Side::Axis, schedule(medium(12))).unwrap();
+    state
+        .apply(&data, Side::Axis, schedule(medium(12)))
+        .unwrap();
     assert_eq!(state.logistics.sea.scheduled.get(&10), Some(&medium(12)));
     assert_eq!(state.logistics.sea.ordered, medium(12));
 }
@@ -64,7 +72,12 @@ fn due(data: &Data, tons: u32) -> GameState {
     state
 }
 
-fn sail(state: &mut GameState, data: &Data, trucks: TruckPoints, cargo: Stock) -> Result<(), String> {
+fn sail(
+    state: &mut GameState,
+    data: &Data,
+    trucks: TruckPoints,
+    cargo: Stock,
+) -> Result<(), String> {
     let order = Order::PlanConvoys {
         turn: 10,
         shipments: vec![Shipment {
@@ -89,9 +102,18 @@ fn trucks_take_shipping_space_before_any_supplies_20_64_56_24() {
         stores: n,
         ..Stock::default()
     };
-    assert_eq!(sail(&mut state, &data, medium(11), stores(0)), Err("20.6".into()));
-    assert_eq!(sail(&mut state, &data, medium(0), stores(1000)), Err("20.64".into()));
-    assert_eq!(sail(&mut state, &data, medium(10), stores(300)), Err("56.22".into()));
+    assert_eq!(
+        sail(&mut state, &data, medium(11), stores(0)),
+        Err("20.6".into())
+    );
+    assert_eq!(
+        sail(&mut state, &data, medium(0), stores(1000)),
+        Err("20.64".into())
+    );
+    assert_eq!(
+        sail(&mut state, &data, medium(10), stores(300)),
+        Err("56.22".into())
+    );
     sail(&mut state, &data, medium(10), stores(200)).unwrap();
     assert!(state.logistics.sea.scheduled.is_empty());
 }
@@ -163,7 +185,16 @@ fn a_convoy_strike_takes_its_share_of_the_trucks_aboard_58_1_r_127() {
                 hit = true;
                 let want = (10 * percent / 100).clamp(1, 10);
                 assert_eq!(trucks_lost, medium(want));
-                assert_eq!(state.logistics.sea.afloat.iter().map(|c| c.shipment.trucks.medium).sum::<u32>(), 10 - want);
+                assert_eq!(
+                    state
+                        .logistics
+                        .sea
+                        .afloat
+                        .iter()
+                        .map(|c| c.shipment.trucks.medium)
+                        .sum::<u32>(),
+                    10 - want
+                );
             }
         }
     }
@@ -178,7 +209,14 @@ fn the_suggested_plan_ships_the_scheduled_trucks_20_64() {
     let aboard: u32 = shipments.iter().map(|s| s.trucks.medium).sum();
     assert_eq!(aboard, 10);
     state
-        .apply(&data, Side::Axis, Order::PlanConvoys { turn: 10, shipments })
+        .apply(
+            &data,
+            Side::Axis,
+            Order::PlanConvoys {
+                turn: 10,
+                shipments,
+            },
+        )
         .unwrap();
 }
 
@@ -187,12 +225,20 @@ fn the_commonwealth_learns_nothing_of_the_axis_trucks_at_sea_3_61() {
     let data = data();
     let mut state = planning(&data, 7);
     asked_in(&mut state, 8, 20_000);
-    let events = state.apply(&data, Side::Axis, schedule(medium(10))).unwrap();
+    let events = state
+        .apply(&data, Side::Axis, schedule(medium(10)))
+        .unwrap();
     let aliases = crate::view::Aliases::new([1; 32]);
     let view = crate::view::view_for(&state, &data, &aliases, Some(Side::Cw), false).unwrap();
     let text = serde_json::to_string(&view).unwrap();
-    assert!(!text.contains("scheduled") && !text.contains("ordered"), "{text}");
-    let mine = serde_json::to_string(&crate::view::view_for(&state, &data, &aliases, Some(Side::Axis), false).unwrap()).unwrap();
+    assert!(
+        !text.contains("scheduled") && !text.contains("ordered"),
+        "{text}"
+    );
+    let mine = serde_json::to_string(
+        &crate::view::view_for(&state, &data, &aliases, Some(Side::Axis), false).unwrap(),
+    )
+    .unwrap();
     assert!(mine.contains("scheduled"));
     let seen = crate::view::events_for(&state, &aliases, &events, Some(Side::Cw), false);
     assert!(!serde_json::to_string(&seen).unwrap().contains("trucks"));

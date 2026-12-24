@@ -70,6 +70,10 @@ pub enum Order {
         path: Vec<HexId>,
         blower: PieceId,
         dump: PieceId,
+        /// The supply unit, dump or truck holder that pays the fuel
+        /// (32.22, 49.15); none takes the default order.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fuel_from: Option<PieceId>,
     },
     /// Logistics Game, phase C: whether these units take half rations
     /// when short (51.23).
@@ -157,6 +161,10 @@ pub enum Order {
     React {
         pieces: Vec<PieceId>,
         path: Vec<HexId>,
+        /// The supply unit, dump or truck holder that pays the fuel
+        /// (32.22, 49.15); none takes the default order.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fuel_from: Option<PieceId>,
     },
     /// The non-phasing player, asked which of its hexes exert a ZOC
     /// (10.16): these do; the rest asked about do not.
@@ -178,6 +186,10 @@ pub enum Order {
     RetreatBeforeAssault {
         pieces: Vec<PieceId>,
         path: Vec<HexId>,
+        /// The supply unit, dump or truck holder that pays the fuel
+        /// (32.22, 49.15); none takes the default order.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fuel_from: Option<PieceId>,
     },
     /// Combat step 4, sealed: each unit's TOE points split between
     /// anti-armour fire and close assault; an unlisted unit is withheld
@@ -196,7 +208,13 @@ pub enum Order {
     },
     /// A forced retreat (15.82, 10.36): the stack's path; `Pass` stands
     /// and pays per hex not retreated where the ruleset allows (R-012).
-    Retreat { path: Vec<HexId> },
+    Retreat {
+        path: Vec<HexId>,
+        /// The supply unit, dump or truck holder that pays the fuel
+        /// (32.22, 49.15); none takes the default order.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fuel_from: Option<PieceId>,
+    },
     /// Phase F: these units go into Reserve I (18.1x).
     DesignateReserve { pieces: Vec<PieceId> },
     /// A reserve release segment: these units, all in the same reserve

@@ -635,7 +635,10 @@ pub struct GameState {
     pub blockship_fired: bool,
     /// What fire at facilities and ships has done this OpStage (41.37,
     /// 30.35).
-    #[serde(default, skip_serializing_if = "crate::combat::bombard::StageRecord::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "crate::combat::bombard::StageRecord::is_empty"
+    )]
     pub stage_fire: crate::combat::bombard::StageRecord,
     /// This OpStage's anti-armour fire, close assaults and barraged
     /// hexes, for patrols (16.21, 16.22).
@@ -1039,8 +1042,11 @@ impl GameState {
                     path,
                     blower,
                     dump,
+                    fuel_from,
                 },
-            ) => self.retreat_and_blow(data, player, pieces, path, blower, dump),
+            ) => {
+                self.retreat_and_blow(data, player, pieces, path, blower, dump, fuel_from.as_ref())
+            }
             (Some(Pending::ConvoyPlan { .. }), Order::PlanConvoys { turn, shipments }) => {
                 self.plan_convoys(data, player, *turn, shipments)
             }
@@ -1099,9 +1105,14 @@ impl GameState {
             (None, Order::DeclareZoc { .. }) => {
                 Err(Illegal::new("10.16", "no ZOC declaration is pending"))
             }
-            (Some(Pending::Reaction { .. }), Order::React { pieces, path }) => {
-                self.react(data, player, pieces, path)
-            }
+            (
+                Some(Pending::Reaction { .. }),
+                Order::React {
+                    pieces,
+                    path,
+                    fuel_from,
+                },
+            ) => self.react(data, player, pieces, path, fuel_from.as_ref()),
             (Some(Pending::Reaction { .. }), Order::Pass) => Ok(self.decline_reaction(data)),
             (Some(Pending::Reaction { .. }), _) => Err(self.pending_refusal().expect("pending")),
             (None, Order::React { .. }) => Err(Illegal::new("8.5x", "no reaction is pending")),
@@ -1122,8 +1133,12 @@ impl GameState {
             ) => Err(Illegal::new("11.0", "no sealed combat step is pending")),
             (
                 Some(Pending::RetreatBeforeAssault { .. }),
-                Order::RetreatBeforeAssault { pieces, path },
-            ) => self.retreat_before_assault(data, player, pieces, path),
+                Order::RetreatBeforeAssault {
+                    pieces,
+                    path,
+                    fuel_from,
+                },
+            ) => self.retreat_before_assault(data, player, pieces, path, fuel_from.as_ref()),
             (Some(Pending::RetreatBeforeAssault { .. }), Order::Pass) => {
                 self.end_retreat_before_assault(data)
             }
@@ -1133,11 +1148,11 @@ impl GameState {
             (None, Order::RetreatBeforeAssault { .. }) => {
                 Err(Illegal::new("13.1", "no retreat before assault is pending"))
             }
-            (Some(Pending::ForcedRetreat { .. }), Order::Retreat { path }) => {
-                self.forced_retreat(data, player, Some(path))
+            (Some(Pending::ForcedRetreat { .. }), Order::Retreat { path, fuel_from }) => {
+                self.forced_retreat(data, player, Some(path), fuel_from.as_ref())
             }
             (Some(Pending::ForcedRetreat { .. }), Order::Pass) => {
-                self.forced_retreat(data, player, None)
+                self.forced_retreat(data, player, None, None)
             }
             (Some(Pending::ForcedRetreat { .. }), _) => {
                 Err(self.pending_refusal().expect("pending"))

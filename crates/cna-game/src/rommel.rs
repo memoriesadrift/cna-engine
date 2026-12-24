@@ -684,6 +684,7 @@ mod tests {
         let order = Order::React {
             pieces: vec![rommel()],
             path: vec![scene.q.clone()],
+            fuel_from: None,
         };
         let events = scene.state.apply(&scene.data, Side::Axis, order).unwrap();
         assert!(!captured(&events), "{events:?}");
@@ -817,6 +818,7 @@ mod tests {
         let order = Order::React {
             pieces: vec![friend.clone()],
             path: vec![scene.q.clone()],
+            fuel_from: None,
         };
         let events = scene.state.apply(&scene.data, Side::Axis, order).unwrap();
         assert!(took(&events, &hq), "{events:?}");

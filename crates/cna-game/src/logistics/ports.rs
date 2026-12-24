@@ -472,13 +472,24 @@ impl GameState {
         }
         let turn = self.truck_schedule_turn(data);
         if turn > data.scenario.end.game_turn {
-            return Err(Illegal::new("20.63", "the game ends before they would arrive"));
+            return Err(Illegal::new(
+                "20.63",
+                "the game ends before they would arrive",
+            ));
         }
-        let before = self.logistics.sea.scheduled.get(&turn).copied().unwrap_or_default();
+        let before = self
+            .logistics
+            .sea
+            .scheduled
+            .get(&turn)
+            .copied()
+            .unwrap_or_default();
         let mut ordered = self.logistics.sea.ordered;
         for row in &data.shipping.axis_trucks {
             let want = trucks.class(&row.item);
-            let drawn = ordered.class(&row.item).saturating_sub(before.class(&row.item));
+            let drawn = ordered
+                .class(&row.item)
+                .saturating_sub(before.class(&row.item));
             let most = row
                 .periods
                 .iter()
@@ -641,15 +652,24 @@ impl GameState {
         for s in shipments {
             aboard.add(s.trucks);
         }
-        let planned = self.logistics.sea.scheduled.get(&turn).copied().unwrap_or_default();
-        let free = (u64::from(allowance.tons) * TON)
-            .saturating_sub(Self::truck_weight(data, aboard));
+        let planned = self
+            .logistics
+            .sea
+            .scheduled
+            .get(&turn)
+            .copied()
+            .unwrap_or_default();
+        let free =
+            (u64::from(allowance.tons) * TON).saturating_sub(Self::truck_weight(data, aboard));
         for row in &data.shipping.axis_trucks {
             let (n, of) = (aboard.class(&row.item), planned.class(&row.item));
             if n > of {
                 return Err(Illegal::new(
                     "20.6",
-                    format!("{of} {} truck points are planned for Game-Turn {turn}", row.item),
+                    format!(
+                        "{of} {} truck points are planned for Game-Turn {turn}",
+                        row.item
+                    ),
                 ));
             }
             let w = u64::from(row.tonnage) * TON;
@@ -898,7 +918,10 @@ impl GameState {
             return false;
         }
         for class in ["light", "medium", "heavy"] {
-            *self.logistics.sea.afloat[i].shipment.trucks.class_mut(class) -= ashore.class(class);
+            *self.logistics.sea.afloat[i]
+                .shipment
+                .trucks
+                .class_mut(class) -= ashore.class(class);
         }
         self.handle_cargo(&port, Side::Axis, Self::truck_weight(data, ashore));
         let sizes = [ashore.light, ashore.medium, ashore.heavy];
@@ -1154,7 +1177,13 @@ impl GameState {
             &[1, 2, 3]
         };
         let mut left = u64::from(allowance.tons) * TON;
-        let planned = self.logistics.sea.scheduled.get(&turn).copied().unwrap_or_default();
+        let planned = self
+            .logistics
+            .sea
+            .scheduled
+            .get(&turn)
+            .copied()
+            .unwrap_or_default();
         // A port's capacity is shared by every lane into it (55.14), less
         // what is already at sea for that stage.
         let mut room: BTreeMap<(String, u8), u64> = BTreeMap::new();
@@ -1175,8 +1204,7 @@ impl GameState {
                         Self::lane_destination(data, c.shipment.lane).as_ref() == Some(port)
                     })
                     .map(|c| {
-                        weight(data, c.shipment.cargo)
-                            + Self::truck_weight(data, c.shipment.trucks)
+                        weight(data, c.shipment.cargo) + Self::truck_weight(data, c.shipment.trucks)
                     })
                     .sum();
                 let free = self.port_capacity(data, port).saturating_sub(afloat);

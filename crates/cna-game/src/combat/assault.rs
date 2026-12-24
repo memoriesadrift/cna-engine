@@ -2842,6 +2842,7 @@ mod tests {
                 Side::Axis,
                 Order::Retreat {
                     path: vec![away.clone()],
+                    fuel_from: None,
                 },
             )
             .unwrap();
@@ -2938,6 +2939,7 @@ mod tests {
                 Side::Axis,
                 Order::Retreat {
                     path: vec![away.clone()],
+                    fuel_from: None,
                 },
             )
             .unwrap();
@@ -2971,7 +2973,14 @@ mod tests {
         let path = way_out(&data, &state, &before);
         let at = path.last().unwrap().clone();
         state
-            .apply(&data, Side::Cw, Order::Retreat { path })
+            .apply(
+                &data,
+                Side::Cw,
+                Order::Retreat {
+                    path,
+                    fuel_from: None,
+                },
+            )
             .unwrap();
         assert!(before.iter().all(|id| state.pieces[id].hex() == Some(&at)));
         assert_eq!(
@@ -3109,6 +3118,7 @@ mod tests {
                 Side::Axis,
                 Order::Retreat {
                     path: vec![hex("C3920"), hex("C3819")],
+                    fuel_from: None,
                 },
             )
             .unwrap();
@@ -3315,6 +3325,7 @@ mod tests {
                 Side::Cw,
                 Order::Retreat {
                     path: vec![hex("C3922")],
+                    fuel_from: None,
                 },
             )
             .unwrap_err();
@@ -3322,7 +3333,14 @@ mod tests {
         let path = way_out(&data, &state, &before);
         let at = path.last().unwrap().clone();
         let events = state
-            .apply(&data, Side::Cw, Order::Retreat { path: path.clone() })
+            .apply(
+                &data,
+                Side::Cw,
+                Order::Retreat {
+                    path: path.clone(),
+                    fuel_from: None,
+                },
+            )
             .unwrap();
         assert!(before.iter().all(|id| state.pieces[id].hex() == Some(&at)));
         // The retreat was paid from the CP left and cost less than that,
@@ -3392,7 +3410,14 @@ mod tests {
         assert_eq!(state.pieces[&krrc].cp_spent, cpa);
         let path = way_out(&data, &state, &before);
         let events = state
-            .apply(&data, Side::Cw, Order::Retreat { path })
+            .apply(
+                &data,
+                Side::Cw,
+                Order::Retreat {
+                    path,
+                    fuel_from: None,
+                },
+            )
             .unwrap();
         let cost: Cp = events
             .iter()

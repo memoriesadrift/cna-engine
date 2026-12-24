@@ -124,7 +124,10 @@ fn close_step(data: &Data, state: &mut GameState) -> Vec<Event> {
                     .reachable(data, side, &pieces, Purpose::ForcedRetreat)
                     .unwrap();
                 let path = way.first().expect("a retreat or a pass").path.clone();
-                Order::Retreat { path }
+                Order::Retreat {
+                    path,
+                    fuel_from: None,
+                }
             }
             None => Order::EndSegment,
             other => panic!("{other:?}"),
@@ -600,7 +603,14 @@ fn standing_fast_is_short_of_a_one_hex_retreat_15_82() {
     assert_eq!(bought_out(&events), Some(1));
     let away = open_neighbour(&data, &moved, &hex("C4020"), Some(&hex("C4021")));
     let events = moved
-        .apply(&data, Side::Axis, Order::Retreat { path: vec![away] })
+        .apply(
+            &data,
+            Side::Axis,
+            Order::Retreat {
+                path: vec![away],
+                fuel_from: None,
+            },
+        )
         .unwrap();
     assert_eq!(bought_out(&events), None);
 }
@@ -635,7 +645,14 @@ fn a_major_city_lets_units_ignore_the_retreat_15_82() {
         .unwrap();
     assert!(offered.iter().any(|r| r.hex == city && r.short == 0));
     let events = state
-        .apply(&data, Side::Axis, Order::Retreat { path: vec![city] })
+        .apply(
+            &data,
+            Side::Axis,
+            Order::Retreat {
+                path: vec![city],
+                fuel_from: None,
+            },
+        )
         .unwrap();
     assert_eq!(bought_out(&events), None);
 }
@@ -787,6 +804,7 @@ fn a_retreat_before_assault_leaves_a_hex_to_follow_into_10_24() {
             Order::RetreatBeforeAssault {
                 pieces: stack,
                 path: vec![away],
+                fuel_from: None,
             },
         )
         .unwrap();
@@ -905,7 +923,14 @@ fn an_enemy_that_terrain_bars_costs_one_hex_15_34() {
     assert_eq!(data.map.distance(&salt, &one.hex, 9), Some(2));
     assert!(offered.iter().all(|r| r.short == 0 && r.hex != from));
     state
-        .apply(&data, Side::Cw, Order::Retreat { path: one.path })
+        .apply(
+            &data,
+            Side::Cw,
+            Order::Retreat {
+                path: one.path,
+                fuel_from: None,
+            },
+        )
         .unwrap();
     close_step(&data, &mut state);
 }
