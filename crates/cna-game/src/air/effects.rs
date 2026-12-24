@@ -309,25 +309,25 @@ impl GameState {
         match target {
             StrafeTarget::Port { .. } => {}
             StrafeTarget::Infantry { hex } => {
-                // One TOE point at a time, the largest unit first.
-                for _ in 0..result {
-                    let Some(id) = self
-                        .air_battalions(enemy, hex)
-                        .into_iter()
-                        .map(|(id, _)| id)
-                        .filter(|id| self.class_of(data, &self.pieces[id]) == Class::Infantry)
-                        .max_by_key(|id| (self.pieces[id].toe, id.clone()))
-                    else {
-                        break;
-                    };
-                    self.take_loss(&id, 1, events);
+                // 40.61: one roll, on one battalion: the engine's pick is
+                // the largest.
+                let target = self
+                    .air_battalions(enemy, hex)
+                    .into_iter()
+                    .map(|(id, _)| id)
+                    .filter(|id| self.class_of(data, &self.pieces[id]) == Class::Infantry)
+                    .max_by_key(|id| (self.pieces[id].toe, id.clone()));
+                if let Some(id) = target {
+                    for _ in 0..result.min(u32::from(self.pieces[&id].toe)) {
+                        self.take_loss(&id, 1, events);
+                    }
                 }
             }
             StrafeTarget::Trucks { hex } => self.air_lose_trucks(enemy, hex, result),
             StrafeTarget::Dump { hex } => self.air_burn_dump(enemy, hex, result * 10, events),
             StrafeTarget::Aircraft { facility } => {
                 let destroyed: u32 = (0..result).map(|_| u32::from(self.rng.d6())).sum();
-                self.air_destroy_grounded(facility, destroyed, airborne);
+                self.air_strafe_grounded(data, facility, destroyed, airborne);
             }
         }
     }
@@ -428,8 +428,46 @@ impl GameState {
         planes: u32,
         airborne: &BTreeSet<u32>,
     ) {
-        let hit: Vec<u32> = self
-            .air_ref()
+        let hit = self.air_grounded_planes(facility, planes, airborne);
+        let air = self.air_mut();
+        for id in hit {
+            air.aircraft.get_mut(&id).expect("listed").condition = Condition::Destroyed;
+        }
+    }
+
+    /// 45.62: planes strafed on the ground. Each may be repaired on a 1
+    /// or 2 for a point of fuel, paid only then, and flies a Game-Turn
+    /// later. The engine always tries. (Stores are not kept, R-174.)
+    pub(super) fn air_strafe_grounded(
+        &mut self,
+        data: &Data,
+        facility: &str,
+        planes: u32,
+        airborne: &BTreeSet<u32>,
+    ) {
+        let hit = self.air_grounded_planes(facility, planes, airborne);
+        let side = self.air_ref().facilities[facility].side;
+        let until = self.air_now_stage() + 3;
+        for id in hit {
+            let repaired = self.rng.d6() <= 2 && self.air_pay(data, facility, side, 1);
+            let a = self.air_mut().aircraft.get_mut(&id).expect("listed");
+            if repaired {
+                a.condition = Condition::Down;
+                a.until = until;
+            } else {
+                a.condition = Condition::Destroyed;
+            }
+        }
+    }
+
+    /// The first `planes` planes standing at `facility`.
+    fn air_grounded_planes(
+        &self,
+        facility: &str,
+        planes: u32,
+        airborne: &BTreeSet<u32>,
+    ) -> Vec<u32> {
+        self.air_ref()
             .aircraft
             .iter()
             .filter(|(id, a)| {
@@ -437,11 +475,7 @@ impl GameState {
             })
             .map(|(id, _)| *id)
             .take(planes as usize)
-            .collect();
-        let air = self.air_mut();
-        for id in hit {
-            air.aircraft.get_mut(&id).expect("listed").condition = Condition::Destroyed;
-        }
+            .collect()
     }
 
     /// 36.14, 41.36: the levels lost, and a tenth of the planes on the

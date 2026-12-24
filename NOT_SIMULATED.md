@@ -272,6 +272,9 @@ it. What a game with it on does not do:
 | Flak along a flight path | only at the target hex |
 | Cargo lost with a transport shot down (42.3) | a unit is flown if a transport of its sortie survives |
 | Stores and fuel to repair a plane shot down or crash-landed (45.62, R-174) | repair costs nothing |
+| Repairing strafed planes (45.62) | always attempted; a success pays 1 fuel where there is any to draw, else the plane is lost. No stores are kept (R-174) |
+| Choosing which battalions are strafed (40.61) | every plane of a mission strafes the largest infantry battalion in the hex; one roll, losses from it alone |
+| Malta's capacity of 18 planes a level, and moving planes between its fields for nothing (44.14, 44.15) | a level there holds one squadron, as elsewhere, and a move is a transfer mission |
 | Storms along a flight path (37.22) | only the take-off and target hexes are checked |
 | Bombing Tripoli and the Tunisia box, and the printed flak there (41.8, R-111) | not built |
 | Rebuilding the Commonwealth's off-map air facilities (36.5) | nothing can damage them yet |

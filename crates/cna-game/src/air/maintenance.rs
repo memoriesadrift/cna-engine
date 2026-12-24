@@ -94,6 +94,25 @@ impl GameState {
             .map(|p| Source::Unit(p.id.clone()))
     }
 
+    /// Draws `fuel` points for work at `facility`, if there are any to
+    /// draw (47.1).
+    pub(super) fn air_pay(&mut self, data: &Data, facility: &str, side: Side, fuel: u32) -> bool {
+        match self.air_source(data, facility, side, fuel, 0) {
+            None => false,
+            Some(Source::Free) => true,
+            Some(Source::Unit(id)) => {
+                let load = self
+                    .pieces
+                    .get_mut(&id)
+                    .and_then(|p| p.load.as_mut())
+                    .expect("a loaded unit");
+                load.fuel -= fuel;
+                self.retire_if_empty(&id, &mut Vec::new());
+                true
+            }
+        }
+    }
+
     fn air_refit_open(&self, side: Side) -> bool {
         let now = GameTime::new(self.clock.game_turn, self.clock.stage);
         now >= self.air_ref().refit_from[&side]

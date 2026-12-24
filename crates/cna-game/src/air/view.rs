@@ -3,9 +3,12 @@
 //! the map. Built from nothing, so a new field of the state is hidden
 //! until it is added here.
 
+use super::Mission;
 use super::{AirState, Condition};
 use crate::data::Data;
 use crate::state::GameState;
+use cna_data::air::AircraftClass;
+use cna_data::map::HexId;
 use cna_data::scenario::Side;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -49,6 +52,17 @@ pub(crate) fn view(state: &GameState, data: &Data, viewer: Option<Side>, open: b
             })
         })
         .collect();
+    // 35.11: the counters stand on the map; what is in them does not show.
+    let enemy_sgsus: BTreeSet<(Side, HexId)> = air
+        .sgsus
+        .values()
+        .filter(|g| viewer.is_some_and(|v| v != g.side))
+        .filter_map(|g| Some((g.side, state.air_sgsu_hex(g)?)))
+        .collect();
+    let enemy_sgsus: Vec<Value> = enemy_sgsus
+        .into_iter()
+        .map(|(side, hex)| json!({"side": side, "hex": hex}))
+        .collect();
     let committed: Map<String, Value> = air
         .committed
         .iter()
@@ -69,13 +83,24 @@ pub(crate) fn view(state: &GameState, data: &Data, viewer: Option<Side>, open: b
             })
         })
         .collect();
-    let contacts: BTreeSet<(Side, &str, bool)> = up
-        .filter(|f| viewer.is_some_and(|v| v != f.side))
-        .filter_map(|f| Some((f.side, f.to.as_ref()?.as_str(), f.night)))
-        .collect();
-    let contacts: Vec<Value> = contacts
+    // 34.73: one counter a class in the hex, neither number nor type.
+    let mut seen: BTreeMap<(Side, &str, bool), BTreeSet<&str>> = BTreeMap::new();
+    for f in up.filter(|f| viewer.is_some_and(|v| v != f.side)) {
+        let Some(hex) = f.to.as_ref() else { continue };
+        let classes = seen.entry((f.side, hex.as_str(), f.night)).or_default();
+        for a in f.planes.iter().filter_map(|id| air.aircraft.get(id)) {
+            classes.insert(match data.air.types[&a.type_id].class {
+                _ if matches!(f.mission, Mission::Transport { .. }) => "transport",
+                AircraftClass::Fighter => "fighter",
+                AircraftClass::Bomber => "bomber",
+            });
+        }
+    }
+    let contacts: Vec<Value> = seen
         .into_iter()
-        .map(|(side, hex, night)| json!({"side": side, "hex": hex, "night": night}))
+        .map(|((side, hex, night), classes)| {
+            json!({"side": side, "hex": hex, "night": night, "classes": classes})
+        })
         .collect();
     let intercepts = viewer.map_or_else(Vec::new, |v| state.air_intercepts(data, v));
     let unconfirmed: BTreeSet<Side> = air.unconfirmed.clone();
@@ -83,6 +108,7 @@ pub(crate) fn view(state: &GameState, data: &Data, viewer: Option<Side>, open: b
         "facilities": facilities,
         "squadrons": squadrons,
         "sgsus": sgsus,
+        "enemy_sgsus": enemy_sgsus,
         "committed": committed,
         "flights": flights,
         "contacts": contacts,
