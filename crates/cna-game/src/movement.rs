@@ -168,6 +168,7 @@ impl GameState {
         }
         let prisoners = self.prisoner_points(data, &gone);
         let spoils = self.spoils(data, &gone);
+        self.capture_trucks_of(data, &gone, side, at, events);
         for id in &gone {
             let toe = self.pieces[id].toe;
             self.take_loss(id, toe, events);
@@ -928,7 +929,7 @@ impl GameState {
                     p.hidden = true;
                 }
             }
-            self.collect_breakdown(data, pieces, &at, &to);
+            self.collect_breakdown(data, pieces, &at, &to, &mut events);
             events.push(Event::Moved {
                 pieces: pieces.to_vec(),
                 from: at.clone(),

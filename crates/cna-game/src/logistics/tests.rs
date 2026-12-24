@@ -568,32 +568,62 @@ fn blowing_a_dump_destroys_a_share_of_each_supply_54_14() {
 }
 
 #[test]
-fn a_captured_convoy_s_load_is_lost_53_11() {
+fn a_captured_convoy_goes_over_with_what_its_captor_can_use_32_56() {
     let data = data();
-    let mut state = game(&data);
-    let convoy = state
-        .pieces
-        .values()
-        .find(|p| p.kind == PieceKind::Convoy && p.side == Side::Axis)
-        .unwrap()
-        .id
-        .clone();
-    // It goes over to the Commonwealth's mercy.
+    let mut state = placed(&data);
+    let convoy = a_convoy(&state, Side::Axis);
     let hex = state
         .pieces
         .values()
         .find_map(|p| p.hex().cloned())
         .unwrap();
     let load = state.logistics.lots[&convoy].cargo;
-    let lost = state.logistics.ledger[&Side::Axis].lost;
+    let trucks = state.logistics.lots[&convoy].trucks;
     let mut events = Vec::new();
     state.capture(&convoy, Side::Cw, &hex, &mut events);
     state.settle_logistics(&data, &mut events);
-    assert!(!state.logistics.lots.contains_key(&convoy));
-    assert_eq!(
-        state.logistics.ledger[&Side::Axis].lost.ammo,
-        lost.ammo + load.ammo
+    assert_eq!(state.pieces[&convoy].side, Side::Cw);
+    let lot = &state.logistics.lots[&convoy];
+    assert_eq!(lot.trucks, trucks);
+    assert_eq!(lot.cargo.ammo, load.ammo.div_ceil(3));
+    assert_eq!(lot.cargo.stores, load.stores.div_ceil(2));
+    assert_eq!(lot.cargo.fuel, load.fuel);
+    state.check_logistics(&data).unwrap();
+}
+
+#[test]
+fn a_surrendering_unit_s_trucks_are_the_captor_s_32_56() {
+    let data = data();
+    let mut state = placed(&data);
+    let (id, hex, trucks) = state
+        .logistics
+        .lots
+        .iter()
+        .find_map(|(id, l)| {
+            let p = &state.pieces[id];
+            (p.side == Side::Axis && p.kind == PieceKind::Combat && p.toe > 0)
+                .then(|| Some((id.clone(), p.hex()?.clone(), l.trucks)))?
+        })
+        .unwrap();
+    let mut events = Vec::new();
+    state.surrender(
+        &data,
+        std::slice::from_ref(&id),
+        Side::Cw,
+        &hex,
+        &mut events,
     );
+    state.settle_logistics(&data, &mut events);
+    assert_eq!(state.truck_points(&id).total(), 0);
+    let by = events
+        .iter()
+        .find_map(|e| match e {
+            Event::TrucksCaptured { by, .. } => Some(by.clone()),
+            _ => None,
+        })
+        .expect("captured");
+    assert_eq!(state.pieces[&by].side, Side::Cw);
+    assert!(state.truck_points(&by).total() >= trucks.total());
     state.check_logistics(&data).unwrap();
 }
 
@@ -700,4 +730,300 @@ fn only_cairo_and_alexandria_supply_without_limit_r_190() {
     state.apply(&data, side, order).unwrap();
     assert_eq!(state.logistics.ledger[&side].received.stores, received + 1);
     state.check_logistics(&data).unwrap();
+}
+
+/// The game with everything placed.
+fn placed(data: &Data) -> GameState {
+    let mut state = game(data);
+    crate::state::test_support::auto_place(data, &mut state);
+    state
+}
+
+fn a_convoy(state: &GameState, side: Side) -> PieceId {
+    state
+        .pieces
+        .values()
+        .find(|p| p.side == side && p.kind == PieceKind::Convoy && p.hex().is_some())
+        .expect("a convoy")
+        .id
+        .clone()
+}
+
+/// The Axis' convoy given `medium` trucks and `water`, as received.
+fn loaded(state: &mut GameState, medium: u32, water: u32) -> PieceId {
+    let id = a_convoy(state, Side::Axis);
+    let lot = state.logistics.lots.get_mut(&id).unwrap();
+    let old = lot.cargo;
+    lot.trucks = TruckPoints {
+        medium,
+        ..Default::default()
+    };
+    lot.cargo = Stock {
+        water,
+        ..Stock::default()
+    };
+    // Their tanks, emptied, so that fewer trucks still hold them.
+    let held = state.logistics.held.get_mut(&id).unwrap();
+    let fuel = std::mem::take(&mut held.fuel);
+    let l = state.ledger_mut(Side::Axis);
+    l.lost.fuel += fuel;
+    l.received.water += water;
+    l.lost.add(old);
+    id
+}
+
+#[test]
+fn trucks_break_down_and_keep_their_load_21_43() {
+    let data = data();
+    let mut state = placed(&data);
+    // Full trucks: nothing has room to take over the load.
+    let id = loaded(&mut state, 10, 1000);
+    let start = state.pieces[&id].hex().unwrap().clone();
+    let mut broken = None;
+    for _ in 0..40 {
+        let mut trial = state.clone();
+        trial.logistics.checked.clear();
+        // 70 breakdown points: two columns left of 61-70.
+        trial.pieces.get_mut(&id).unwrap().breakdown_halves = 140;
+        let mut events = Vec::new();
+        trial.check_truck_breakdown(&data, std::slice::from_ref(&id), false, &start, &mut events);
+        if !trial.logistics.wrecks.is_empty() {
+            broken = Some(trial);
+            break;
+        }
+        state.rng = trial.rng;
+    }
+    let state = broken.expect("some roll breaks a truck");
+    let left = state.truck_points(&id).medium;
+    let wreck: u32 = state
+        .logistics
+        .wrecks
+        .values()
+        .flatten()
+        .map(|w| w.trucks.medium)
+        .sum();
+    assert_eq!(left + wreck, 10);
+    let aboard = state.logistics.lots.get(&id).map_or(0, |l| l.cargo.water);
+    assert_eq!(
+        aboard + state.wrecked_supply(Side::Axis).water,
+        1000,
+        "the load stays with its trucks"
+    );
+    state.check_logistics(&data).unwrap();
+}
+
+#[test]
+fn abandoned_trucks_wait_for_an_engineer_53_32() {
+    let data = data();
+    let mut state = organisation(&data);
+    let side = state.to_act().unwrap();
+    let engineer = state
+        .pieces
+        .values()
+        .find(|p| p.side == side && p.hex().is_some() && state.engineer_capable(&data, p))
+        .expect("an engineer unit")
+        .id
+        .clone();
+    let from = state.pieces[&engineer].hex().unwrap().clone();
+    let next = data
+        .map
+        .neighbours(&from)
+        .into_iter()
+        .find(|h| !state.next_to_enemy_combat_unit(&data, h, side))
+        .unwrap();
+    state.logistics.wrecks.insert(
+        next.clone(),
+        vec![super::TruckWreck {
+            side,
+            trucks: TruckPoints {
+                medium: 2,
+                ..Default::default()
+            },
+            cargo: Stock::default(),
+            tanks: 0,
+            abandoned: true,
+        }],
+    );
+    let before = state.truck_points(&engineer).medium;
+    state
+        .apply(
+            &data,
+            side,
+            Order::RecoverTrucks {
+                piece: engineer.clone(),
+                hex: next,
+            },
+        )
+        .unwrap();
+    assert_eq!(state.truck_points(&engineer).medium, before + 2);
+    assert!(state.logistics.wrecks.is_empty());
+    state.check_logistics(&data).unwrap();
+}
+
+#[test]
+fn a_convoy_s_load_is_no_source_until_off_loaded_49_16_50_15() {
+    let data = data();
+    let mut state = placed(&data);
+    let convoy = a_convoy(&state, Side::Axis);
+    let at = state.pieces[&convoy].location.clone();
+    let unit = state
+        .pieces
+        .values()
+        .find(|p| p.side == Side::Axis && p.kind == PieceKind::Combat && p.toe > 0)
+        .unwrap()
+        .id
+        .clone();
+    state.pieces.get_mut(&unit).unwrap().location = at;
+    for what in super::SUPPLIES {
+        assert!(
+            !state
+                .sources(&data, &unit, what)
+                .contains(&Source::Trucks(convoy.clone())),
+            "{what:?}"
+        );
+    }
+    assert!(
+        state
+            .plan_logistics_fuel(
+                &data,
+                std::slice::from_ref(&unit),
+                Cp::whole(1),
+                Some(&convoy)
+            )
+            .is_err()
+            || state.fuel_per_block(&data, &state.pieces[&unit]) == 0
+    );
+}
+
+#[test]
+fn a_retreating_unit_may_blow_the_dump_it_leaves_54_14() {
+    let data = data();
+    let mut state = organisation(&data);
+    // The side that is not phasing retreats.
+    let phasing = state.to_act().unwrap();
+    let side = phasing.other();
+    let (dump, at) = state
+        .logistics
+        .dumps
+        .iter()
+        .find_map(|(id, s)| {
+            let p = &state.pieces[id];
+            (p.side == side && !s.is_empty()).then(|| Some((id.clone(), p.hex()?.clone())))?
+        })
+        .expect("a stocked dump");
+    let unit = state
+        .pieces
+        .values()
+        .find(|p| {
+            p.side == side
+                && p.kind == PieceKind::Combat
+                && p.toe > 0
+                && p.hex().is_some()
+                && p.attached_to.is_none()
+                && !state.is_gun_unit(&data, p)
+                && state.base_cpa(p).is_some()
+        })
+        .unwrap()
+        .id
+        .clone();
+    state.pieces.get_mut(&unit).unwrap().location = crate::piece::Location::Hex(at.clone());
+    state.clock.phase = crate::clock::Phase::MovementCombat;
+    state.clock.half = Some(crate::clock::Half::A);
+    state.clock.segment = Some(crate::clock::Segment::RetreatBeforeAssault);
+    state.pending = Some(crate::state::Pending::RetreatBeforeAssault { side });
+    let pieces = vec![unit.clone()];
+    let to = state
+        .reachable(
+            &data,
+            side,
+            &pieces,
+            crate::reach::Purpose::RetreatBeforeAssault,
+        )
+        .unwrap()
+        .into_iter()
+        .find(|r| r.hex != at && r.path.len() == 1)
+        .expect("somewhere to go");
+    let held = state.logistics.dumps[&dump];
+    let spent = state.pieces[&unit].cp_spent;
+    let events = state
+        .apply(
+            &data,
+            side,
+            Order::RetreatAndBlow {
+                pieces,
+                path: to.path,
+                blower: unit.clone(),
+                dump: dump.clone(),
+            },
+        )
+        .unwrap();
+    assert!(events.iter().any(|e| matches!(e, Event::DumpBlown { .. })));
+    assert_eq!(state.pieces[&unit].hex(), Some(&to.hex));
+    let third = state.base_cpa(&state.pieces[&unit]).unwrap().div_ceil(3);
+    assert!(state.pieces[&unit].cp_spent >= spent + Cp::whole(third));
+    assert!(state.logistics.dumps[&dump].fuel <= held.fuel);
+    state.check_logistics(&data).unwrap();
+}
+
+#[test]
+fn broken_trucks_are_field_repaired_on_a_die_22_23() {
+    let data = data();
+    let mut state = organisation(&data);
+    let side = state.to_act().unwrap();
+    let convoy = a_convoy(&state, side);
+    let hex = state.pieces[&convoy].hex().unwrap().clone();
+    let wreck = |n| super::TruckWreck {
+        side,
+        trucks: TruckPoints {
+            medium: n,
+            ..Default::default()
+        },
+        cargo: Stock::default(),
+        tanks: 0,
+        abandoned: false,
+    };
+    state.logistics.wrecks.insert(hex.clone(), vec![wreck(4)]);
+    state.clock.phase = crate::clock::Phase::Repair;
+    state.clock.half = Some(crate::clock::Half::A);
+    state.player_a = Some(side);
+    if state.truck_repairs(&data).is_empty() {
+        // An enemy zone or a storm bars it: nothing to check.
+        return;
+    }
+    let before = state.truck_points(&convoy).medium;
+    state
+        .apply(&data, side, Order::RepairTrucks { hex: hex.clone() })
+        .unwrap();
+    let after = state.truck_points(&convoy).medium;
+    let left: u32 = state
+        .logistics
+        .wrecks
+        .get(&hex)
+        .map_or(0, |w| w.iter().map(|x| x.trucks.medium).sum());
+    assert_eq!(after - before + left, 4);
+    let again = state.apply(&data, side, Order::RepairTrucks { hex });
+    assert_eq!(again.unwrap_err().case, "22.23");
+}
+
+#[test]
+fn only_light_trucks_count_extra_breakdown_off_the_road_54_2() {
+    let data = data();
+    let mut state = placed(&data);
+    let id = a_convoy(&state, Side::Axis);
+    let lot = state.logistics.lots.get_mut(&id).unwrap();
+    lot.trucks = TruckPoints {
+        light: 1,
+        medium: 1,
+        heavy: 0,
+    };
+    let from = state.pieces[&id].hex().unwrap().clone();
+    let to = data
+        .map
+        .neighbours(&from)
+        .into_iter()
+        .find(|h| data.map.hex(h).is_some() && data.map.hexside(&from, h).is_none_or(|s| !s.road()))
+        .unwrap();
+    let mut events = Vec::new();
+    state.collect_breakdown(&data, std::slice::from_ref(&id), &from, &to, &mut events);
+    assert!(state.logistics.light_halves[&id] >= 2);
 }

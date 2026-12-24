@@ -191,6 +191,7 @@ impl GameState {
         let mut events = Vec::new();
         if destroy {
             self.destroy_material(data, &units, &mut events);
+            self.destroy_trucks(data, &units, &mut events);
         }
         let enemy_half = self.phasing() != Some(captor);
         self.charge(&captor_piece, Cp::whole(ACCEPT_CP), enemy_half, &mut events);
@@ -212,8 +213,8 @@ impl GameState {
     }
 
     /// 17.56: one die, less one, is the tenths of the gun and tank points
-    /// destroyed, rounded down. Trucks are never taken by a surrender
-    /// here, so no die is rolled for them.
+    /// destroyed, rounded down. The Logistics Game's trucks have a die
+    /// of their own (`destroy_trucks`).
     fn destroy_material(&mut self, data: &Data, units: &[PieceId], events: &mut Vec<Event>) {
         let material: Vec<PieceId> = units
             .iter()

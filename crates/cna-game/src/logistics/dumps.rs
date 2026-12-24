@@ -172,6 +172,50 @@ impl GameState {
                 "a dump is blown in phase C or your movement segment",
             ));
         }
+        self.blow(data, player, piece, dump, extra)
+    }
+
+    /// `Order::RetreatAndBlow`: a unit retreating before assault tries to
+    /// blow the dump in its hex as it goes, at a third of its CPA and no
+    /// more, and leaves whatever the result (54.14).
+    pub(crate) fn retreat_and_blow(
+        &mut self,
+        data: &Data,
+        player: Side,
+        pieces: &[PieceId],
+        path: &[cna_data::map::HexId],
+        blower: &PieceId,
+        dump: &PieceId,
+    ) -> Result<Vec<Event>, Illegal> {
+        let case = "54.14";
+        if !self.modules.logistics_game {
+            return Err(Illegal::new(case, "the Logistics Game is not being played"));
+        }
+        if !pieces.contains(blower) {
+            return Err(Illegal::new(case, format!("{blower} is not retreating")));
+        }
+        // Both or neither.
+        let mut trial = self.clone();
+        let mut events = trial.blow(data, player, blower, dump, 0)?;
+        let left = trial.pieces[dump].location.clone();
+        events.extend(trial.retreat_before_assault(data, player, pieces, path)?);
+        if trial.pieces[blower].location == left {
+            return Err(Illegal::new(case, format!("{blower} must leave the hex")));
+        }
+        *self = trial;
+        Ok(events)
+    }
+
+    /// The attempt itself, once the sequence allows it.
+    fn blow(
+        &mut self,
+        data: &Data,
+        player: Side,
+        piece: &PieceId,
+        dump: &PieceId,
+        extra: u8,
+    ) -> Result<Vec<Event>, Illegal> {
+        let case = "54.14";
         if extra > 2 {
             return Err(Illegal::new(case, "at most two extra thirds of the CPA"));
         }

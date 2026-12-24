@@ -331,6 +331,46 @@ pub enum Event {
         piece: PieceId,
         hex: cna_data::map::HexId,
     },
+    /// Logistics Game: a stack's trucks checked for breakdown; `trucks`
+    /// of `piece`'s are left standing (21.3x).
+    TrucksBrokeDown {
+        piece: PieceId,
+        reading: u8,
+        percent: u32,
+        trucks: crate::logistics::TruckPoints,
+    },
+    /// Logistics Game: trucks left in a salt marsh (53.31).
+    TrucksAbandoned {
+        piece: PieceId,
+        hex: cna_data::map::HexId,
+        trucks: crate::logistics::TruckPoints,
+    },
+    /// Logistics Game: an engineer unit took abandoned trucks on (53.32).
+    TrucksRecovered {
+        piece: PieceId,
+        hex: cna_data::map::HexId,
+        trucks: crate::logistics::TruckPoints,
+        cargo: crate::logistics::Stock,
+    },
+    /// Logistics Game: field repair of trucks (22.23).
+    TrucksRepaired {
+        side: Side,
+        hex: cna_data::map::HexId,
+        trucks: crate::logistics::TruckPoints,
+    },
+    /// Logistics Game: a unit giving itself up left its trucks to the
+    /// captor's convoy `by` (32.56).
+    TrucksCaptured {
+        piece: PieceId,
+        by: PieceId,
+        trucks: crate::logistics::TruckPoints,
+    },
+    /// Logistics Game: broken-down trucks changed hands (21.5x).
+    TruckWrecksCaptured {
+        side: Side,
+        hex: cna_data::map::HexId,
+        trucks: crate::logistics::TruckPoints,
+    },
     /// Logistics Game: `percent` of a dump was blown up (54.17).
     DumpBlown {
         piece: PieceId,

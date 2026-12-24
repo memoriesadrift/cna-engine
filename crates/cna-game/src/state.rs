@@ -1005,6 +1005,23 @@ impl GameState {
             (None, Order::BlowDump { piece, dump, extra }) => {
                 self.blow_dump(data, player, piece, dump, *extra)
             }
+            (None, Order::RetreatAndBlow { .. }) => Err(Illegal::new(
+                "54.14",
+                "a dump is blown this way only in a retreat before assault",
+            )),
+            (None, Order::RepairTrucks { hex }) => self.repair_trucks(data, player, hex),
+            (None, Order::RecoverTrucks { piece, hex }) => {
+                self.recover_trucks(data, player, piece, hex)
+            }
+            (
+                Some(Pending::RetreatBeforeAssault { .. }),
+                Order::RetreatAndBlow {
+                    pieces,
+                    path,
+                    blower,
+                    dump,
+                },
+            ) => self.retreat_and_blow(data, player, pieces, path, blower, dump),
             (_, Order::LoadTrucks { piece, cargo }) => {
                 self.load_trucks(data, player, piece, *cargo)
             }

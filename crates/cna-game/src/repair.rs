@@ -45,7 +45,7 @@ impl GameState {
     /// Why `side` may not try field repair in `hex` this phase, if it
     /// may not (22.1x, 22.2x): no friendly unit with the vehicles, an
     /// enemy ZOC over them (an undeclared one counts), or a storm.
-    fn field_repair_bar(&self, data: &Data, side: Side, hex: &HexId) -> Option<Illegal> {
+    pub(crate) fn field_repair_bar(&self, data: &Data, side: Side, hex: &HexId) -> Option<Illegal> {
         if let Some(bar) = self.repair_hold_bar(hex) {
             return Some(bar);
         }
@@ -132,6 +132,7 @@ impl GameState {
             || !self.facility_repairs(data).is_empty()
             || !self.destroyed_tank_repairs(data).is_empty()
             || (self.modules.towing && self.tows_to_try(data))
+            || !self.truck_repairs(data).is_empty()
     }
 
     /// The real supply units with fuel that may pay for repairs in

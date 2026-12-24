@@ -10,16 +10,19 @@ mod setup;
 #[cfg(test)]
 mod tests;
 mod trucks;
+mod wrecks;
 
 pub(crate) use ammo::Action;
 pub(crate) use fuel::FuelDraw;
 pub(crate) use setup::refusals;
+pub use wrecks::TruckWreck;
 
 use crate::data::Data;
 use crate::event::Event;
 use crate::piece::{Location, Piece, PieceId, PieceKind};
 use crate::state::GameState;
 use cna_data::cp::Cp;
+use cna_data::map::HexId;
 use cna_data::scenario::Side;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -174,6 +177,20 @@ pub struct Logistics {
     /// The Player-Turn of the last attempt to blow each dump (54.14).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub blown: BTreeMap<PieceId, (u8, u8, Option<crate::clock::Half>)>,
+    /// Broken-down and abandoned trucks by hex (21.4x, 53.3x).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub wrecks: BTreeMap<HexId, Vec<TruckWreck>>,
+    /// Light trucks' extra breakdown points off the road, in halves
+    /// (54.2 note).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub light_halves: BTreeMap<PieceId, u32>,
+    /// The breakdown column each piece's heavier and light trucks last
+    /// checked in this OpStage (21.26).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub checked: BTreeMap<PieceId, (u8, u8)>,
+    /// Hexes each side has rolled for trucks this phase (22.23).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub repair_rolled: BTreeSet<(Side, HexId)>,
 }
 
 impl Logistics {
@@ -187,6 +204,9 @@ impl Logistics {
         self.taken.clear();
         self.blown.clear();
         self.moved.clear();
+        self.light_halves.clear();
+        self.checked.clear();
+        self.repair_rolled.clear();
     }
 }
 
@@ -213,12 +233,35 @@ pub(crate) fn redact(
     let Some(l) = view.get_mut("logistics").and_then(|l| l.as_object_mut()) else {
         return;
     };
-    for key in ["held", "lots", "dumps", "moved", "freight", "blown"] {
+    for key in [
+        "held",
+        "lots",
+        "dumps",
+        "moved",
+        "freight",
+        "blown",
+        "light_halves",
+        "checked",
+    ] {
         if let Some(m) = l.get_mut(key).and_then(|m| m.as_object_mut()) {
             m.retain(|id, _| !enemy_piece(id));
         }
     }
-    let _ = l;
+    // Markers show where trucks stand, not what they are or carry.
+    if let Some(w) = l.get_mut("wrecks").and_then(|w| w.as_object_mut()) {
+        for here in w.values_mut().filter_map(|v| v.as_array_mut()) {
+            for one in here.iter_mut().filter_map(|v| v.as_object_mut()) {
+                let theirs = one
+                    .get("side")
+                    .and_then(|s| s.as_str())
+                    .is_some_and(|s| enemies.iter().any(|e| e == s));
+                if theirs {
+                    one.retain(|k, _| k == "side" || k == "abandoned");
+                    one.insert("trucks".into(), serde_json::json!({}));
+                }
+            }
+        }
+    }
     // A convoy's CPA would tell what trucks it is made of.
     for (id, p) in view
         .get_mut("pieces")
@@ -238,6 +281,13 @@ pub(crate) fn redact(
     }
     if let Some(m) = l.get_mut("ledger").and_then(|m| m.as_object_mut()) {
         m.retain(|side, _| !enemies.contains(side));
+    }
+    if let Some(a) = l.get_mut("repair_rolled").and_then(|a| a.as_array_mut()) {
+        a.retain(|x| {
+            !x.get(0)
+                .and_then(|s| s.as_str())
+                .is_some_and(|s| enemies.iter().any(|e| e == s))
+        });
     }
 }
 
@@ -542,9 +592,28 @@ impl GameState {
         let loser = self.pieces[id].side;
         let mut lost = Stock::default();
         if self.pieces[id].kind == PieceKind::Convoy {
-            // Its trucks and load go with it: `settle_logistics` enters
-            // them as lost.
-            self.pieces.get_mut(id).expect("listed").location = Location::Eliminated;
+            // The trucks go over to the captor, with what of their load it
+            // can use (10.29, 32.56, 50.16, 51.16).
+            let load = self
+                .logistics
+                .lots
+                .get(id)
+                .map_or_else(Stock::default, |l| l.cargo);
+            let kept = wrecks::enemy_share(load);
+            lost.ammo = load.ammo - kept.ammo;
+            lost.stores = load.stores - kept.stores;
+            let fuel = self.logistics.held.get(id).map_or(0, |h| h.fuel);
+            let mut taken = kept;
+            taken.fuel += fuel;
+            self.ledger_mut(loser).surrendered.add(taken);
+            self.ledger_mut(loser).lost.add(lost);
+            self.ledger_mut(captor).captured.add(taken);
+            if let Some(l) = self.logistics.lots.get_mut(id) {
+                l.cargo = kept;
+            }
+            self.logistics.moved.remove(id);
+            let p = self.pieces.get_mut(id).expect("listed");
+            p.side = captor;
         } else if self.pieces[id].kind == PieceKind::DummyDump {
             self.pieces.get_mut(id).expect("listed").location = Location::Eliminated;
             self.logistics.dumps.remove(id);
@@ -669,6 +738,7 @@ impl GameState {
                 out.add(*s);
             }
         }
+        out.add(self.wrecked_supply(side));
         out
     }
 }

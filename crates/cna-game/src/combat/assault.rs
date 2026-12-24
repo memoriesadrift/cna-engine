@@ -1690,6 +1690,7 @@ impl GameState {
     ) {
         let prisoners = self.prisoner_points(data, ids);
         let spoils = self.spoils(data, ids);
+        self.capture_trucks_of(data, ids, captor, captor_hex, events);
         for id in ids {
             let toe = self.pieces[id].toe;
             self.take_loss(id, toe, events);

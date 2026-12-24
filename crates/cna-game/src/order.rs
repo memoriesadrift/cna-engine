@@ -57,6 +57,20 @@ pub enum Order {
         #[serde(default)]
         extra: u8,
     },
+    /// Logistics Game, phase K: one field-repair roll for the player's
+    /// broken-down trucks in `hex` (22.23).
+    RepairTrucks { hex: HexId },
+    /// Logistics Game: an engineer unit takes on the abandoned trucks in
+    /// the next hex (53.32).
+    RecoverTrucks { piece: PieceId, hex: HexId },
+    /// Logistics Game, combat step 3: retreat before assault, `blower`
+    /// first trying to blow the dump it leaves (54.14).
+    RetreatAndBlow {
+        pieces: Vec<PieceId>,
+        path: Vec<HexId>,
+        blower: PieceId,
+        dump: PieceId,
+    },
     /// Set-up, Logistics Game: what `piece`'s first-line trucks start
     /// with, in place of what they hold (59.45).
     LoadTrucks {

@@ -67,7 +67,9 @@ impl GameState {
         pieces: &[PieceId],
         from: &HexId,
         to: &HexId,
+        events: &mut Vec<Event>,
     ) {
+        self.collect_truck_breakdown(data, pieces, from, to, events);
         if !self.modules.breakdown {
             return;
         }
@@ -116,7 +118,7 @@ impl GameState {
     /// combat unit bigger than a battalion with nothing between (21.41):
     /// adjacent, or two away through a hex that holds no friendly unit,
     /// lies in no friendly ZOC, and could be entered (not sea).
-    fn began_near_the_enemy(&self, data: &Data, start: &HexId, side: Side) -> bool {
+    pub(crate) fn began_near_the_enemy(&self, data: &Data, start: &HexId, side: Side) -> bool {
         use cna_data::characteristics::Equivalent;
         let big = |h: &HexId| {
             self.pieces.values().any(|p| {
@@ -210,6 +212,7 @@ impl GameState {
         at: &HexId,
         events: &mut Vec<Event>,
     ) {
+        self.capture_truck_wrecks(data, pieces, at, events);
         self.capture_destroyed_tanks(pieces, at, events);
         let Some(captor) = self.captor(pieces) else {
             return;
@@ -274,6 +277,7 @@ impl GameState {
         if !self.modules.breakdown {
             return;
         }
+        self.check_truck_breakdown(data, pieces, storm, start, events);
         let t = &data.breakdown;
         let hot = matches!(self.weather, Weather::Hot);
         for id in pieces {

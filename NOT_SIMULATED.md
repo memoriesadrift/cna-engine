@@ -273,7 +273,11 @@ they move (49.1x); ammunition for barrage, anti-armour and close assault
 scenario's dumps and truck points at set-up (59.4, 59.5, R-194); second-
 and third-line trucks as convoys that move in the truck convoy phase
 (53.1x, 53.2x); detaching and attaching trucks; moving supplies in phase C
-and by convoy; building, capturing and blowing up dumps (54.1x, R-018).
+and by convoy; building, capturing and blowing up dumps (54.1x, R-018),
+including by a unit retreating before assault (54.14); truck breakdown and
+field repair (21.2x-21.5x, 22.23); trucks abandoned in a salt marsh and
+their recovery (53.3x); capture of convoys, of a surrendering unit's trucks
+and of broken-down trucks (32.56, 21.5x, 50.16, 51.16).
 
 Not played, though the rules ask for it:
 
@@ -285,21 +289,33 @@ Not played, though the rules ask for it:
 - fuel evaporation (49.3) and hot-weather losses (29.34);
 - siphoning (49.17); motorised infantry and their dismounting (49.4);
 - repair and construction supply costs (22, 24); rail and air carriage of
-  supplies; truck breakdown, abandoned vehicles and their recovery (53.3x);
+  supplies;
+- towing and facility repair of trucks (21.6x, 22.3x); abandoned tanks and
+  other vehicles (only truck points are abandoned);
 - carrying troops in trucks; three-truck organisation and the second/third
   line distinction (53.1x): every counter is a convoy;
-- truck points are lost with the unit or convoy that has them, whatever
-  became of it (no truck capture);
+- truck points of a unit destroyed otherwise than by surrender are lost
+  with it; barrage results against trucks (12.46);
 - where a convoy may set up (59.44) and dump capacity at set-up are not
   checked; a free block of trucks comes as four counters;
 - loading and unloading cost only convoys, and only in the truck convoy
   phase (53.24); leapfrogging (53.25) is checked for loads passing through
   a convoy or a dump, not for loads passing through a unit's own trucks;
-- blowing a dump as part of a retreat before assault, and in segments other
-  than phase C and movement (54.14); the demolition table's "20 CP from the
-  enemy" is taken as 20 hexes;
+- blowing a dump in segments other than phase C, movement and retreat
+  before assault (54.14); the demolition table's "20 CP from the enemy" is
+  taken as 20 hexes;
 - a captured dump's fuel and water pass whole; only ammunition (a third,
   50.16) and stores (half, 51.16) are cut.
+
+Readings taken for trucks (not rulings in cna): a stack's trucks reading the
+same breakdown column roll once together (21.34); light trucks read apart
+when off-road points put them in another column (54.2); load a stopped
+truck cannot keep goes first to working trucks of the stack with room,
+which pay 2 CP (21.43, 21.45), and otherwise stays with the broken ones;
+of the fuel in a unit's tanks the broken trucks keep their share by
+capacity; a field-repair die worth two medium or light points repairs one
+heavy instead when there is one; repaired trucks become or join a convoy in
+the hex.
 
 The computer opponent plays legal games but does not manage supply: it moves
 and fires with whatever its units can pay for, leaves its convoys where they

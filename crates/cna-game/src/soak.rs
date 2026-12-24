@@ -502,10 +502,24 @@ mod tests {
             .filter(|p| p.location == at)
             .map(|p| p.id.clone())
             .collect();
-        let other = pick(rng, &here)?;
-        let supply = pick(rng, &crate::logistics::SUPPLIES)?;
+        let others: Vec<PieceId> = here.iter().filter(|id| **id != first).cloned().collect();
+        let other = pick(rng, &others).or_else(|| pick(rng, &here))?;
+        // Mostly something that is there to move.
+        let carried: Vec<_> = crate::logistics::SUPPLIES
+            .into_iter()
+            .filter(|s| state.logistics.lots[&first].cargo.get(*s) > 0)
+            .collect();
+        let supply = pick(rng, &carried).or_else(|| pick(rng, &crate::logistics::SUPPLIES))?;
         let n = |rng: &mut ChaCha8Rng, most: u32| (rng.next_u64() % u64::from(most + 1)) as u32;
         let lot = &state.logistics.lots[&first];
+        if let Some(hex) = state.logistics.wrecks.keys().next()
+            && rng.next_u32() & 3 == 0
+        {
+            return Some(Order::RecoverTrucks {
+                piece: other,
+                hex: hex.clone(),
+            });
+        }
         Some(match rng.next_u64() % 6 {
             0 => Order::TransferSupply {
                 from: Source::Trucks(first.clone()),

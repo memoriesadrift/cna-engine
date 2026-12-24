@@ -177,7 +177,7 @@ impl GameState {
         let storm =
             crate::breakdown::mostly_in_sandstorm(self, plan.steps.iter().map(|(h, c)| (h, *c)));
         for (to, cost) in &plan.steps {
-            self.collect_breakdown(data, pieces, &at, to);
+            self.collect_breakdown(data, pieces, &at, to, &mut events);
             self.capture_wrecks(data, pieces, to, &mut events);
             self.mine_rolls(data, pieces, to, &mut events);
             if let Some(side) = pieces.first().map(|id| self.pieces[id].side) {
