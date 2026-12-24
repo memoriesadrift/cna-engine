@@ -326,8 +326,11 @@ pub(super) fn conserved(state: &GameState) -> (usize, u32) {
         .flat_map(|s| s.pilots.values())
         .sum::<u32>()
         + air.recovering.len() as u32
-        + air.pilots_lost.values().sum::<u32>();
-    (air.aircraft.len(), pilots)
+        + air.pilots_lost.values().sum::<u32>()
+        // What 34.8 has added and taken since set-up.
+        + air.pilots_withdrawn
+        - air.pilots_arrived;
+    (air.aircraft.len() - air.reinforced as usize, pilots)
 }
 
 #[test]

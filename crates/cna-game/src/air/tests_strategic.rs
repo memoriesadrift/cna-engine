@@ -5,7 +5,7 @@ use super::strategic::{Convoy, lane_distance, losses, with_torpedoes};
 use super::tests::{data, game};
 use super::*;
 use crate::order::Order;
-use crate::piece::{Load, PieceKind};
+use crate::piece::{Load, Location, PieceKind};
 
 fn convoy(supply: u32, depots: u32, motorisation: u32) -> Convoy {
     Convoy {
@@ -514,4 +514,52 @@ fn malta_builds_back_to_its_standard_level_44_13() {
     assert_eq!(state.air_ref().facilities["luqa"].level, 6);
     assert_eq!(data().air.malta.built(1), 0);
     assert_eq!(data().air.malta.built(6), 2);
+}
+
+#[test]
+fn a_depot_rides_the_railway_as_two_supply_units_47_33() {
+    let mut state = at_strategic(3, 3);
+    pass_air(&mut state);
+    state.clock.phase = crate::clock::Phase::Rail;
+    state.clock.half = Some(crate::clock::Half::A);
+    state.player_a = Some(Side::Cw);
+    let line = state.railway(data());
+    let depot = state
+        .pieces
+        .values()
+        .find(|p| p.side == Side::Cw && p.kind == PieceKind::SupplyUnit)
+        .map(|p| p.id.clone())
+        .unwrap();
+    let other = state
+        .pieces
+        .values()
+        .find(|p| p.side == Side::Cw && p.kind == PieceKind::SupplyUnit && p.id != depot)
+        .map(|p| p.id.clone())
+        .unwrap();
+    let at = line[line.len() - 1].clone();
+    state
+        .pieces
+        .retain(|id, p| p.hex() != Some(&at) || *id == depot || *id == other);
+    for id in [&depot, &other] {
+        let p = state.pieces.get_mut(id).unwrap();
+        p.location = Location::Hex(at.clone());
+        p.cp_spent = cna_data::cp::Cp::ZERO;
+        p.load = Some(Load {
+            ammo: 40,
+            fuel: 180,
+        });
+    }
+    state.air_mut().depots.insert(depot.clone());
+    assert!(state.is_depot(&depot));
+    assert!(
+        !state
+            .rail_destinations(data(), std::slice::from_ref(&depot))
+            .is_empty()
+    );
+    assert!(
+        state
+            .rail_destinations(data(), &[depot.clone(), other.clone()])
+            .is_empty(),
+        "a depot and another are three"
+    );
 }

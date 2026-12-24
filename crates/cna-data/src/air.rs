@@ -610,6 +610,56 @@ pub struct FacilityTrucks {
     pub heavy: u32,
 }
 
+/// A Game-Turn or a run of them, as the reinforcement charts print it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct Turns {
+    pub from: u8,
+    pub to: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Arrival {
+    pub aircraft_id: String,
+    /// None where the printed figure is unreadable: none are delivered.
+    pub count: Option<u32>,
+}
+
+/// Squadrons to be withdrawn (34.85): `role` is `cap`, `bombing` or
+/// `reconnaissance`; `mark` the chart's footnote sign.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Withdrawal {
+    pub squadrons: u32,
+    pub role: String,
+    #[serde(default)]
+    pub mark: Option<String>,
+}
+
+/// One period of a reinforcement chart (34.86, 34.87).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ScheduleRow {
+    pub game_turns: Turns,
+    pub arrivals: Vec<Arrival>,
+    #[serde(default)]
+    pub withdrawals: Vec<Withdrawal>,
+}
+
+/// One nation's Pilot Arrival Table (34.88, 34.89).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct PilotTable {
+    pub nation: Nation,
+    /// The first and last month it covers, `YYYY-MM`.
+    pub from: String,
+    pub to: String,
+    pub rows: Vec<PilotRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct PilotRow {
+    pub dice: u8,
+    /// How many of ratings 1 to 4.
+    pub pilots: Vec<u32>,
+}
+
 /// Everything the Air Game reads besides the land game's own data.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AirData {
@@ -636,6 +686,11 @@ pub struct AirData {
     pub recovery: Vec<RecoveryRow>,
     pub fixed: Vec<FixedFacility>,
     pub off_map: OffMapAir,
+    /// The Commonwealth's aircraft due and squadrons withdrawn (34.86).
+    pub cw_schedule: Vec<ScheduleRow>,
+    /// The Axis's aircraft due (34.87).
+    pub axis_schedule: Vec<ScheduleRow>,
+    pub pilot_arrival: Vec<PilotTable>,
     /// `sides.*.air`, for the sides the scenario gives one.
     pub sides: BTreeMap<String, SideAir>,
     /// Second- and third-line trucks at air facilities, by side.
@@ -736,6 +791,18 @@ impl AirData {
             .context("pilot-plane-recovery")?,
             fixed,
             off_map: typed(src, "air-off-map-distances")?,
+            cw_schedule: serde_json::from_value(
+                load_table(src, "air-reinforcement-schedule")?["rows"].clone(),
+            )
+            .context("air-reinforcement-schedule")?,
+            axis_schedule: serde_json::from_value(
+                load_table(src, "axis-air-reinforcement-schedule")?["rows"].clone(),
+            )
+            .context("axis-air-reinforcement-schedule")?,
+            pilot_arrival: serde_json::from_value(
+                load_table(src, "pilot-arrival")?["nations"].clone(),
+            )
+            .context("pilot-arrival")?,
             sides,
             facility_trucks,
         })

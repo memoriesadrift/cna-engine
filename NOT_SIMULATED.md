@@ -281,16 +281,15 @@ it on does not do:
 | What a successful convoy reconnaissance is told of size (42.53) | it learns the lane's supply units, depots and motorisation points (47.63); an empty lane reads as empty |
 | Which supply units or depots a 30 % result takes (47.65) | they are counted together and taken one of each in turn, a regular unit first |
 | Arming torpedoes (38.47) | a plane with a torpedo rating carries them for nothing; its torpedo rating is then its load (41.73) |
-| Depots by rail (counting two units) or coastal shipping (47.33, 47.34), and stacked beside supply units (47.82) | a depot moves by truck only, and arrivals do not check stacking |
+| Depots by Axis Coastal Shipping (47.34) | there is no coastal shipping; a depot moves by truck, or by rail as two supply units (47.33). Arrivals do not check stacking |
 | Motorisation points chosen by their owner (47.53) | the most the truck tables allow is planned each Game-Turn and arrives at Cairo or the lane's port |
-| Depot movement and stacking limits (47.3x, 47.8), aircraft carrying supply (47.35) | not built (slice 5) |
-| Aircraft and pilot reinforcements, new SGSUs, withdrawals (34.7–34.8, 35.3) | the scenario's starting force is all there is (slice 5) |
+| Choices in reinforcement (34.8) | the engine deals a month's aircraft round its Game-Turns in chart order, forms one-type squadrons, and picks arrival bases and withdrawn squadrons unless the owner's standing order names them; new aircraft arrive fuelled, armed and refitted (the rules do not say); a printed count that is unreadable (January 1942's BR.20) delivers none; 34.82 D's counter shortage and USAAF ground crews (35.18) are not modelled |
 | What a port's lost efficiency and mines do (55.18, 55.27, R-172) | recorded and recovered, but nothing reads them: 32.36's supply by sea and the Benghazi diversion are not simulated |
 | Engineers clearing harbour mines (55.27) | mines stay |
 | The water pipeline as a target (41.38) | none: this game has no water (32.11) and no pipeline but the railway's |
 | Strafing armour (40.5) | not offered |
 | Airdrops (42.4) | none: no airborne unit is in this scenario |
-| Transports carrying anything but troops (42.31, 47.35) | only infantry without trucks, motorcycle and airborne units fly (slice 5 for supplies) |
+| Transports carrying anything but troops and supply units (42.31) | infantry without trucks, motorcycle and airborne units, and regular or dummy supply units (47.35) fly; nothing else is carried |
 | An SGSU reacting to the enemy (35.12) | by the owner's standing order, given beforehand: hold, or fall back to a named hex; with none, or one it cannot reach, the nearest friendly facility, else one hex clear. It is not asked at the moment. Holding is read from "may react": it is lost only when the enemy enters its hex. Its Capability Point Allowance is in no table: a medium truck's 30 stands in |
 | Captured aircraft used by the captor (35.27) | they are lost |
 | A barrage on a facility with no enemy unit beside it (12.54) | a barrage step only opens where units face each other, so it cannot be fired then. Roads, railways and fortifications are not barraged |

@@ -14,6 +14,7 @@ mod ground;
 mod maintenance;
 mod malta;
 mod mission;
+mod reinforce;
 pub(crate) mod setup;
 mod strategic;
 pub(crate) mod view;
@@ -26,6 +27,8 @@ mod tests_ashore;
 mod tests_combat;
 #[cfg(test)]
 mod tests_ground;
+#[cfg(test)]
+mod tests_reinforce;
 #[cfg(test)]
 mod tests_strategic;
 
@@ -210,6 +213,8 @@ pub enum Condition {
     Destroyed,
     /// Taken on the ground (35.27).
     Captured,
+    /// Sent out of the theatre (34.85).
+    Withdrawn,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -424,6 +429,21 @@ pub enum AirOrder {
     /// fire it at aircraft (46.27, 47.21): it stands until changed.
     FlakReserve {
         ammo: u32,
+    },
+    /// Where this side's aircraft reinforcements land (34.81); none, the
+    /// engine's choice. It stands until changed.
+    ArrivalBase {
+        #[serde(default)]
+        facility: Option<String>,
+    },
+    /// The squadrons to leave first when the chart next withdraws (34.85):
+    /// it stands until changed.
+    NominateWithdrawal {
+        squadrons: BTreeSet<String>,
+    },
+    /// Call in a ground crew (34.82).
+    CallSgsu {
+        facility: String,
     },
     /// What a ground crew does when the enemy comes (35.12).
     Fallback {
@@ -666,6 +686,32 @@ pub enum AirEvent {
         facility: String,
         level: u32,
     },
+    /// Aircraft arrived from the schedule (34.84).
+    Reinforced {
+        side: Side,
+        squadron: String,
+        facility: String,
+        planes: u32,
+    },
+    /// A ground crew arrived (34.82).
+    SgsuArrived {
+        side: Side,
+        sgsu: String,
+        facility: String,
+    },
+    /// A rated pilot arrived (34.83).
+    PilotArrived {
+        side: Side,
+        squadron: String,
+        rating: u8,
+    },
+    /// A squadron left the theatre (34.85).
+    Withdrawn {
+        side: Side,
+        squadron: String,
+        planes: u32,
+        pilots: u32,
+    },
     /// Motorisation points landed (47.53).
     Motorised {
         side: Side,
@@ -704,6 +750,10 @@ impl AirEvent {
             | AirEvent::ConvoyStruck { side, .. }
             | AirEvent::ConvoyLost { side, .. }
             | AirEvent::Motorised { side, .. }
+            | AirEvent::Reinforced { side, .. }
+            | AirEvent::SgsuArrived { side, .. }
+            | AirEvent::PilotArrived { side, .. }
+            | AirEvent::Withdrawn { side, .. }
             | AirEvent::MaltaLevel { side, .. }
             | AirEvent::MaltaRaided { side, .. }
             | AirEvent::MaltaFlak { side, .. }
@@ -792,6 +842,28 @@ pub struct AirState {
     /// Each side's choices as attacker, its own secret (45.23, 45.33).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tactics: BTreeMap<Side, Tactics>,
+    /// The Game-Turn whose reinforcements have arrived.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reinforced_turn: Option<u8>,
+    /// Aircraft and rated pilots added by reinforcement, and pilots taken
+    /// by withdrawal, so that every one is accounted for.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub reinforced: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub pilots_arrived: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub pilots_withdrawn: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub marseille: bool,
+    /// Each side's chosen arrival base (34.81), its own secret.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub arrival_base: BTreeMap<Side, String>,
+    /// Squadrons the Commonwealth would see go first (34.85), its secret.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub withdraw_named: BTreeSet<String>,
+    /// Ground crews lost to the enemy, by side and Game-Turn (34.82).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sgsus_lost: Vec<(Side, u8)>,
     /// What each side's guns keep back from anti-aircraft fire (47.21),
     /// its own secret.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1029,6 +1101,11 @@ impl GameState {
                 }
                 Ok(Vec::new())
             }
+            AirOrder::ArrivalBase { facility } => {
+                self.air_choose_arrival(data, player, facility.as_deref())
+            }
+            AirOrder::NominateWithdrawal { squadrons } => self.air_nominate(player, squadrons),
+            AirOrder::CallSgsu { facility } => self.air_call_sgsu(data, player, facility),
             AirOrder::Fallback { sgsu, to } => self.air_fallback(data, player, sgsu, to.as_ref()),
             AirOrder::MoveSgsu { sgsu, to } => self.air_move_sgsu(data, player, sgsu, to),
             AirOrder::Raid {
@@ -1087,7 +1164,10 @@ impl GameState {
                         Some(
                             o @ (AirOrder::Tactics(_)
                             | AirOrder::Fallback { .. }
-                            | AirOrder::FlakReserve { .. }),
+                            | AirOrder::FlakReserve { .. }
+                            | AirOrder::ArrivalBase { .. }
+                            | AirOrder::NominateWithdrawal { .. }
+                            | AirOrder::CallSgsu { .. }),
                         ),
                     ) => {
                         return self.air_now(data, player, o);

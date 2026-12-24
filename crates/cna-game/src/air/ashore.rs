@@ -244,10 +244,12 @@ impl GameState {
     }
 
     fn air_eliminate_sgsu(&mut self, id: &str, events: &mut Vec<Event>) {
+        let turn = self.clock.game_turn;
         let air = self.air_mut();
         let Some(g) = air.sgsus.remove(id) else {
             return;
         };
+        air.sgsus_lost.push((g.side, turn));
         let mut captured = 0;
         if let Some(squadron) = &g.squadron {
             for a in air.aircraft.values_mut() {
@@ -296,9 +298,17 @@ impl GameState {
         let p = self
             .pieces
             .get(unit)
-            .filter(|p| p.side == side && p.toe > 0)
+            .filter(|p| p.side == side && (p.toe > 0 || p.kind.is_supply()))
             .ok_or_else(|| Illegal::new("42.32", format!("{unit} is no unit of yours")))?;
-        if !self.air_carriable(data, p) {
+        if p.kind.is_supply() {
+            // 47.35: a regular supply unit, without trucks.
+            if self.is_depot(unit) || p.motorised > 0 {
+                return Err(Illegal::new(
+                    "47.35",
+                    format!("{unit}: only a regular supply unit without trucks flies"),
+                ));
+            }
+        } else if !self.air_carriable(data, p) {
             return Err(Illegal::new(
                 "42.37",
                 "only infantry without trucks, motorcycle and airborne units fly",
@@ -317,6 +327,25 @@ impl GameState {
             ));
         }
         Ok(())
+    }
+
+    /// The planes with transport capability it takes to carry the supply
+    /// unit `unit` (47.35).
+    pub(super) fn air_supply_planes(&self, side: Side, unit: &PieceId) -> u32 {
+        let p = &self.pieces[unit];
+        if p.kind == PieceKind::DummySupplyUnit {
+            return 10;
+        }
+        let load = p.load.unwrap_or(crate::piece::Load { ammo: 0, fuel: 0 });
+        let (ammo, fuel, light, any) = match side {
+            Side::Axis => (8, 20, 30, 60),
+            Side::Cw => (10, 25, 20, 50),
+        };
+        if load.ammo <= ammo && load.fuel <= fuel {
+            light
+        } else {
+            any
+        }
     }
 
     /// Carried units set down at their destinations; they move no further
@@ -338,7 +367,19 @@ impl GameState {
             if !done.insert(unit.clone()) {
                 continue;
             }
-            self.pieces.get_mut(unit).expect("checked").location = Location::Hex(hex.clone());
+            let supply = self.pieces[unit].kind.is_supply();
+            // 47.35: too few planes through, and the unit stays.
+            let planes: usize = flights
+                .iter()
+                .filter(|g| matches!(&g.mission, Mission::Transport { unit: u, .. } if u == unit))
+                .map(|g| g.planes.len())
+                .sum();
+            if supply && planes < self.air_supply_planes(f.side, unit) as usize {
+                continue;
+            }
+            let p = self.pieces.get_mut(unit).expect("checked");
+            p.location = Location::Hex(hex.clone());
+            p.flown |= supply;
             self.air_mut().flown_in.insert(unit.clone());
             events.push(Event::Air(AirEvent::Carried {
                 side: f.side,

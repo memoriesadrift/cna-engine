@@ -330,3 +330,109 @@ fn the_owner_chooses_whether_and_where_a_ground_crew_reacts_35_12() {
     let g = &state.air_ref().sgsus[&sgsu];
     assert_eq!(state.air_sgsu_hex(g), Some(chosen), "{events:?}");
 }
+
+#[test]
+fn thirty_axis_transports_carry_a_light_supply_unit_47_35() {
+    let mut state = game(1);
+    state.air_mut().unconfirmed.clear();
+    state.weather = crate::state::Weather::Normal;
+    let from = "C4507".to_owned();
+    let at = state.air_ref().facilities[&from].at.hex().unwrap().clone();
+    // Thirty-six S.M.81s at El Adem in four squadrons, nine ready each.
+    let model = state
+        .air_ref()
+        .aircraft
+        .values()
+        .find(|a| a.type_id == "aircraft:it:s-m-81-pipistrello")
+        .cloned()
+        .unwrap();
+    let home = state.air_ref().squadrons[&model.squadron].clone();
+    let mut sorties = Vec::new();
+    for n in 0..4u32 {
+        let squadron = format!("air:axis:s9{n}");
+        state
+            .air_mut()
+            .squadrons
+            .insert(squadron.clone(), home.clone());
+        for i in 0..9u32 {
+            state.air_mut().aircraft.insert(
+                9000 + n * 10 + i,
+                Aircraft {
+                    squadron: squadron.clone(),
+                    facility: from.clone(),
+                    fuelled: true,
+                    refitted: true,
+                    ..model.clone()
+                },
+            );
+        }
+        sorties.push(squadron);
+    }
+    state.air_mut().facilities.get_mut(&from).unwrap().level = 6;
+    state
+        .air_mut()
+        .facilities
+        .get_mut(&from)
+        .unwrap()
+        .busy
+        .clear();
+    let unit = state
+        .pieces
+        .values()
+        .find(|p| p.side == Side::Axis && p.kind == PieceKind::SupplyUnit)
+        .map(|p| p.id.clone())
+        .unwrap();
+    put(&mut state, &unit, &at);
+    {
+        let p = state.pieces.get_mut(&unit).unwrap();
+        p.motorised = 0;
+        p.load = Some(crate::piece::Load { ammo: 8, fuel: 20 });
+    }
+    let (to, there) = state
+        .air_ref()
+        .facilities
+        .iter()
+        .filter_map(|(id, f)| (f.side == Side::Axis).then_some((id.clone(), f.at.hex()?.clone())))
+        .find(|(id, h)| {
+            id != &from
+                && state.supply_units_at(h) == 0
+                && data()
+                    .map
+                    .distance(&at, h, 200)
+                    .is_some_and(|d| d > 2 && d <= 40)
+        })
+        .expect("another field in range");
+    let sorties: Vec<Sortie> = sorties
+        .into_iter()
+        .map(|squadron| Sortie {
+            squadron,
+            from: from.clone(),
+            count: 9,
+            mission: Mission::Transport {
+                to: to.clone(),
+                unit: unit.clone(),
+            },
+            night: false,
+        })
+        .collect();
+    let refused = |state: &GameState, sorties: &[Sortie]| {
+        state
+            .plan_flights(data(), Side::Axis, sorties)
+            .map(|_| ())
+            .unwrap_err()
+            .case
+    };
+    assert_eq!(refused(&state, &sorties[..3]), "47.35");
+    let flights = state.plan_flights(data(), Side::Axis, &sorties).unwrap();
+    // A heavier load wants sixty.
+    let mut heavy = state.clone();
+    heavy.pieces.get_mut(&unit).unwrap().load = Some(crate::piece::Load { ammo: 9, fuel: 20 });
+    assert_eq!(refused(&heavy, &sorties), "47.35");
+    // Too few get through: the unit stays.
+    let mut events = Vec::new();
+    let mut short = state.clone();
+    short.air_transport(&flights[..3], &mut events);
+    assert_eq!(short.pieces[&unit].hex(), Some(&at));
+    state.air_transport(&flights, &mut events);
+    assert_eq!(state.pieces[&unit].hex(), Some(&there));
+}

@@ -281,7 +281,8 @@ impl GameState {
         let mut sent: BTreeMap<&str, u32> = BTreeMap::new();
         let mut busy: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
         let mut bombed: BTreeSet<HexId> = BTreeSet::new();
-        let mut carried: BTreeSet<&PieceId> = BTreeSet::new();
+        // Each unit carried, where to, and in how many planes.
+        let mut carried: BTreeMap<&PieceId, (&str, u32)> = BTreeMap::new();
         for s in sorties {
             if let Mission::Bomb { .. } = s.mission
                 && let Site::Hex(h) = self.air_target(data, side, &s.mission)?
@@ -351,9 +352,13 @@ impl GameState {
                         "units are flown to another field on the map",
                     ));
                 }
-                if !carried.insert(unit) {
+                // 47.35: a supply unit may take several squadrons at once.
+                let supply = self.pieces[unit].kind.is_supply();
+                let (first, planes) = carried.entry(unit).or_insert((to, 0));
+                if *planes > 0 && !(supply && *first == to.as_str()) {
                     return Err(refuse("42.32", format!("{unit} flies once")));
                 }
+                *planes += s.count;
             }
             if let Site::Hex(h) = &target
                 && self.air_storm(h)
@@ -419,7 +424,14 @@ impl GameState {
                     ));
                 }
             }
-            if let Mission::Transport { unit, .. } = &s.mission {
+            if matches!(s.mission, Mission::Transport { .. })
+                && picks.iter().any(|id| self.air_type(data, *id).lift == 0)
+            {
+                return Err(refuse("42.31", "those planes carry nothing"));
+            }
+            if let Mission::Transport { unit, .. } = &s.mission
+                && !self.pieces[unit].kind.is_supply()
+            {
                 let lift: u32 = picks.iter().map(|id| self.air_type(data, *id).lift).sum();
                 let load = self.pieces[unit].toe * 4;
                 if lift < load {
@@ -460,6 +472,26 @@ impl GameState {
                 night: s.night,
                 scrambled: false,
             });
+        }
+        let mut landing: BTreeMap<HexId, usize> = BTreeMap::new();
+        for (unit, (to, planes)) in &carried {
+            let p = &self.pieces[*unit];
+            if !p.kind.is_supply() {
+                continue;
+            }
+            let need = self.air_supply_planes(side, unit);
+            if *planes < need {
+                return Err(refuse(
+                    "47.35",
+                    format!("{unit} takes {need} transports, not {planes}"),
+                ));
+            }
+            let at = air.facilities[*to].at.hex().expect("checked").clone();
+            let n = landing.entry(at.clone()).or_default();
+            *n += 1;
+            if let Some(e) = self.supply_stack_refusal(data, p.kind, &at, *n) {
+                return Err(e);
+            }
         }
         Ok(flights)
     }

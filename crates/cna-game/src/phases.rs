@@ -188,6 +188,7 @@ impl GameState {
                     return;
                 }
                 Phase::Arrival => {
+                    self.air_reinforce(data, events);
                     if !self.arrive(data, events) {
                         events.push(Event::PhaseSkipped { clock });
                     }
@@ -261,6 +262,7 @@ impl GameState {
                 self.player_a = Some(seq.player_a);
             }
             Phase::Arrival => {
+                self.air_reinforce(data, events);
                 self.arrive(data, events);
                 self.await_arrivals(data, events);
             }
