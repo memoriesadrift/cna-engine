@@ -1034,6 +1034,7 @@ impl GameState {
             (Some(Pending::ConvoyPlan { .. }), Order::PlanConvoys { turn, shipments }) => {
                 self.plan_convoys(data, player, *turn, shipments)
             }
+            (_, Order::ScheduleTrucks { trucks }) => self.schedule_trucks(data, player, *trucks),
             (Some(Pending::ConvoyPlan { .. }), Order::Pass) => self.decline_convoys(),
             (Some(Pending::ConvoyPlan { .. }), _) => Err(self.pending_refusal().expect("pending")),
             (

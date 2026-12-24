@@ -371,6 +371,8 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         // The captor learns what it took and what was spoilt.
         E::ConvoyAllowance { side, .. }
         | E::ConvoysPlanned { side, .. }
+        | E::TrucksScheduled { side, .. }
+        | E::TrucksLanded { side, .. }
         | E::CargoLanded { side, .. }
         | E::TruckPointsLost { side, .. }
         | E::ShipLoaded { side, .. }
@@ -382,7 +384,7 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         // A blocked or cleared harbour is there to see.
         E::PortBlocked { .. } | E::PortCleared { .. } => Public,
         // Both see the attack; what went down is the Axis's.
-        E::ConvoyCargoBombed { .. } => Reduced(Some(Side::Axis), &["lost"]),
+        E::ConvoyCargoBombed { .. } => Reduced(Some(Side::Axis), &["lost", "trucks_lost"]),
         E::DumpCaptured { piece, .. } => Reduced(of(piece), &["lost"]),
         // The dice and that a dump went up are seen; what it held is not.
         E::DumpBlown { piece, .. } => Reduced(of(piece), &["lost"]),

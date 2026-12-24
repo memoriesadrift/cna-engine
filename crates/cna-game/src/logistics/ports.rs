@@ -7,6 +7,7 @@ use super::{Lot, SUPPLIES, Stock, Supply, TruckPoints};
 use crate::data::Data;
 use crate::event::{Event, Illegal};
 use crate::piece::{Location, PieceId, PieceKind};
+use crate::setup::supply_piece;
 use crate::state::{GameState, Pending};
 use cna_data::calendar::previous_month;
 use cna_data::scenario::{OffMapBox, Side};
@@ -24,6 +25,9 @@ pub struct Shipment {
     pub lane: u8,
     #[serde(default)]
     pub cargo: Stock,
+    /// Truck Points from the Replacement Pool (56.24).
+    #[serde(default, skip_serializing_if = "TruckPoints::is_empty")]
+    pub trucks: TruckPoints,
 }
 
 /// A shipment on its way, in Game-Turn `turn`'s convoys.
@@ -55,6 +59,13 @@ pub struct Closure {
 /// The sea: convoys, ports and ships.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sea {
+    /// Truck Points the Axis has planned, by the Game-Turn they sail in
+    /// (20.63).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub scheduled: BTreeMap<u8, TruckPoints>,
+    /// Truck Points drawn from the pool so far (20.61).
+    #[serde(default, skip_serializing_if = "TruckPoints::is_empty")]
+    pub ordered: TruckPoints,
     /// Game-Turns whose allowance is rolled and not yet planned.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub open: BTreeMap<u8, Allowance>,
@@ -428,6 +439,89 @@ impl GameState {
         })
     }
 
+    /// The tons `trucks` take aboard, in 24ths (56.24, 54.5).
+    fn truck_weight(data: &Data, trucks: TruckPoints) -> u64 {
+        data.shipping
+            .axis_trucks
+            .iter()
+            .map(|row| u64::from(trucks.class(&row.item)) * u64::from(row.tonnage) * TON)
+            .sum()
+    }
+
+    /// The Game-Turn Truck Points planned now would sail in (20.66).
+    pub fn truck_schedule_turn(&self, data: &Data) -> u8 {
+        self.clock
+            .game_turn
+            .saturating_add(data.shipping.trucks_arrive_turns_later)
+    }
+
+    /// `Order::ScheduleTrucks` (20.6): in its naval convoy stage the Axis
+    /// plans truck points to sail two Game-Turns on, in place of any it
+    /// planned for that turn before.
+    pub(crate) fn schedule_trucks(
+        &mut self,
+        data: &Data,
+        player: Side,
+        trucks: TruckPoints,
+    ) -> Result<Vec<Event>, Illegal> {
+        if !matches!(self.pending, Some(Pending::ConvoyPlan { .. })) || player != Side::Axis {
+            return Err(Illegal::new(
+                "20.63",
+                "truck points are planned as the Axis plans its convoys",
+            ));
+        }
+        let turn = self.truck_schedule_turn(data);
+        if turn > data.scenario.end.game_turn {
+            return Err(Illegal::new("20.63", "the game ends before they would arrive"));
+        }
+        let before = self.logistics.sea.scheduled.get(&turn).copied().unwrap_or_default();
+        let mut ordered = self.logistics.sea.ordered;
+        for row in &data.shipping.axis_trucks {
+            let want = trucks.class(&row.item);
+            let drawn = ordered.class(&row.item).saturating_sub(before.class(&row.item));
+            let most = row
+                .periods
+                .iter()
+                .find(|p| turn >= p.from_turn && p.to_turn.is_none_or(|t| turn <= t))
+                .map_or(0, |p| p.max)
+                .min(row.total.saturating_sub(drawn));
+            if want > most {
+                return Err(Illegal::new(
+                    "20.66",
+                    format!(
+                        "at most {most} {} truck points may sail in Game-Turn {turn}",
+                        row.item
+                    ),
+                ));
+            }
+            *ordered.class_mut(&row.item) = drawn + want;
+        }
+        self.logistics.sea.ordered = ordered;
+        if trucks.is_empty() {
+            self.logistics.sea.scheduled.remove(&turn);
+        } else {
+            self.logistics.sea.scheduled.insert(turn, trucks);
+        }
+        Ok(vec![Event::TrucksScheduled {
+            side: player,
+            turn,
+            trucks,
+        }])
+    }
+
+    /// Points planned for `turn` and not aboard go back to the pool.
+    fn return_unshipped(&mut self, turn: u8, aboard: TruckPoints) {
+        let Some(planned) = self.logistics.sea.scheduled.remove(&turn) else {
+            return;
+        };
+        let ordered = &mut self.logistics.sea.ordered;
+        for class in ["light", "medium", "heavy"] {
+            let left = planned.class(class).saturating_sub(aboard.class(class));
+            let drawn = ordered.class_mut(class);
+            *drawn = drawn.saturating_sub(left);
+        }
+    }
+
     /// `Order::PlanConvoys` (56.2x): the Axis lays out a Game-Turn's cargo
     /// by lane and OpStage, within its tonnage and each port's capacity.
     pub(crate) fn plan_convoys(
@@ -476,7 +570,7 @@ impl GameState {
                 return Err(e);
             }
             let port = Self::lane_destination(data, s.lane).expect("a lane");
-            let w = weight(data, s.cargo);
+            let w = weight(data, s.cargo).saturating_add(Self::truck_weight(data, s.trucks));
             total = total.saturating_add(w);
             let at = by_port.entry((port, s.stage)).or_default();
             *at = at.saturating_add(w);
@@ -496,7 +590,9 @@ impl GameState {
                 .iter()
                 .filter(|c| c.turn == turn && c.shipment.stage == *stage)
                 .filter(|c| Self::lane_destination(data, c.shipment.lane).as_ref() == Some(port))
-                .map(|c| weight(data, c.shipment.cargo))
+                .map(|c| {
+                    weight(data, c.shipment.cargo) + Self::truck_weight(data, c.shipment.trucks)
+                })
                 .sum();
             let can = self.port_capacity(data, port);
             if w + already > can {
@@ -510,8 +606,13 @@ impl GameState {
                 ));
             }
         }
+        let aboard = self.check_trucks(data, turn, allowance, shipments)?;
         self.logistics.sea.open.remove(&turn);
-        for s in shipments.iter().filter(|s| !s.cargo.is_empty()) {
+        self.return_unshipped(turn, aboard);
+        for s in shipments
+            .iter()
+            .filter(|s| !s.cargo.is_empty() || !s.trucks.is_empty())
+        {
             self.logistics
                 .sea
                 .afloat
@@ -527,8 +628,84 @@ impl GameState {
         }])
     }
 
+    /// The trucks aboard a plan: no more than were planned (20.63), and
+    /// none left behind that there is room for (20.64).
+    fn check_trucks(
+        &self,
+        data: &Data,
+        turn: u8,
+        allowance: Allowance,
+        shipments: &[Shipment],
+    ) -> Result<TruckPoints, Illegal> {
+        let mut aboard = TruckPoints::default();
+        for s in shipments {
+            aboard.add(s.trucks);
+        }
+        let planned = self.logistics.sea.scheduled.get(&turn).copied().unwrap_or_default();
+        let free = (u64::from(allowance.tons) * TON)
+            .saturating_sub(Self::truck_weight(data, aboard));
+        for row in &data.shipping.axis_trucks {
+            let (n, of) = (aboard.class(&row.item), planned.class(&row.item));
+            if n > of {
+                return Err(Illegal::new(
+                    "20.6",
+                    format!("{of} {} truck points are planned for Game-Turn {turn}", row.item),
+                ));
+            }
+            let w = u64::from(row.tonnage) * TON;
+            if n < of && w <= free && self.a_port_takes(data, turn, shipments, w) {
+                return Err(Illegal::new(
+                    "20.64",
+                    "the planned truck points have first call on the shipping",
+                ));
+            }
+        }
+        Ok(aboard)
+    }
+
+    /// Whether some lane's port still has `w` of room for Game-Turn
+    /// `turn` beside what is at sea and the plan's own trucks.
+    fn a_port_takes(&self, data: &Data, turn: u8, shipments: &[Shipment], w: u64) -> bool {
+        let stages: &[u8] = if turn == self.clock.game_turn {
+            &[1]
+        } else {
+            &[1, 2, 3]
+        };
+        let lanes = (1..=6u8).filter(|l| self.lane_refusal(data, *l, turn).is_none());
+        lanes
+            .filter_map(|l| Self::lane_destination(data, l))
+            .any(|port| {
+                stages.iter().any(|stage| {
+                    let to_port = |l| Self::lane_destination(data, l).as_ref() == Some(&port);
+                    let afloat: u64 = self
+                        .logistics
+                        .sea
+                        .afloat
+                        .iter()
+                        .filter(|c| c.turn == turn && c.shipment.stage == *stage)
+                        .filter(|c| to_port(c.shipment.lane))
+                        .map(|c| {
+                            weight(data, c.shipment.cargo)
+                                + Self::truck_weight(data, c.shipment.trucks)
+                        })
+                        .sum();
+                    let planned: u64 = shipments
+                        .iter()
+                        .filter(|s| s.stage == *stage && to_port(s.lane))
+                        .map(|s| Self::truck_weight(data, s.trucks))
+                        .sum();
+                    self.port_capacity(data, &port)
+                        .saturating_sub(afloat + planned)
+                        >= w
+                })
+            })
+    }
+
     /// `Order::Pass` when asked for a plan: nothing sails.
     pub(crate) fn decline_convoys(&mut self) -> Result<Vec<Event>, Illegal> {
+        for turn in self.logistics.sea.open.keys().copied().collect::<Vec<_>>() {
+            self.return_unshipped(turn, TruckPoints::default());
+        }
         self.logistics.sea.open.clear();
         self.pending = None;
         Ok(Vec::new())
@@ -563,7 +740,7 @@ impl GameState {
     /// take only trucks and replacements, which these convoys do not carry
     /// (R-127). The convoy planned before play for Game-Turn 1 is past
     /// (R-097).
-    fn bomb_cargo(&mut self, data: &Data, events: &mut Vec<Event>) {
+    pub(crate) fn bomb_cargo(&mut self, data: &Data, events: &mut Vec<Event>) {
         let turn = self.clock.game_turn;
         if self.modules.pre_play_convoys && turn == 1 {
             return;
@@ -595,6 +772,35 @@ impl GameState {
                     }
                 }
             }
+            let mut trucks = TruckPoints::default();
+            for c in &self.logistics.sea.afloat {
+                if c.turn == turn && c.shipment.lane == lane {
+                    trucks.add(c.shipment.trucks);
+                }
+            }
+            let mut trucks_lost = TruckPoints::default();
+            if percent > 0 {
+                for class in ["light", "medium", "heavy"] {
+                    let n = trucks.class(class);
+                    if n > 0 {
+                        *trucks_lost.class_mut(class) = (n * percent / 100).max(1).min(n);
+                    }
+                }
+            }
+            let mut sinking = trucks_lost;
+            for c in self
+                .logistics
+                .sea
+                .afloat
+                .iter_mut()
+                .filter(|c| c.turn == turn && c.shipment.lane == lane)
+            {
+                for class in ["light", "medium", "heavy"] {
+                    let take = sinking.class(class).min(c.shipment.trucks.class(class));
+                    *c.shipment.trucks.class_mut(class) -= take;
+                    *sinking.class_mut(class) -= take;
+                }
+            }
             let mut owed = lost;
             for c in self
                 .logistics
@@ -613,6 +819,7 @@ impl GameState {
                 reading,
                 percent,
                 lost,
+                trucks_lost,
             });
         }
     }
@@ -652,20 +859,102 @@ impl GameState {
                     continue;
                 }
                 let ashore = fitting(data, left, self.port_room(data, &port));
-                if ashore.is_empty() {
-                    continue;
+                if !ashore.is_empty() {
+                    left = less(left, ashore);
+                    self.land(data, &port, ashore, events);
+                    any = true;
                 }
-                left = less(left, ashore);
-                self.land(data, &port, ashore, events);
-                any = true;
             }
             self.logistics.sea.afloat[i].shipment.cargo = left;
+            any |= self.land_trucks(data, i, events);
         }
         self.logistics
             .sea
             .afloat
-            .retain(|c| !c.shipment.cargo.is_empty());
+            .retain(|c| !c.shipment.cargo.is_empty() || !c.shipment.trucks.is_empty());
         any
+    }
+
+    /// Puts ashore the truck points of the `i`th consignment that its
+    /// port has room for, a tenth of them (rounded up) going to the air
+    /// facilities as they arrive (58.43). They join a convoy at the port.
+    fn land_trucks(&mut self, data: &Data, i: usize, events: &mut Vec<Event>) -> bool {
+        let c = self.logistics.sea.afloat[i];
+        let Some(port) = Self::lane_destination(data, c.shipment.lane) else {
+            return false;
+        };
+        if c.shipment.trucks.is_empty() || self.port_holder(&port) != Side::Axis {
+            return false;
+        }
+        let mut room = self.port_room(data, &port);
+        let mut ashore = TruckPoints::default();
+        for row in data.shipping.axis_trucks.iter().rev() {
+            let w = u64::from(row.tonnage) * TON;
+            let n = u64::from(c.shipment.trucks.class(&row.item)).min(room / w);
+            room -= n * w;
+            *ashore.class_mut(&row.item) = n as u32;
+        }
+        if ashore.is_empty() {
+            return false;
+        }
+        for class in ["light", "medium", "heavy"] {
+            *self.logistics.sea.afloat[i].shipment.trucks.class_mut(class) -= ashore.class(class);
+        }
+        self.handle_cargo(&port, Side::Axis, Self::truck_weight(data, ashore));
+        let sizes = [ashore.light, ashore.medium, ashore.heavy];
+        let gone = proportional(&sizes, ashore.total().div_ceil(10));
+        let lost = TruckPoints {
+            light: gone[0],
+            medium: gone[1],
+            heavy: gone[2],
+        };
+        let kept = TruckPoints {
+            light: ashore.light - lost.light,
+            medium: ashore.medium - lost.medium,
+            heavy: ashore.heavy - lost.heavy,
+        };
+        let at = port_location(data, &port).expect("a port has a place");
+        let convoy = (!kept.is_empty()).then(|| self.join_convoy(data, Side::Axis, at, kept));
+        events.push(Event::TrucksLanded {
+            side: Side::Axis,
+            port,
+            convoy,
+            trucks: ashore,
+            lost,
+        });
+        true
+    }
+
+    /// `side`'s convoy at `at`, formed if there is none, with `trucks`
+    /// added to it.
+    fn join_convoy(
+        &mut self,
+        data: &Data,
+        side: Side,
+        at: Location,
+        trucks: TruckPoints,
+    ) -> PieceId {
+        let id = self
+            .pieces
+            .values()
+            .find(|p| p.side == side && p.kind == PieceKind::Convoy && p.location == at)
+            .map(|p| p.id.clone())
+            .unwrap_or_else(|| {
+                let id = self.next_supply_id(side);
+                self.pieces.insert(
+                    id.clone(),
+                    supply_piece(side, PieceKind::Convoy, id.clone(), at, None),
+                );
+                id
+            });
+        self.logistics
+            .lots
+            .entry(id.clone())
+            .or_default()
+            .trucks
+            .add(trucks);
+        self.mark_convoy_cpa(data, &id);
+        id
     }
 
     /// The dump of `side` built into the port at `port` (56.28), made if
@@ -865,6 +1154,7 @@ impl GameState {
             &[1, 2, 3]
         };
         let mut left = u64::from(allowance.tons) * TON;
+        let planned = self.logistics.sea.scheduled.get(&turn).copied().unwrap_or_default();
         // A port's capacity is shared by every lane into it (55.14), less
         // what is already at sea for that stage.
         let mut room: BTreeMap<(String, u8), u64> = BTreeMap::new();
@@ -884,13 +1174,39 @@ impl GameState {
                     .filter(|c| {
                         Self::lane_destination(data, c.shipment.lane).as_ref() == Some(port)
                     })
-                    .map(|c| weight(data, c.shipment.cargo))
+                    .map(|c| {
+                        weight(data, c.shipment.cargo)
+                            + Self::truck_weight(data, c.shipment.trucks)
+                    })
                     .sum();
                 let free = self.port_capacity(data, port).saturating_sub(afloat);
                 room.insert((port.clone(), *stage), free);
             }
         }
         let mut out: BTreeMap<(u8, u8), Stock> = BTreeMap::new();
+        // Truck points first (20.64).
+        let mut trucks: BTreeMap<(u8, u8), TruckPoints> = BTreeMap::new();
+        for row in &data.shipping.axis_trucks {
+            let w = u64::from(row.tonnage) * TON;
+            let mut need = u64::from(planned.class(&row.item));
+            for (lane, port) in &lanes {
+                for stage in stages {
+                    let at = (port.clone(), *stage);
+                    let n = need.min(room[&at].min(left) / w);
+                    if n == 0 {
+                        continue;
+                    }
+                    *trucks
+                        .entry((*stage, *lane))
+                        .or_default()
+                        .class_mut(&row.item) += n as u32;
+                    out.entry((*stage, *lane)).or_default();
+                    *room.get_mut(&at).expect("listed") -= n * w;
+                    left -= n * w;
+                    need -= n;
+                }
+            }
+        }
         for what in [Supply::Stores, Supply::Ammo, Supply::Fuel] {
             let w = point_weight(data, what);
             let mut need = u64::from(want.get(what));
@@ -914,7 +1230,12 @@ impl GameState {
             }
         }
         out.into_iter()
-            .map(|((stage, lane), cargo)| Shipment { stage, lane, cargo })
+            .map(|((stage, lane), cargo)| Shipment {
+                stage,
+                lane,
+                cargo,
+                trucks: trucks.get(&(stage, lane)).copied().unwrap_or_default(),
+            })
             .collect()
     }
 }
@@ -926,6 +1247,8 @@ pub(crate) fn redact(sea: &mut serde_json::Value, enemies: &[String]) {
     };
     if enemies.iter().any(|e| e == "axis") {
         sea.remove("open");
+        sea.remove("scheduled");
+        sea.remove("ordered");
         sea.remove("afloat");
         sea.remove("ships");
     }

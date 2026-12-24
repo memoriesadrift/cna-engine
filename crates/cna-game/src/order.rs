@@ -92,6 +92,12 @@ pub enum Order {
         turn: u8,
         shipments: Vec<crate::logistics::Shipment>,
     },
+    /// Logistics Game, naval convoy stage: the truck points the Axis
+    /// plans from its Replacement Pool to sail two Game-Turns on (20.6),
+    /// given before that stage's `PlanConvoys`.
+    ScheduleTrucks {
+        trucks: crate::logistics::TruckPoints,
+    },
     /// Logistics Game, the Axis's truck convoy phase: a coastal ship takes
     /// on supplies from its port's dump (56.34).
     LoadShip {

@@ -13,6 +13,8 @@ mod ports;
 mod ports_tests;
 #[cfg(test)]
 mod scenario_tests;
+#[cfg(test)]
+mod trucks_by_sea_tests;
 mod railway;
 mod setup;
 mod shipping;
@@ -116,6 +118,23 @@ pub struct TruckPoints {
 impl TruckPoints {
     pub fn total(&self) -> u32 {
         self.light + self.medium + self.heavy
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.total() == 0
+    }
+
+    /// Light, medium or heavy, by the Replacement Pool's name (20.66).
+    pub fn class_mut(&mut self, class: &str) -> &mut u32 {
+        match class {
+            "light" => &mut self.light,
+            "medium" => &mut self.medium,
+            _ => &mut self.heavy,
+        }
+    }
+
+    pub fn class(mut self, class: &str) -> u32 {
+        *self.class_mut(class)
     }
 
     pub fn add(&mut self, o: TruckPoints) {

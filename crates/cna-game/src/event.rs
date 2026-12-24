@@ -626,6 +626,25 @@ pub enum Event {
         reading: u8,
         percent: u32,
         lost: crate::logistics::Stock,
+        #[serde(default, skip_serializing_if = "crate::logistics::TruckPoints::is_empty")]
+        trucks_lost: crate::logistics::TruckPoints,
+    },
+    /// Logistics Game: truck points planned to sail in Game-Turn `turn`
+    /// (20.63).
+    TrucksScheduled {
+        side: Side,
+        turn: u8,
+        trucks: crate::logistics::TruckPoints,
+    },
+    /// Truck points came ashore, `lost` of them to the air facilities
+    /// (58.43).
+    TrucksLanded {
+        side: Side,
+        port: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        convoy: Option<PieceId>,
+        trucks: crate::logistics::TruckPoints,
+        lost: crate::logistics::TruckPoints,
     },
     /// Cargo came ashore; `fuel_lost` of its fuel went at once (58.3).
     CargoLanded {

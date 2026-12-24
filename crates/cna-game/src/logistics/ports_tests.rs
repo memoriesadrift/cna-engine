@@ -61,7 +61,12 @@ fn plan(turn: u8, shipments: Vec<Shipment>) -> Order {
 }
 
 fn ship(stage: u8, lane: u8, cargo: Stock) -> Shipment {
-    Shipment { stage, lane, cargo }
+    Shipment {
+        stage,
+        lane,
+        cargo,
+        trucks: Default::default(),
+    }
 }
 
 #[test]

@@ -31,6 +31,28 @@ pub struct CoastalShip {
     pub capacity_tons: u32,
 }
 
+/// When truck points of a type may be planned, and how many (20.66).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct PoolPeriod {
+    /// The most of them in one Game-Turn.
+    pub max: u32,
+    pub from_turn: u8,
+    #[serde(default)]
+    pub to_turn: Option<u8>,
+}
+
+/// A truck row of the Axis Replacement Pool (20.66).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct TruckPool {
+    /// "light", "medium" or "heavy".
+    pub item: String,
+    /// The most in the whole Campaign Game (20.61).
+    pub total: u32,
+    /// Tons of naval convoy space a point takes (56.24).
+    pub tonnage: u32,
+    pub periods: Vec<PoolPeriod>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShippingTables {
     pub ports: Vec<Port>,
@@ -45,6 +67,10 @@ pub struct ShippingTables {
     pub fuel_24ths: u32,
     pub stores_24ths: u32,
     pub water_24ths: u32,
+    /// The Axis Replacement Pool's trucks, and how many Game-Turns after
+    /// planning they arrive (20.66).
+    pub axis_trucks: Vec<TruckPool>,
+    pub trucks_arrive_turns_later: u8,
 }
 
 impl ShippingTables {
@@ -63,7 +89,13 @@ impl ShippingTables {
             }
             Ok(n * 24 / d)
         };
+        let pool = load_table(src, "axis-replacement-pool")?;
         Ok(ShippingTables {
+            axis_trucks: serde_json::from_value(pool["trucks"]["rows"].clone())
+                .context("axis-replacement-pool: trucks")?,
+            trucks_arrive_turns_later: serde_json::from_value(
+                pool["trucks"]["arrive_turns_later"].clone(),
+            )?,
             ports: rows(src, "port-capacity")?,
             convoy_levels: serde_json::from_value(levels["levels"].clone())?,
             tonnage: serde_json::from_value(capacity["rows"].clone())?,
