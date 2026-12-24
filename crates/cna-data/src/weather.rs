@@ -132,6 +132,8 @@ mod tests {
         assert_eq!(w.season(25).unwrap().season, "spring");
         assert_eq!(w.season(37).unwrap().season, "summer");
         assert_eq!(w.season(110).unwrap().season, "winter");
+        // The campaign's last Game-Turn, past the chart's printed bands.
+        assert_eq!(w.season(111).unwrap().season, "winter");
     }
 
     #[test]
