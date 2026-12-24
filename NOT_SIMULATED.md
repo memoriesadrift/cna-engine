@@ -256,8 +256,7 @@ only that phase.
 
 # The Air Game (`air_game`, unfinished)
 
-It cannot yet be played with the Logistics Game (`logistics_game`): the two are not joined, and a
-new game asking for both is refused.
+It can be played with the Logistics Game (`logistics_game`): see *The two games together* below.
 
 Off by default. It sets up on Graziani's Offensive, Rommel's Arrival,
 Crusader, The Last Chance, The Long Retreat and the four campaigns, and is

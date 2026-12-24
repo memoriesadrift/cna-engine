@@ -670,3 +670,21 @@ fn a_strafed_plane_s_repair_is_paid_only_if_it_works_45_62() {
     }
     state.check_logistics(data()).unwrap();
 }
+
+#[test]
+fn a_bombed_railway_is_no_pipeline_beyond_the_break_52_25() {
+    let mut state = game(1);
+    let line = state.railway(data());
+    let east = data().map.place("alexandria-west").unwrap().hex.clone();
+    let mid = line[line.len() / 2].clone();
+    let far = if line[0] == east {
+        line[line.len() - 1].clone()
+    } else {
+        line[0].clone()
+    };
+    assert!(state.on_pipeline(data(), Side::Cw, &far));
+    state.air_mut().rail_cut.insert(mid.clone());
+    assert!(!state.on_pipeline(data(), Side::Cw, &mid));
+    assert!(!state.on_pipeline(data(), Side::Cw, &far), "cut off");
+    assert!(state.on_pipeline(data(), Side::Cw, &east));
+}
