@@ -61,6 +61,9 @@ pub struct Transport {
 struct Table {
     through: u8,
     rows: Vec<Row>,
+    /// Rows that bring no counter.
+    #[serde(default)]
+    unplaced: Vec<Row>,
 }
 
 #[derive(Debug)]
@@ -68,11 +71,12 @@ pub struct Schedule {
     /// The last Game-Turn the schedule covers.
     pub through: u8,
     rows: Vec<Row>,
+    loose: Vec<Row>,
 }
 
 impl Schedule {
     /// Loads the schedule with its errata applied. Rows that bring no
-    /// counter (`unplaced`) are not read.
+    /// counter (`unplaced`) are kept apart, for their trucks.
     pub fn load() -> Result<Schedule> {
         Self::load_from(&crate::source::Fs)
     }
@@ -84,11 +88,20 @@ impl Schedule {
         Ok(Schedule {
             through: t.through,
             rows: t.rows,
+            loose: t.unplaced,
         })
     }
 
     pub fn rows(&self) -> impl Iterator<Item = &Row> {
         self.rows.iter()
+    }
+
+    /// The trucks arriving for one side with no unit at one OpStage.
+    pub fn loose_trucks(&self, side: Side, at: GameTime) -> impl Iterator<Item = Trucks> + '_ {
+        self.loose
+            .iter()
+            .filter(move |r| r.side == side && r.at == at)
+            .filter_map(|r| r.trucks)
     }
 
     /// The `arrives` rows for one side at one OpStage.

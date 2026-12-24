@@ -967,6 +967,17 @@ impl GameState {
         true
     }
 
+    /// Trucks arriving with no unit: they join the convoy at `at`.
+    pub(crate) fn arrive_trucks(
+        &mut self,
+        data: &Data,
+        side: Side,
+        at: Location,
+        trucks: TruckPoints,
+    ) {
+        self.join_convoy(data, side, at, trucks);
+    }
+
     /// `side`'s convoy at `at`, formed if there is none, with `trucks`
     /// added to it.
     fn join_convoy(

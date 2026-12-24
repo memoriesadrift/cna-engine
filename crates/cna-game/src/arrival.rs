@@ -227,6 +227,13 @@ impl GameState {
                     .collect();
                 self.share_trucks(&ids, trucks);
             }
+            // Trucks the schedule brings with no counter (4.43).
+            if scheduled && self.modules.logistics_game && self.modules.schedule_exceptions {
+                for t in data.schedule.loose_trucks(side, now) {
+                    self.arrive_trucks(data, side, at.clone(), truck_points(t));
+                    any = true;
+                }
+            }
         }
         if self.supply_arrivals(data, events) {
             any = true;
@@ -477,5 +484,23 @@ mod tests {
         land(&data, &mut state, 76, 2);
         assert!(old.iter().all(|id| state.pieces.contains_key(id)));
         assert!(!state.pieces.contains_key(&pid("unit:cw:32-army-tank-bde-hq")));
+    }
+
+    #[test]
+    fn the_schedule_s_trucks_without_a_unit_land_as_a_convoy() {
+        let data = Data::load("campaign-game").unwrap();
+        let mut state = campaign(&data, 27, 3);
+        let trucks = |state: &GameState| -> u32 {
+            state
+                .pieces
+                .values()
+                .filter(|p| p.side == Side::Axis && p.location == Location::Box(OffMapBox::Tripoli))
+                .map(|p| state.truck_points(&p.id).medium)
+                .sum()
+        };
+        let before = trucks(&state);
+        land(&data, &mut state, 27, 3);
+        // 4.43b: 40 medium truck points for the 15th Panzer Division.
+        assert_eq!(trucks(&state), before + 40);
     }
 }
