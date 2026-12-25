@@ -74,7 +74,10 @@ impl GameState {
         let held_by = |s: Side| {
             self.pieces
                 .values()
-                .any(|p| p.side == s && p.kind == PieceKind::Combat && p.hex() == Some(hex))
+                // A hidden counter is not given away by a refusal (3.61).
+                .any(|p| {
+                    p.side == s && !p.hidden && p.kind == PieceKind::Combat && p.hex() == Some(hex)
+                })
         };
         if held_by(side.other()) {
             return no("42.43", "the enemy holds that hex");
