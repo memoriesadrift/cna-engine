@@ -470,6 +470,20 @@ impl GameState {
             .sum()
     }
 
+    /// The Axis Truck Points of a class in the whole game: 64.53 caps
+    /// the short campaign's.
+    fn truck_total(&self, data: &Data, class: &str, chart: u32) -> u32 {
+        if !self.modules.land_rules_2 || data.slug() != "short-campaign-game" {
+            return chart;
+        }
+        match class {
+            "light" => chart.min(800),
+            "medium" => chart.min(2400),
+            "heavy" => chart.min(500),
+            _ => chart,
+        }
+    }
+
     /// The Game-Turn Truck Points planned now would sail in (20.66).
     pub fn truck_schedule_turn(&self, data: &Data) -> u8 {
         self.clock
@@ -517,7 +531,7 @@ impl GameState {
                 .iter()
                 .find(|p| turn >= p.from_turn && p.to_turn.is_none_or(|t| turn <= t))
                 .map_or(0, |p| p.max)
-                .min(row.total.saturating_sub(drawn));
+                .min(self.truck_total(data, &row.item, row.total).saturating_sub(drawn));
             if want > most {
                 return Err(Illegal::new(
                     "20.66",

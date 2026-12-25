@@ -3,7 +3,9 @@
 //! (30.5, 32.35, 32.36). Every order here is optional: none is ever
 //! pending, so no game waits on one.
 
+mod assault_rules;
 mod commandos;
+mod escapees;
 mod sealift;
 
 pub use commandos::{AirfieldRaid, CommandoOptions};
@@ -17,7 +19,7 @@ use cna_data::map::HexId;
 use cna_data::scenario::Side;
 use cna_data::time::GameTime;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -38,6 +40,9 @@ pub enum LandOrder {
         from: String,
         to: String,
     },
+    /// 15.17: whether the sender's guns and others with parenthesised
+    /// ratings take a share of its close-assault losses, from now on.
+    GunsAbsorb { on: bool },
     /// 32.35, 32.36: a supply unit goes by sea.
     ShipSupplyUnit { piece: PieceId, to: String },
 }
@@ -74,6 +79,10 @@ pub enum LandEvent {
         from: String,
         to: String,
     },
+    GunsAbsorbSet {
+        side: Side,
+        on: bool,
+    },
     SupplyUnitShipped {
         side: Side,
         piece: PieceId,
@@ -86,7 +95,9 @@ impl LandEvent {
     /// The one side that sees it, or none where both do (3.61).
     pub(crate) fn owner(&self) -> Option<Side> {
         match self {
-            LandEvent::AirfieldLosses { side, .. } => Some(*side),
+            LandEvent::AirfieldLosses { side, .. } | LandEvent::GunsAbsorbSet { side, .. } => {
+                Some(*side)
+            }
             _ => None,
         }
     }
@@ -95,6 +106,15 @@ impl LandEvent {
 /// What these cases remember between orders.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Land2State {
+    /// Escapees already noted as back, by side (28.24).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub escapees_noted: BTreeMap<Side, u32>,
+    /// Escapees serving their month: side, points, the Game-Turn due.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub returning: Vec<(Side, u32, u8)>,
+    /// The sides whose guns take a share of assault losses (15.17).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub guns_absorb: BTreeSet<Side>,
     /// The OpStage each commando came to Alexandria (27.73).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub in_alexandria: BTreeMap<PieceId, GameTime>,
@@ -162,6 +182,17 @@ impl GameState {
             LandOrder::SeaMove { pieces, from, to } => {
                 self.sea_move(data, player, pieces, from, to)
             }
+            LandOrder::GunsAbsorb { on } => {
+                if *on {
+                    self.land2.guns_absorb.insert(player);
+                } else {
+                    self.land2.guns_absorb.remove(&player);
+                }
+                Ok(vec![Event::Land(LandEvent::GunsAbsorbSet {
+                    side: player,
+                    on: *on,
+                })])
+            }
             LandOrder::ShipSupplyUnit { piece, to } => {
                 self.ship_supply_unit(data, player, piece, to)
             }
@@ -202,20 +233,13 @@ impl GameState {
         let raids = self.airfield_raid_options(data, side);
         let sea_moves = self.sea_move_options(data, side);
         let supply_ships = self.supply_ship_options(data, side);
-        if landings.is_empty()
-            && embarks.is_empty()
-            && raids.is_empty()
-            && sea_moves.is_empty()
-            && supply_ships.is_empty()
-        {
-            return None;
-        }
         Some(serde_json::json!({
             "landings": landings,
             "embarks": embarks,
             "raids": raids,
             "sea_moves": sea_moves,
             "supply_ships": supply_ships,
+            "guns_absorb": self.land2.guns_absorb.contains(&side),
         }))
     }
 }

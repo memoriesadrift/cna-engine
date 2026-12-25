@@ -653,7 +653,15 @@ pub fn view_for(
     {
         o.remove("convoy_lanes");
     }
-    // What the second-round rules remember is the Commonwealth's.
+    // A side's standing choice for its guns is its own (15.17).
+    if let Some(a) = v
+        .get_mut("land2")
+        .and_then(|l| l.get_mut("guns_absorb"))
+        .and_then(Value::as_array_mut)
+    {
+        a.retain(|s| !names.iter().any(|n| s == n.as_str()));
+    }
+    // Everything else these rules remember is the Commonwealth's.
     if names.iter().any(|n| n == "cw")
         && let Some(o) = v.as_object_mut()
     {

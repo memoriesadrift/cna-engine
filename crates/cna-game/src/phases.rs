@@ -164,6 +164,7 @@ impl GameState {
                     self.clear_blockship(data, events);
                     self.train(data, events);
                     self.train_replacements(events);
+                    self.return_escapees(data, events);
                     self.water_new_stage(data, events);
                     self.start_stage();
                     self.feed_prisoners(data, events);

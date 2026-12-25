@@ -10,7 +10,7 @@ pub mod bombard;
 pub mod cp;
 #[cfg(test)]
 mod land_tests;
-mod losses;
+pub(crate) mod losses;
 pub mod options;
 mod plots;
 mod retreat;
