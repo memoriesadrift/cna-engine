@@ -6,6 +6,7 @@
 //! strategic air war yet (`NOT_SIMULATED.md`).
 
 mod ashore;
+mod tripoli;
 mod combat;
 mod effects;
 mod flak;
@@ -35,6 +36,8 @@ mod tests_joint;
 mod tests_reinforce;
 #[cfg(test)]
 mod tests_review;
+#[cfg(test)]
+mod tests_rules2;
 #[cfg(test)]
 mod tests_scenarios;
 #[cfg(test)]
@@ -292,6 +295,8 @@ pub enum BombTarget {
     Railway { hex: HexId },
     /// The anti-aircraft guns in a hex (41.33).
     Flak { hex: HexId },
+    /// The port in a Tripoli or Tunisia box, by the box (41.81, 41.83).
+    BoxPort { facility: String },
 }
 
 /// A target of a strafing mission (40.5).
@@ -365,6 +370,11 @@ pub enum Mission {
     },
     /// Combat air patrol over Malta, either side's (44.0).
     MaltaCap,
+    /// Axis fighters over a Tripoli or Tunisia box, covering every target
+    /// in it (41.85).
+    BoxCap {
+        facility: String,
+    },
 }
 
 /// `count` planes of one squadron from one facility on one mission.
@@ -702,6 +712,13 @@ pub enum AirEvent {
         aborted: u32,
     },
     /// A Maltese field's level after construction (44.13).
+    /// The printed guns of a Tripoli or Tunisia box fired (41.85).
+    BoxFlak {
+        side: Side,
+        facility: String,
+        destroyed: u32,
+        aborted: u32,
+    },
     MaltaBuilt {
         side: Side,
         facility: String,
@@ -822,6 +839,7 @@ impl AirEvent {
             | AirEvent::MaltaLevel { side, .. }
             | AirEvent::MaltaRaided { side, .. }
             | AirEvent::MaltaFlak { side, .. }
+            | AirEvent::BoxFlak { side, .. }
             | AirEvent::MaltaBuilt { side, .. } => *side,
             AirEvent::Cancelled { .. } => Side::Axis,
         }
@@ -849,6 +867,7 @@ impl AirEvent {
                 | AirEvent::ConvoyFlak { .. }
                 | AirEvent::MaltaRaided { .. }
                 | AirEvent::MaltaFlak { .. }
+                | AirEvent::BoxFlak { .. }
         )
     }
 }
@@ -903,6 +922,10 @@ pub struct AirState {
     /// Railway hexes destroyed (24.66).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub rail_cut: BTreeSet<HexId>,
+    /// What bombing has done to the ports of the Tripoli and Tunisia
+    /// boxes (41.83), by port.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub box_ports: BTreeMap<String, Port>,
     /// Malta's anti-aircraft points (60.46); they fire from slice 3.
     pub malta_aa: u32,
     /// Each side's choices as attacker, its own secret (45.23, 45.33).

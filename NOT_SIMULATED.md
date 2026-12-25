@@ -287,7 +287,7 @@ it. What a game with it on does not do:
 | Choosing which battalions are strafed (40.61) | every plane of a mission strafes the largest infantry battalion in the hex; one roll, losses from it alone |
 | Moving planes between Malta's fields for nothing (44.15) | with `air_extras` on (new games) a level of a Maltese field handles 18 planes of the squadrons using it (44.14); a move is still a transfer mission |
 | Storms along a flight path (37.22) | only the take-off and target hexes are checked |
-| Bombing Tripoli and the Tunisia box, and the printed flak there (41.8, R-111) | not built |
+| Tripoli and the Tunisia boxes (41.8) | with `air_rules_2` (new games) Commonwealth bombers raid the planes on the ground there (41.84) and, with the Logistics Game, the ports of Tripoli and Bizerta (41.83); the printed guns answer (41.85) and Axis fighters may patrol a box. The port is not raided without the Logistics Game, where nothing reads its level |
 | Rebuilding the Commonwealth's off-map air facilities (36.5) | nothing can damage them yet |
 | AA replacement points sent to Malta (44.18), and AA points placed by facility | Malta keeps its starting points, shared evenly among the fields raided; no raid takes them out |
 | Aircraft from outside the game on a Malta raid (44.25) | the engine adds them to the Axis's first sortie of their type, so a type held back gets none; they fly without pilot ratings |
@@ -356,8 +356,7 @@ convoy weight reconnaissance reports is rounded up to 500 tons (the chart for 42
 not in the data).
 
 Not built: air transport of supply points (the counterpart of 47.35; an aircraft takes
-no dump or truck load); flak suppression over convoy lanes; bombing Tripoli and Tunisia
-(41.8); the SGSU's own first-line trucks (35.15); damage to the water pipeline.
+no dump or truck load); flak suppression over convoy lanes; the SGSU's own first-line trucks (35.15); damage to the water pipeline.
 
 The computer opponent, with both games on, gathers its squadrons at set-up onto the
 airfields nearest its dumps, carries four Game-Turns of its ground crews' needs to

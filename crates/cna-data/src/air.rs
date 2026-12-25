@@ -801,6 +801,9 @@ pub struct AirData {
     pub pilot_arrival: Vec<PilotTable>,
     /// `sides.*.air`, for the sides the scenario gives one.
     pub sides: BTreeMap<String, SideAir>,
+    /// The anti-aircraft points printed in the Tripoli and Tunisia boxes
+    /// (41.85), by box.
+    pub printed_flak: BTreeMap<String, u32>,
     /// Second- and third-line trucks at air facilities, by side.
     pub facility_trucks: BTreeMap<String, FacilityTrucks>,
 }
@@ -842,7 +845,19 @@ impl AirData {
             }
             facility_trucks.insert(side.to_owned(), trucks);
         }
+        let printed_flak = table("printed-flak")?["rows"]
+            .as_array()
+            .context("printed-flak: rows")?
+            .iter()
+            .filter_map(|r| {
+                Some((
+                    r["box"].as_str()?.to_owned(),
+                    u32::try_from(r["aa_points"].as_u64()?).ok()?,
+                ))
+            })
+            .collect();
         Ok(AirData {
+            printed_flak,
             axis_trucks: serde_json::from_value(
                 load_table(src, "axis-replacement-pool")?["trucks"]["rows"].clone(),
             )

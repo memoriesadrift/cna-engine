@@ -901,6 +901,7 @@ pub(crate) fn build(data: &Data, pieces: &[Piece]) -> Result<AirState> {
             flown_in: BTreeSet::new(),
             raided: BTreeSet::new(),
             ports: BTreeMap::new(),
+            box_ports: BTreeMap::new(),
             stores_due: Vec::new(),
             unsupplied: BTreeSet::new(),
             stores_owed: BTreeSet::new(),

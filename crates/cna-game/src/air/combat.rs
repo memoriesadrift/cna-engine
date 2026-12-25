@@ -133,7 +133,10 @@ fn patrol_strength(flights: &[Flight]) -> BTreeMap<(Side, HexId), usize> {
 fn is_cap(f: &Flight) -> bool {
     matches!(
         f.mission,
-        Mission::Cap { .. } | Mission::ConvoyCap { .. } | Mission::MaltaCap
+        Mission::Cap { .. }
+            | Mission::ConvoyCap { .. }
+            | Mission::MaltaCap
+            | Mission::BoxCap { .. }
     )
 }
 
@@ -968,7 +971,8 @@ impl GameState {
             Mission::ConvoyRecon { .. }
             | Mission::ConvoyCap { .. }
             | Mission::ConvoyBomb { .. }
-            | Mission::MaltaCap => None,
+            | Mission::MaltaCap
+            | Mission::BoxCap { .. } => None,
             Mission::Recon { hex }
             | Mission::Cap { hex, .. }
             | Mission::FlakSuppression { hex } => Some(hex.clone()),
@@ -983,6 +987,7 @@ impl GameState {
                 | BombTarget::Railway { hex }
                 | BombTarget::Flak { hex } => Some(hex.clone()),
                 BombTarget::Facility { facility } => field(facility),
+                BombTarget::BoxPort { .. } => None,
                 BombTarget::Ship { ship } => self.pieces.get(ship).and_then(|p| p.hex().cloned()),
             },
             Mission::Strafe { target } => match target {

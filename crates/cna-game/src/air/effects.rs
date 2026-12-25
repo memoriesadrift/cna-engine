@@ -189,6 +189,9 @@ impl GameState {
             BombTarget::Railway { hex } => ("railroad", Some(hex.clone()), "railway"),
             BombTarget::Flak { hex } => ("flak-suppression", Some(hex.clone()), "flak positions"),
             BombTarget::Mine { .. } => unreachable!("laid above"),
+            BombTarget::BoxPort { facility } => {
+                ("port", None, super::tripoli::port_name(facility))
+            }
             BombTarget::Ship { ship } => (
                 "commonwealth-fleet",
                 self.pieces.get(ship).and_then(|p| p.hex().cloned()),
@@ -245,8 +248,15 @@ impl GameState {
                 // E-046: and one truck for each tenth.
                 self.air_lose_trucks(enemy, hex, number.div_ceil(10));
             }
+            // 41.84: only the planes on the ground suffer in a box.
+            BombTarget::Facility { facility } if super::tripoli::is_box(facility) => {
+                self.air_damage_box_planes(facility, number, airborne)
+            }
             BombTarget::Facility { facility } => {
                 self.air_damage_facility(facility, number, airborne)
+            }
+            BombTarget::BoxPort { facility } => {
+                self.air_damage_box_port(data, facility, number)
             }
             BombTarget::Fortification { hex } => {
                 if text == "reduced" && self.air_mut().forts_hit.insert(hex.clone()) {

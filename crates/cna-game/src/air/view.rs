@@ -129,6 +129,7 @@ pub(crate) fn view(state: &GameState, data: &Data, viewer: Option<Side>, open: b
         .collect();
     json!({
         "joint": joint,
+        "later": state.modules.air_rules_2,
         "stocks": stocks,
         "at_sea": at_sea,
         "unsupplied": unsupplied,

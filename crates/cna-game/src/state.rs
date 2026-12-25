@@ -368,6 +368,12 @@ pub struct Modules {
     /// Malta's fields counted in planes, not squadrons (44.14).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub air_extras: bool,
+    /// The later Air Game rules: bombing Tripoli and Tunisia (41.8), air
+    /// transport of supplies and airdrops (42.3, 42.4), night scrambles
+    /// (40.9x), Malta's guns and fields (44.15, 44.18) and what goes
+    /// with them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub air_rules_2: bool,
     /// The Air Game (§33–47) with abstract logistics: aircraft,
     /// squadrons and air facilities; unfinished, so not in `ALL`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -430,6 +436,7 @@ impl Modules {
         tank_delivery: true,
         prisoner_rules: true,
         air_extras: true,
+        air_rules_2: true,
         logistics_game: false,
         // Unfinished: a game opts in (`--air`).
         air_game: false,

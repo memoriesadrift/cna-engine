@@ -100,7 +100,9 @@ impl GameState {
                 Mission::Strafe { .. } => refitted && armed && t.can.strafe,
                 Mission::Recon { .. } => refitted && armed && t.can.recon,
                 Mission::ConvoyRecon { .. } => refitted && t.can.recon,
-                Mission::ConvoyCap { .. } | Mission::MaltaCap => refitted && armed && t.can.cap,
+                Mission::ConvoyCap { .. } | Mission::MaltaCap | Mission::BoxCap { .. } => {
+                    refitted && armed && t.can.cap
+                }
                 // 41.75: the chart's T rating; a plane with no bomb
                 // load (the Swordfish) flies only with torpedoes.
                 Mission::ConvoyBomb { torpedoes, .. } => {
@@ -154,6 +156,9 @@ impl GameState {
                 .get(id)
                 .filter(|f| f.side != side && f.level > 0)
                 .ok_or_else(|| refuse("41.36", format!("{id}: no enemy facility to attack")))?;
+            if side == Side::Cw && self.modules.air_rules_2 && super::tripoli::is_box(id) {
+                return Ok(f.at.clone());
+            }
             match &f.at {
                 Site::Hex(_) => Ok(f.at.clone()),
                 // 44.0: Malta, in the strategic air war.
@@ -166,6 +171,10 @@ impl GameState {
             }
         };
         match mission {
+            Mission::Bomb {
+                target: BombTarget::BoxPort { facility },
+            } => self.air_box_port_target(data, side, facility),
+            Mission::BoxCap { facility } => self.air_box_cap_target(side, facility),
             Mission::Bomb {
                 target:
                     target @ (BombTarget::Port { .. }
@@ -222,7 +231,8 @@ impl GameState {
                 BombTarget::Port { .. }
                 | BombTarget::Mine { .. }
                 | BombTarget::Road { .. }
-                | BombTarget::Railway { .. } => unreachable!("matched above"),
+                | BombTarget::Railway { .. }
+                | BombTarget::BoxPort { .. } => unreachable!("matched above"),
                 BombTarget::Ship { ship } => {
                     need(side == Side::Axis, "41.34", "only the Axis bombs the fleet")?;
                     self.fleet
@@ -359,6 +369,7 @@ impl GameState {
                 && !matches!(
                     s.mission,
                     Mission::Cap { .. }
+                        | Mission::BoxCap { .. }
                         | Mission::Bomb {
                             target: BombTarget::Facility { .. }
                                 | BombTarget::Fortification { .. }
@@ -366,9 +377,18 @@ impl GameState {
                                 | BombTarget::Road { .. }
                                 | BombTarget::Railway { .. }
                         }
+                        // 41.86: the port of Tripoli, not of Tunis.
+                        | Mission::Bomb {
+                            target: BombTarget::BoxPort { .. }
+                        }
                 )
             {
                 return Err(refuse("39.42", "that mission is not flown by night"));
+            }
+            if s.night
+                && matches!(&s.mission, Mission::Bomb { target: BombTarget::BoxPort { facility } } if facility != "tripoli")
+            {
+                return Err(refuse("41.86", "only the port of Tripoli is bombed by night"));
             }
             if let Mission::Transport { to, unit } = &s.mission {
                 self.air_cargo(data, side, unit, f.at.hex())?;
@@ -397,7 +417,7 @@ impl GameState {
                     let t = &data.air.types[&a.type_id];
                     let dark = !s.night
                         || match s.mission {
-                            Mission::Cap { .. } => t.can.night_cap,
+                            Mission::Cap { .. } | Mission::BoxCap { .. } => t.can.night_cap,
                             _ => t.can.night,
                         };
                     !taken.contains(*id)
@@ -607,6 +627,7 @@ impl GameState {
                 continue;
             }
             let flights = self.air_engagements(data, flights, &sky, events);
+            let flights = self.air_box_defence(data, flights, night, events);
             let flights = self.air_flak(data, flights, night, events);
             self.air_transport(&flights, events);
             self.air_reconnaissance(data, &flights, events);

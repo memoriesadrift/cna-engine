@@ -36,7 +36,7 @@ impl AirState {
     /// 55.18: a port not bombed in a stage recovers a level. Mines stay
     /// until engineers lift them.
     pub(super) fn recover_ports(&mut self) {
-        for port in self.ports.values_mut() {
+        for port in self.ports.values_mut().chain(self.box_ports.values_mut()) {
             if !std::mem::take(&mut port.bombed) {
                 port.lost = port.lost.saturating_sub(1);
             }

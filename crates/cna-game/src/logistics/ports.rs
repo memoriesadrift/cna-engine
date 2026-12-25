@@ -233,7 +233,13 @@ impl GameState {
                 .map(|(_, p)| p.lost)
                 .sum()
         });
-        max.saturating_sub(c.blocked + c.mines + bombed)
+        // 41.83: the boxes' ports.
+        let boxed = self
+            .air
+            .as_ref()
+            .and_then(|a| a.box_ports.get(port))
+            .map_or(0, |p| p.lost);
+        max.saturating_sub(c.blocked + c.mines + bombed + boxed)
     }
 
     /// The tonnage a port passes in an OpStage at its level, rounded up to

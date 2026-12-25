@@ -688,3 +688,20 @@ fn a_bombed_railway_is_no_pipeline_beyond_the_break_52_25() {
     assert!(!state.on_pipeline(data(), Side::Cw, &far), "cut off");
     assert!(state.on_pipeline(data(), Side::Cw, &east));
 }
+
+#[test]
+fn a_raid_on_the_port_of_tripoli_takes_efficiency_levels_41_83() {
+    let mut state = game(4);
+    let full = state.port_level(data(), "tripoli");
+    assert!(full > 0);
+    assert!(state.air_box_port_target(data(), Side::Cw, "tripoli").is_ok());
+    assert!(state.air_box_port_target(data(), Side::Cw, "gabes").is_err());
+    assert!(state.air_box_port_target(data(), Side::Axis, "tripoli").is_err());
+    state.air_damage_box_port(data(), "tripoli", 2);
+    assert_eq!(state.port_level(data(), "tripoli"), full - 2);
+    // 55.18: none comes back in a stage it was bombed, one in the next.
+    state.air_mut().recover_ports();
+    assert_eq!(state.port_level(data(), "tripoli"), full - 2);
+    state.air_mut().recover_ports();
+    assert_eq!(state.port_level(data(), "tripoli"), full - 1);
+}
