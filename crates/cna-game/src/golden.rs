@@ -104,6 +104,14 @@ mod tests {
             {
                 events.extend(state.apply(data, Side::Cw, Order::Pass).unwrap());
             }
+            // Phase D, when it waits for a supply unit by sea (32.36):
+            // none sails in the script.
+            while state.clock.phase == crate::clock::Phase::Arrival
+                && state.pending.is_none()
+                && !matches!(order, Order::Land(_))
+            {
+                events.extend(state.apply(data, Side::Cw, Order::Pass).unwrap());
+            }
             // The script leaves prisoners where they are taken (28.12).
             while let Some(crate::state::Pending::ShiftPrisoners { side, .. }) = state.pending {
                 events.extend(state.apply(data, side, Order::Pass).unwrap());
@@ -327,6 +335,10 @@ mod tests {
             .concat(),
         );
         if modules.abstract_supply {
+            // Phase H: troops could go by sea (30.52); none do.
+            if state.clock.phase == crate::clock::Phase::TruckConvoy {
+                play(data, &mut state, vec![(Cw, Order::Pass)]);
+            }
             // Phase J: the supply at Mersa Matruh could ride the railway
             // east (32.3x); it stays.
             play(data, &mut state, vec![(Cw, Order::Pass)]);

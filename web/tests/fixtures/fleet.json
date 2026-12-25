@@ -62,7 +62,9 @@
     "works_in_play": true,
     "small_units": true,
     "prisoner_rules": true,
-    "air_extras": true
+    "land_rules_2": true,
+    "air_extras": true,
+    "air_rules_2": true
   },
   "clock": {
     "game_turn": 2,
@@ -10393,6 +10395,10 @@
       "order": "pass"
     },
     {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
       "player": "axis",
       "order": {
         "declare-initiative": {
@@ -10553,6 +10559,10 @@
       "order": "pass"
     },
     {
+      "player": "cw",
+      "order": "pass"
+    },
+    {
       "player": "axis",
       "order": {
         "declare-initiative": {
@@ -10671,6 +10681,10 @@
           "assignments": []
         }
       }
+    },
+    {
+      "player": "cw",
+      "order": "pass"
     },
     {
       "player": "cw",

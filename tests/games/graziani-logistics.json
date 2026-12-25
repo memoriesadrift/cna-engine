@@ -61,7 +61,9 @@
     "small_units": true,
     "logistics_game": true,
     "prisoner_rules": true,
-    "air_extras": true
+    "land_rules_2": true,
+    "air_extras": true,
+    "air_rules_2": true
   },
   "seed": 7,
   "orders": [
