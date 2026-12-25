@@ -204,6 +204,24 @@ fn transports_carry_infantry_between_facilities_42_3() {
             .case,
         "42.31"
     );
+    // Nor do they take a unit with its trucks (34.52, 42.37).
+    let mut with_trucks = state.clone();
+    let lot = crate::logistics::Lot {
+        trucks: crate::logistics::TruckPoints {
+            medium: 3,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    with_trucks.logistics.lots.insert(unit.clone(), lot);
+    assert_eq!(
+        with_trucks
+            .plan_flights(data(), Side::Axis, std::slice::from_ref(&sortie))
+            .map(|_| ())
+            .unwrap_err()
+            .case,
+        "42.37"
+    );
     let flights = state
         .plan_flights(data(), Side::Axis, std::slice::from_ref(&sortie))
         .unwrap();

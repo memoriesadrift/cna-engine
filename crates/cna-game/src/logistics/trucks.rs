@@ -408,6 +408,7 @@ impl GameState {
         if !trial.cargo_fits(data, piece, Stock::default()) {
             trial.logistics.riding.remove(piece);
             trial.logistics.dry_riders.remove(piece);
+            trial.logistics.boarded.remove(piece);
         }
         // What the trucks left behind cannot carry goes with the others:
         // first each kind in the share of its capacity that leaves, then

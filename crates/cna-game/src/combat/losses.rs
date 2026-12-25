@@ -279,6 +279,9 @@ impl GameState {
             if tank {
                 self.mark_destroyed_tank(&id, weapon.as_deref(), &mut destroyed);
             }
+            if capped {
+                self.lose_carriers(data, &id, events);
+            }
             shares[i].points -= 1;
             absorbed += r;
             removed += 1;

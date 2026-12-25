@@ -86,3 +86,29 @@ fn the_sas_absorbs_no_ordinary_replacements_27_89() {
     assert!(s.apply(&data, Side::Cw, order).is_err());
     assert_eq!(s.pieces[&id].toe, 1);
 }
+
+#[test]
+fn no_trucks_go_to_sea_or_into_the_air_27_75_27_81_42_37() {
+    let data = data();
+    let (mut s, id) = sas(&data);
+    s.clock.phase = Phase::MovementCombat;
+    s.clock.half = Some(crate::clock::Half::A);
+    let ship = PieceId::from("no-ship".to_owned());
+    let refused = |s: &GameState| {
+        s.check_boarding(&data, Side::Cw, &id, &ship)
+            .unwrap_err()
+            .case
+    };
+    // On foot it gets as far as asking for the ship.
+    assert_eq!(refused(&s), "27.83");
+    let trucks = crate::logistics::TruckPoints {
+        medium: 2,
+        ..Default::default()
+    };
+    let lot = crate::logistics::Lot {
+        trucks,
+        ..Default::default()
+    };
+    s.logistics.lots.insert(id.clone(), lot);
+    assert_eq!(refused(&s), "27.75");
+}

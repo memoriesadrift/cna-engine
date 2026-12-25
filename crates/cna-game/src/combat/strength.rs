@@ -205,11 +205,12 @@ impl GameState {
     /// A piece's rated parts; a piece whose weapons were checked at
     /// set-up never fails. With `halftracks` on, a halftrack row is
     /// infantry class, its protection counting only while the whole unit
-    /// rides its motorisation points (R-177).
+    /// rides its motorisation points or trucks (R-177).
     pub fn parts(&self, data: &Data, piece: &Piece) -> Vec<Part> {
         let mut out = parts(data, piece, self.clock.game_turn).unwrap_or_default();
         if self.modules.halftracks {
-            let riding = crate::organisation::riding(piece).is_some();
+            let riding =
+                crate::organisation::riding(piece).is_some() || self.carries_men(&piece.id);
             for p in out.iter_mut().filter(|p| p.halftrack) {
                 p.class = Class::Infantry;
                 if !riding {

@@ -326,6 +326,13 @@ impl GameState {
                 "only infantry without trucks, motorcycle and airborne units fly",
             ));
         }
+        // 34.52: no vehicles, so its first-line trucks stay behind.
+        if !p.kind.is_supply() && !self.truck_points(unit).is_empty() {
+            return Err(Illegal::new(
+                "42.37",
+                format!("{unit} must leave its trucks behind to fly"),
+            ));
+        }
         if p.hex().is_none() || p.hex() != from {
             return Err(Illegal::new(
                 "42.32",

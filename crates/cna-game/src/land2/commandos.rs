@@ -204,7 +204,7 @@ impl GameState {
 
     /// Whether `piece` may board a ship in Alexandria now, and `ship`
     /// may take it.
-    fn check_boarding(
+    pub(super) fn check_boarding(
         &self,
         data: &Data,
         player: Side,
@@ -233,7 +233,7 @@ impl GameState {
                 "it must start the Operations Stage in Alexandria, unmoved",
             ));
         }
-        if p.motorised > 0 {
+        if p.motorised > 0 || !self.truck_points(piece).is_empty() {
             return Err(bad("27.75", "no trucks go with a landing"));
         }
         if piece.as_str() == LAYFORCE {
@@ -363,6 +363,9 @@ impl GameState {
         let bad = |why: &str| Illegal::new("27.77", why.to_owned());
         if player != Side::Cw || piece.as_str() != LAYFORCE {
             return Err(bad("only Layforce goes back aboard"));
+        }
+        if !self.truck_points(piece).is_empty() {
+            return Err(Illegal::new("27.75", "no trucks go with it by sea"));
         }
         // Whether it answers a retreat, and if so one that ends the close
         // assault.

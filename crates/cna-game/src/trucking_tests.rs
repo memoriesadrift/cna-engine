@@ -8,6 +8,7 @@ use crate::piece::{PieceId, PieceKind};
 use crate::state::{GameState, Modules};
 use cna_data::cp::Cp;
 use cna_data::scenario::Side;
+use cna_rules::supply::Carrying;
 
 fn data() -> Data {
     Data::load("grazianis-offensive").unwrap()
@@ -251,4 +252,185 @@ fn the_view_offers_who_may_ride_and_says_why_not_8_92() {
     assert_eq!(row(&state).why_not, None);
     mount(&data, &mut state, &id).unwrap();
     assert!(row(&state).riding);
+}
+
+/// The movement segment of the side `id` belongs to.
+fn moving(state: &mut GameState, id: &PieceId) {
+    state.clock.phase = Phase::MovementCombat;
+    state.clock.segment = Some(crate::clock::Segment::Movement);
+    state.clock.half = Some(crate::clock::Half::A);
+    state.player_a = Some(state.pieces[id].side);
+    assert_eq!(state.phasing(), state.player_a);
+}
+
+/// A unit printed with a CPA of 0+, as a towed gun is, `toe` strong,
+/// with a truck for each point.
+fn gunners(data: &Data, state: &mut GameState, toe: u32) -> PieceId {
+    let id = footsloggers(data, state, 0, toe, 0);
+    let p = state.pieces.get_mut(&id).unwrap();
+    p.toe = toe;
+    (p.parent, p.attached_to) = (None, None);
+    p.cpa = Some(cna_data::characteristics::Rating {
+        value: Some(0),
+        mark: Some(cna_data::characteristics::Mark::Motorisable),
+        raw: "0+".into(),
+    });
+    assert_eq!(crate::organisation::carriable(p), Some(Carrying::Gun));
+    id
+}
+
+#[test]
+fn getting_out_by_choice_wipes_no_cp_53_25() {
+    let data = data();
+    let mut state = organisation(&data, Modules::LOGISTICS);
+    let id = footsloggers(&data, &mut state, 0, 4, 0);
+    let side = state.pieces[&id].side;
+    mount(&data, &mut state, &id).unwrap();
+    moving(&mut state, &id);
+    let spent = |s: &GameState| s.pieces[&id].cp_spent;
+    // Driven to 20: out, and it may not get in again.
+    state.pieces.get_mut(&id).unwrap().cp_spent = Cp::whole(20);
+    state.carry_infantry(&data, side, &id, false).unwrap();
+    assert_eq!(spent(&state), Cp::whole(22));
+    assert_eq!(
+        state
+            .carry_infantry(&data, side, &id, true)
+            .unwrap_err()
+            .case,
+        "6.3"
+    );
+    // Walked to 15: in and out leaves it past its limit (8.17).
+    state.pieces.get_mut(&id).unwrap().cp_spent = Cp::whole(15);
+    state.carry_infantry(&data, side, &id, true).unwrap();
+    state.carry_infantry(&data, side, &id, false).unwrap();
+    assert_eq!(spent(&state), Cp::whole(19));
+}
+
+#[test]
+fn a_breakdown_forgives_only_what_was_spent_aboard_21_45_53_25() {
+    let data = data();
+    let mut state = organisation(&data, Modules::LOGISTICS);
+    let id = footsloggers(&data, &mut state, 0, 4, 0);
+    let side = state.pieces[&id].side;
+    moving(&mut state, &id);
+    let break_down = |s: &mut GameState| {
+        s.logistics.lots.get_mut(&id).unwrap().trucks.medium = 3;
+        s.settle_logistics(&data, &mut Vec::new());
+        assert!(!s.carries_men(&id));
+    };
+    // Walked 11, in at 13, driven to 19: back to 13, and 1 to get down.
+    state.pieces.get_mut(&id).unwrap().cp_spent = Cp::whole(11);
+    state.carry_infantry(&data, side, &id, true).unwrap();
+    state.pieces.get_mut(&id).unwrap().cp_spent = Cp::whole(19);
+    break_down(&mut state);
+    assert_eq!(state.pieces[&id].cp_spent, Cp::whole(14));
+    // Other trucks do not give it the forgiven CP to spend again.
+    state.logistics.lots.get_mut(&id).unwrap().trucks.medium = 4;
+    let err = state.carry_infantry(&data, side, &id, true).unwrap_err();
+    assert_eq!(err.case, "6.3");
+    // Nor does the reckoning outlast the stage.
+    state.logistics.new_stage();
+    state.pieces.get_mut(&id).unwrap().cp_spent = Cp::ZERO;
+    state.carry_infantry(&data, side, &id, true).unwrap();
+    assert_eq!(state.pieces[&id].cp_spent, Cp::whole(2));
+}
+
+#[test]
+fn a_gun_gets_out_without_disorganisation_6_21_6_3() {
+    let data = data();
+    let mut state = organisation(&data, Modules::LOGISTICS);
+    let id = gunners(&data, &mut state, 2);
+    let side = state.pieces[&id].side;
+    state.carry_infantry(&data, side, &id, true).unwrap();
+    moving(&mut state, &id);
+    let level = state.pieces[&id].cohesion.level;
+    let events = state.carry_infantry(&data, side, &id, false).unwrap();
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, crate::event::Event::Disorganised { .. })),
+        "{events:?}"
+    );
+    assert_eq!(state.pieces[&id].cohesion.level, level);
+    assert_eq!(state.pieces[&id].cp_spent, Cp::whole(2));
+}
+
+#[test]
+fn a_halftrack_battalion_in_its_trucks_is_armoured_and_loses_them_14_48_r177() {
+    let data = data();
+    for (light, medium, heavy, left) in [
+        (0, 5, 0, (0, 4, 0)),
+        (10, 0, 0, (8, 0, 0)),
+        (0, 0, 3, (0, 0, 2)),
+    ] {
+        let mut state = organisation(&data, Modules::LOGISTICS);
+        let id = crate::combat::strength::test_support::halftrack(&data, &mut state, 5, false);
+        give(&data, &mut state, &id, light, medium, heavy);
+        let armour = |s: &GameState| s.parts(&data, &s.pieces[&id])[0].protection;
+        assert_eq!(armour(&state), 0, "on foot");
+        state.logistics.riding.insert(id.clone());
+        assert_eq!(armour(&state), 1);
+        let mut shares = vec![crate::combat::losses::Share {
+            piece: id.clone(),
+            points: 5,
+        }];
+        let out = state.anti_armour_losses(
+            &data,
+            &mut shares,
+            2,
+            &mut Default::default(),
+            &mut Vec::new(),
+        );
+        assert_eq!(out, (2, 1), "alone, it doubles");
+        let t = state.truck_points(&id);
+        assert_eq!((t.light, t.medium, t.heavy), left);
+        state.settle_logistics(&data, &mut Vec::new());
+        assert!(state.carries_men(&id), "the rest ride on");
+        state.check_logistics(&data).unwrap();
+    }
+}
+
+#[test]
+fn a_gun_that_gets_in_counts_against_the_ceiling_9_16_9_31() {
+    let data = data();
+    let mut state = organisation(&data, Modules::LOGISTICS);
+    let id = gunners(&data, &mut state, 2);
+    let side = state.pieces[&id].side;
+    let hex = state.pieces[&id].hex().unwrap().clone();
+    let free = state.stacked(&data, &hex);
+    // Fill the hex with battalions to its ceiling.
+    let filler = state
+        .pieces
+        .values()
+        .find(|p| {
+            p.side == side
+                && p.kind == PieceKind::Combat
+                && p.equivalent == Some(cna_data::characteristics::Equivalent::Battalion)
+                && state.base_cpa(p) == Some(10)
+        })
+        .unwrap()
+        .clone();
+    for n in 0.. {
+        let mut p = filler.clone();
+        p.id = PieceId::from(format!("unit:it:filler-{n}"));
+        (p.parent, p.attached_to) = (None, None);
+        p.location = crate::piece::Location::Hex(hex.clone());
+        state.pieces.insert(p.id.clone(), p.clone());
+        if state.over_ceiling_at(&data, &hex).is_some() {
+            state.pieces.remove(&p.id);
+            break;
+        }
+    }
+    assert!(state.stacked(&data, &hex) > free);
+    state.moved.clear();
+    let gets_in = |s: &mut GameState| {
+        assert!(s.boarding_overfills(&data, &id));
+        s.carry_infantry(&data, side, &id, true).unwrap();
+    };
+    // It may get in and drive off, but not stay.
+    gets_in(&mut state);
+    moving(&mut state, &id);
+    assert_eq!(state.over_ceiling(&data).unwrap().case, "9.14");
+    state.carry_infantry(&data, side, &id, false).unwrap();
+    assert!(state.over_ceiling(&data).is_none());
 }

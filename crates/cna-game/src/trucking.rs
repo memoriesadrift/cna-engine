@@ -177,6 +177,18 @@ impl GameState {
             .then(|| "its trucks are too full of supplies".into())
     }
 
+    /// Whether `id`, a gun that stacks free on foot, would take its hex
+    /// over the ceiling by getting into its trucks there (9.16c).
+    pub fn boarding_overfills(&self, data: &Data, id: &PieceId) -> bool {
+        let Some(hex) = self.pieces.get(id).and_then(Piece::hex) else {
+            return false;
+        };
+        let mut aboard = self.clone();
+        aboard.logistics.riding.insert(id.clone());
+        aboard.stacked(data, hex) > self.stacked(data, hex)
+            && aboard.over_ceiling_at(data, hex).is_some()
+    }
+
     /// `Order::CarryInfantry`.
     pub(crate) fn carry_infantry(
         &mut self,
@@ -220,18 +232,28 @@ impl GameState {
         let mut events = Vec::new();
         if riding {
             self.logistics.riding.insert(piece.clone());
-            if spent + cost > Cp::whole(self.cpa(&self.pieces[piece]).unwrap_or(0)) {
+            // 53.25: the CP its trucks used this stage are its own again.
+            let forgiven = self.logistics.forgiven.get(piece).copied();
+            let forgiven = forgiven.unwrap_or(Cp::ZERO);
+            if spent + forgiven + cost > Cp::whole(self.cpa(&self.pieces[piece]).unwrap_or(0)) {
                 self.logistics.riding.remove(piece);
                 return Err(Illegal::new(
                     "6.3",
                     format!("{piece} has not the CP to get in"),
                 ));
             }
+            self.logistics.forgiven.remove(piece);
+            self.pieces.get_mut(piece).expect("checked").cp_spent += forgiven;
+            self.logistics.boarded.insert(piece.clone(), spent + cost);
         } else {
-            self.alight(piece);
+            // Its trucks' allowance pays for getting out, fuel or none.
+            self.logistics.dry_riders.remove(piece);
         }
         if cost > Cp::ZERO {
             self.charge(piece, cost, false, &mut events);
+        }
+        if !riding {
+            self.alight(piece);
         }
         events.push(Event::CarriedInTrucks {
             piece: piece.clone(),
@@ -240,14 +262,35 @@ impl GameState {
         Ok(events)
     }
 
-    /// Out of the trucks. What was spent aboard counts for no more than
-    /// the unit's own allowance (21.45).
+    /// Out of the trucks, the CP spent aboard still spent (53.25).
     fn alight(&mut self, id: &PieceId) {
         self.logistics.riding.remove(id);
         self.logistics.dry_riders.remove(id);
-        let own = self.cpa(&self.pieces[id]).unwrap_or(0);
-        let p = self.pieces.get_mut(id).expect("listed");
-        p.cp_spent = p.cp_spent.min(Cp::whole(own));
+        self.logistics.boarded.remove(id);
+    }
+
+    /// Infantry whose trucks have failed gets down (21.45): what it spent
+    /// aboard counts for no more than its own allowance, and what it had
+    /// spent before getting in still counts. A gun has no allowance.
+    fn dismount(&mut self, id: &PieceId, events: &mut Vec<Event>) {
+        let before = self.logistics.boarded.get(id).copied();
+        self.alight(id);
+        let paid = self.clock.phase != Phase::Organisation;
+        if carriable(&self.pieces[id]) == Some(Carrying::Infantry) {
+            let own = Cp::whole(self.cpa(&self.pieces[id]).unwrap_or(0));
+            let least = before.unwrap_or(Cp::ZERO).max(own);
+            let p = self.pieces.get_mut(id).expect("listed");
+            let over = p.cp_spent.saturating_sub(least);
+            p.cp_spent = p.cp_spent.min(least);
+            if over > Cp::ZERO {
+                self.logistics.forgiven.insert(id.clone(), over);
+            }
+            if paid {
+                self.charge(id, Cp::whole(DISMOUNT_CP), false, events);
+            }
+        } else if paid {
+            self.pieces.get_mut(id).expect("listed").cp_spent += Cp::whole(DISMOUNT_CP);
+        }
     }
 
     /// Puts `id` on foot if its trucks can no longer carry it and their
@@ -274,18 +317,48 @@ impl GameState {
             return;
         }
         if !there {
-            self.logistics.riding.remove(id);
-            self.logistics.dry_riders.remove(id);
+            self.alight(id);
             return;
         }
-        self.alight(id);
-        if self.clock.phase != Phase::Organisation {
-            self.pieces.get_mut(id).expect("listed").cp_spent += Cp::whole(DISMOUNT_CP);
-        }
+        self.dismount(id, events);
         events.push(Event::CarriedInTrucks {
             piece: id.clone(),
             riding: false,
         });
+    }
+
+    /// A halftrack point lost to anti-armour fire takes the trucks that
+    /// carried it (14.48, R-177): a medium point, or two light, or a heavy
+    /// one once the men left no longer need it. What they carried besides
+    /// that no longer fits is lost too.
+    pub(crate) fn lose_carriers(&mut self, data: &Data, id: &PieceId, events: &mut Vec<Event>) {
+        if !self.carries_men(id) || self.pieces[id].toe == 0 {
+            return;
+        }
+        let have = self.truck_points(id);
+        let mut left = have;
+        if left.medium > 0 {
+            left.medium -= 1;
+        } else if left.light >= 2 {
+            left.light -= 2;
+        } else if left.heavy > 0 {
+            left.heavy -= 1;
+            if !self.fits_with_men(data, &self.pieces[id], left, Stock::default()) {
+                left = have;
+            }
+        }
+        if let Some(lot) = self.logistics.lots.get_mut(id) {
+            lot.trucks = left;
+        }
+        let over = self.overflow(data, id, events);
+        if !over.is_empty() {
+            let side = self.pieces[id].side;
+            self.ledger_mut(side).lost.add(over);
+            events.push(Event::SupplyLost {
+                piece: id.clone(),
+                stock: over,
+            });
+        }
     }
 
     /// After each order: who can still ride, and who has no fuel to ride

@@ -404,7 +404,7 @@ impl GameState {
 
     /// Takes off `id`'s trucks what they can no longer carry, each kind in
     /// proportion, and returns it.
-    fn overflow(&mut self, data: &Data, id: &PieceId, events: &mut Vec<Event>) -> Stock {
+    pub(crate) fn overflow(&mut self, data: &Data, id: &PieceId, events: &mut Vec<Event>) -> Stock {
         // The men walk before any of the load is left behind (21.43).
         self.drop_short_riders(data, id, events);
         let load = self

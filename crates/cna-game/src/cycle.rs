@@ -216,11 +216,24 @@ impl GameState {
                 ends.entry(hex).or_default().push(id);
             }
         }
+        // Nor may a gun that got into its trucks there stay (9.16c).
+        let phasing = self.phasing();
+        for id in self.logistics.boarded.keys() {
+            if let Some(p) = self.pieces.get(id).filter(|p| Some(p.side) == phasing)
+                && let Some(hex) = p.hex()
+            {
+                ends.entry(hex).or_default().push(id);
+            }
+        }
         ends.into_iter().find_map(|(hex, movers)| {
             let over = self.over_ceiling_at(data, hex)?;
             let mut without = self.clone();
             for id in movers {
-                without.pieces.get_mut(id).unwrap().location = Location::Eliminated;
+                if self.moved.contains(id) {
+                    without.pieces.get_mut(id).unwrap().location = Location::Eliminated;
+                } else {
+                    without.logistics.riding.remove(id);
+                }
             }
             (self.stacked(data, hex) > without.stacked(data, hex)).then_some(over)
         })

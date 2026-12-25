@@ -204,6 +204,13 @@ pub struct Logistics {
     /// Those of them with no fuel to be had (49.4).
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub dry_riders: std::collections::BTreeSet<PieceId>,
+    /// What those that got in this OpStage had spent by then.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub boarded: BTreeMap<PieceId, Cp>,
+    /// CP spent aboard this OpStage that a unit whose trucks failed no
+    /// longer counts on foot (21.45), but would in trucks again (53.25).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub forgiven: BTreeMap<PieceId, Cp>,
     /// Laid pipeline hexes an enemy has stood on (52.25).
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub pipeline_destroyed: std::collections::BTreeSet<cna_data::map::HexId>,
@@ -270,6 +277,8 @@ impl Logistics {
 
     /// What lasts one OpStage is forgotten.
     pub(crate) fn new_stage(&mut self) {
+        self.boarded.clear();
+        self.forgiven.clear();
         self.freight.clear();
         self.taken.clear();
         self.blown.clear();
@@ -313,6 +322,8 @@ pub(crate) fn redact(
         "blown",
         "light_halves",
         "checked",
+        "boarded",
+        "forgiven",
     ] {
         if let Some(m) = l.get_mut(key).and_then(|m| m.as_object_mut()) {
             m.retain(|id, _| !enemy_piece(id));
