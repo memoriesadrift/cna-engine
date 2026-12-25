@@ -49,9 +49,9 @@ impl GameState {
                 .values()
                 .any(|f| f.at.hex() == Some(hex))
             || data.map.neighbours(hex).iter().any(|n| {
-                data.map.hexside(hex, n).is_some_and(|s| {
-                    s.has(HexsideFeature::Road) || s.has(HexsideFeature::Railroad)
-                })
+                data.map
+                    .hexside(hex, n)
+                    .is_some_and(|s| s.has(HexsideFeature::Road) || s.has(HexsideFeature::Railroad))
             })
     }
 
@@ -82,7 +82,10 @@ impl GameState {
         if supply && held_by(side) {
             return Ok(());
         }
-        if !matches!(h.terrain, Terrain::Clear | Terrain::Gravel | Terrain::Desert) {
+        if !matches!(
+            h.terrain,
+            Terrain::Clear | Terrain::Gravel | Terrain::Desert
+        ) {
             return no("42.43", "drops are into clear, gravel or desert only");
         }
         if self.zoc_at(data, hex, side) != Zoc::Clear {
@@ -149,7 +152,9 @@ impl GameState {
             }
             // Another drop of this stage may have filled the hex.
             if let Some(from) = self.pieces[unit].hex().cloned()
-                && self.air_check_drop(data, f.side, unit, Some(&from), hex).is_err()
+                && self
+                    .air_check_drop(data, f.side, unit, Some(&from), hex)
+                    .is_err()
             {
                 continue;
             }

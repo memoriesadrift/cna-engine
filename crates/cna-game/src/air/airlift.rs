@@ -70,9 +70,9 @@ impl GameState {
             if load.is_empty() {
                 return Err(Illegal::new("42.31", "a supply flight with nothing aboard"));
             }
-            if to.is_some_and(|to| {
-                to == &f.from || self.air_ref().facilities[to].at.hex().is_none()
-            }) {
+            if to
+                .is_some_and(|to| to == &f.from || self.air_ref().facilities[to].at.hex().is_none())
+            {
                 return Err(Illegal::new(
                     "42.33",
                     "supplies are flown to another field on the map",
@@ -97,18 +97,28 @@ impl GameState {
                 continue;
             }
             let Some(hex) = at.hex() else {
-                return Err(Illegal::new("42.32", "no supplies of the game's are held there"));
+                return Err(Illegal::new(
+                    "42.32",
+                    "no supplies of the game's are held there",
+                ));
             };
             let dumps = self.air_loading_dumps(side, hex);
             for s in SUPPLIES {
                 let held: u64 = dumps
                     .iter()
-                    .map(|d| self.logistics.dumps.get(d).map_or(0, |x| u64::from(x.get(s))))
+                    .map(|d| {
+                        self.logistics
+                            .dumps
+                            .get(d)
+                            .map_or(0, |x| u64::from(x.get(s)))
+                    })
                     .sum();
                 if u64::from(load.get(s)) > held {
                     return Err(Illegal::new(
                         "42.32",
-                        format!("the dumps at {from} held {held} of the {s:?} at the start of the stage"),
+                        format!(
+                            "the dumps at {from} held {held} of the {s:?} at the start of the stage"
+                        ),
                     ));
                 }
             }

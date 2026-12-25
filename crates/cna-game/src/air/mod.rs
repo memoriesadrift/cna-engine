@@ -5,12 +5,9 @@
 //! (38.x). Slices 1 and 2 of the Air Game: no air combat, no flak and no
 //! strategic air war yet (`NOT_SIMULATED.md`).
 
-mod ashore;
 mod airdrop;
 mod airlift;
-mod malta_extras;
-mod offmap;
-mod tripoli;
+mod ashore;
 mod combat;
 mod effects;
 mod flak;
@@ -19,10 +16,13 @@ mod ground;
 mod joint;
 mod maintenance;
 mod malta;
+mod malta_extras;
 mod mission;
+mod offmap;
 mod reinforce;
 pub(crate) mod setup;
 mod strategic;
+mod tripoli;
 pub(crate) mod view;
 
 mod mediterranean;

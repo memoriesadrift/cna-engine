@@ -6,8 +6,8 @@
 use super::Condition;
 use crate::data::Data;
 use crate::event::{Event, Illegal};
-use crate::piece::{Location, PieceKind};
 use crate::piece::PieceId;
+use crate::piece::{Location, PieceKind};
 use crate::state::GameState;
 use cna_data::map::HexId;
 use cna_data::scenario::Side;
@@ -50,7 +50,11 @@ impl GameState {
         for (lost, id) in short {
             let n = built.min(lost);
             built -= n;
-            self.air_mut().facilities.get_mut(&id).expect("listed").level += n;
+            self.air_mut()
+                .facilities
+                .get_mut(&id)
+                .expect("listed")
+                .level += n;
         }
     }
 
@@ -91,7 +95,12 @@ impl GameState {
         if !self.modules.air_rules_2 || !self.air_joint() {
             return no("trucks are attached only in a game with the Logistics Game");
         }
-        if self.air_ref().sgsus.get(sgsu).is_none_or(|g| g.side != player) {
+        if self
+            .air_ref()
+            .sgsus
+            .get(sgsu)
+            .is_none_or(|g| g.side != player)
+        {
             return no("no SGSU of yours");
         }
         if !attach {
@@ -157,12 +166,7 @@ impl GameState {
 
     /// 37.22: the first storm a flight between two hexes would pass
     /// through, by the path the engine flies it.
-    pub(super) fn air_storm_on_way(
-        &self,
-        data: &Data,
-        from: &HexId,
-        to: &HexId,
-    ) -> Option<HexId> {
+    pub(super) fn air_storm_on_way(&self, data: &Data, from: &HexId, to: &HexId) -> Option<HexId> {
         if !self.modules.air_rules_2 {
             return None;
         }

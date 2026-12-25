@@ -68,10 +68,17 @@ impl GameState {
                 "one waiting anti-aircraft point a month, and no more than 48 on the island",
             ));
         }
-        let name = data.production.item("cw", item).expect("listed").weapon.clone();
+        let name = data
+            .production
+            .item("cw", item)
+            .expect("listed")
+            .weapon
+            .clone();
         let month = self.air_month(data);
         if let Some(hexes) = self.repaired.get_mut(&Side::Cw)
-            && let Some(points) = hexes.values_mut().find_map(|m| m.get_mut(&name).filter(|n| **n > 0))
+            && let Some(points) = hexes
+                .values_mut()
+                .find_map(|m| m.get_mut(&name).filter(|n| **n > 0))
         {
             *points -= 1;
         }
@@ -96,10 +103,18 @@ impl GameState {
         count: u32,
     ) -> Result<Vec<Event>, Illegal> {
         self.air_malta_allowed(player, "44.15")?;
-        if !matches!(&self.pending, Some(Pending::Air { step: AirStep::Missions, .. }))
-            || self.air_ref().committed.contains_key(&player)
+        if !matches!(
+            &self.pending,
+            Some(Pending::Air {
+                step: AirStep::Missions,
+                ..
+            })
+        ) || self.air_ref().committed.contains_key(&player)
         {
-            return Err(Illegal::new("44.15", "before the stage's missions are flown"));
+            return Err(Illegal::new(
+                "44.15",
+                "before the stage's missions are flown",
+            ));
         }
         let malta = |id: &str| {
             self.air_ref()
@@ -124,7 +139,11 @@ impl GameState {
             return Err(Illegal::new("44.15", "there are not so many planes there"));
         }
         for id in moved {
-            self.air_mut().aircraft.get_mut(&id).expect("listed").facility = to.to_owned();
+            self.air_mut()
+                .aircraft
+                .get_mut(&id)
+                .expect("listed")
+                .facility = to.to_owned();
         }
         Ok(Vec::new())
     }

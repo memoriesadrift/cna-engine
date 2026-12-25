@@ -59,7 +59,10 @@ impl GameState {
             return no("41.8", "Tripoli is not bombed in this game");
         }
         if side != Side::Cw {
-            return no("41.81", "only Commonwealth bombers bomb Tripoli and Tunisia");
+            return no(
+                "41.81",
+                "only Commonwealth bombers bomb Tripoli and Tunisia",
+            );
         }
         if !self.air_joint() {
             // Nothing reads a port's level without the Logistics Game.
@@ -151,8 +154,8 @@ impl GameState {
 
     /// 41.83, 41.39B: levels of the box port's efficiency lost.
     pub(super) fn air_damage_box_port(&mut self, data: &Data, facility: &str, levels: u32) {
-        let Some((port, full)) = box_port(facility)
-            .and_then(|p| Some((p, data.shipping.port(p)?.efficiency_level)))
+        let Some((port, full)) =
+            box_port(facility).and_then(|p| Some((p, data.shipping.port(p)?.efficiency_level)))
         else {
             return;
         };

@@ -216,7 +216,12 @@ fn only_night_fighters_scramble_against_night_bombers_40_91_41_46() {
 fn a_heavy_replacement_point_is_four_guns_on_malta_once_a_month_44_18() {
     let mut state = at_missions(4);
     let before = state.air_ref().malta_aa;
-    let name = data().production.item("cw", "heavy-aa").unwrap().weapon.clone();
+    let name = data()
+        .production
+        .item("cw", "heavy-aa")
+        .unwrap()
+        .weapon
+        .clone();
     state
         .repaired
         .entry(Side::Cw)
@@ -226,7 +231,9 @@ fn a_heavy_replacement_point_is_four_guns_on_malta_once_a_month_44_18() {
         .insert(name, 3);
     state.air_malta_guns(data(), Side::Cw, "heavy-aa").unwrap();
     assert_eq!(state.air_ref().malta_aa, before + 4);
-    let err = state.air_malta_guns(data(), Side::Cw, "heavy-aa").unwrap_err();
+    let err = state
+        .air_malta_guns(data(), Side::Cw, "heavy-aa")
+        .unwrap_err();
     assert_eq!(err.case, "44.18");
     state.air_mut().malta_diverted = None;
     state.air_mut().malta_aa = 45;
@@ -276,7 +283,10 @@ fn commonwealth_bases_off_the_map_are_bombed_and_rebuilt_36_5() {
     assert_eq!(state.air_ref().facilities["deversoir"].level, full);
     state.modules.air_rules_2 = false;
     assert_eq!(
-        state.air_target(data(), Side::Axis, &base).unwrap_err().case,
+        state
+            .air_target(data(), Side::Axis, &base)
+            .unwrap_err()
+            .case,
         "36.5"
     );
 }
@@ -284,7 +294,11 @@ fn commonwealth_bases_off_the_map_are_bombed_and_rebuilt_36_5() {
 #[test]
 fn guns_beside_an_air_field_alone_are_offered_it_12_54() {
     let mut state = at_missions(4);
-    let field = state.air_ref().facilities["A4829"].at.hex().unwrap().clone();
+    let field = state.air_ref().facilities["A4829"]
+        .at
+        .hex()
+        .unwrap()
+        .clone();
     let next = data().map.neighbours(&field)[0].clone();
     let gun = state
         .pieces

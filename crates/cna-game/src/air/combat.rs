@@ -835,7 +835,10 @@ impl GameState {
             let mut need = data.air.scramble_need(distance);
             if s.night {
                 if !self.modules.air_rules_2 {
-                    return Err(Illegal::new("40.91", "there is no night scramble in this game"));
+                    return Err(Illegal::new(
+                        "40.91",
+                        "there is no night scramble in this game",
+                    ));
                 }
                 let raided = self.air_ref().sky.iter().flat_map(|k| &k.flights).any(|f| {
                     f.side != side

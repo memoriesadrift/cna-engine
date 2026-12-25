@@ -193,7 +193,9 @@ impl GameState {
             Mission::Strafe {
                 target: StrafeTarget::Port { hex },
             } => self.air_ground_target(data, &BombTarget::Port { hex: hex.clone() }),
-            Mission::Transfer { to } | Mission::Transport { to, .. } | Mission::Supply { to, .. } => self
+            Mission::Transfer { to }
+            | Mission::Transport { to, .. }
+            | Mission::Supply { to, .. } => self
                 .air_ref()
                 .facilities
                 .get(to)
@@ -413,7 +415,10 @@ impl GameState {
             if s.night
                 && matches!(&s.mission, Mission::Bomb { target: BombTarget::BoxPort { facility } } if facility != "tripoli")
             {
-                return Err(refuse("41.86", "only the port of Tripoli is bombed by night"));
+                return Err(refuse(
+                    "41.86",
+                    "only the port of Tripoli is bombed by night",
+                ));
             }
             if let Mission::Airdrop { hex, unit } = &s.mission {
                 self.air_check_drop(data, side, unit, f.at.hex(), hex)?;

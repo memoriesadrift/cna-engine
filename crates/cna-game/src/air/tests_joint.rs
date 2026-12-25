@@ -694,9 +694,21 @@ fn a_raid_on_the_port_of_tripoli_takes_efficiency_levels_41_83() {
     let mut state = game(4);
     let full = state.port_level(data(), "tripoli");
     assert!(full > 0);
-    assert!(state.air_box_port_target(data(), Side::Cw, "tripoli").is_ok());
-    assert!(state.air_box_port_target(data(), Side::Cw, "gabes").is_err());
-    assert!(state.air_box_port_target(data(), Side::Axis, "tripoli").is_err());
+    assert!(
+        state
+            .air_box_port_target(data(), Side::Cw, "tripoli")
+            .is_ok()
+    );
+    assert!(
+        state
+            .air_box_port_target(data(), Side::Cw, "gabes")
+            .is_err()
+    );
+    assert!(
+        state
+            .air_box_port_target(data(), Side::Axis, "tripoli")
+            .is_err()
+    );
     state.air_damage_box_port(data(), "tripoli", 2);
     assert_eq!(state.port_level(data(), "tripoli"), full - 2);
     // 55.18: none comes back in a stage it was bombed, one in the next.
@@ -780,9 +792,15 @@ fn supplies_are_flown_from_one_fields_dumps_to_anothers_42_3() {
         .unwrap();
     let mut events = Vec::new();
     state.air_supply_flights(data(), &flights, &flights, &mut events);
-    assert_eq!(state.air_stock(data(), Side::Axis, &origin, Supply::Fuel), 92);
+    assert_eq!(
+        state.air_stock(data(), Side::Axis, &origin, Supply::Fuel),
+        92
+    );
     // 42.35: not usable off the plane.
-    assert_eq!(state.air_stock(data(), Side::Axis, &dest, Supply::Fuel), before);
+    assert_eq!(
+        state.air_stock(data(), Side::Axis, &dest, Supply::Fuel),
+        before
+    );
     state.check_logistics(data()).unwrap();
     state.air_distribute_freight();
     assert_eq!(
