@@ -1867,7 +1867,7 @@ mod tests {
         ("set-up-done", 56),
         ("movement-done", 64),
         ("combat-done", 79),
-        ("golden-done", 506),
+        ("golden-done", 524),
     ];
 
     /// The Playwright specs start from `web/tests/fixtures/<name>.json`
