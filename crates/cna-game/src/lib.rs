@@ -32,6 +32,7 @@ mod fuel;
 mod fuzz;
 mod golden;
 mod guards;
+pub mod land2;
 #[cfg(test)]
 mod land_gaps_tests;
 mod limits;

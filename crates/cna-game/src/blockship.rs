@@ -4,7 +4,8 @@
 //! adjacent hex once an OpStage, but only while an Axis land unit shares
 //! its hex; nothing on land may attack it; it goes at the end of an
 //! OpStage in which a Commonwealth engineer unit and no Axis unit holds
-//! its hex. Its fire at ships (30.39) is not simulated.
+//! its hex. It also fires at
+//! a Commonwealth ship in an adjacent sea hex (30.39, `land_rules_2`).
 
 use crate::data::Data;
 use crate::event::{Event, Illegal};
@@ -104,6 +105,26 @@ impl GameState {
         Ok(row.gun_rating)
     }
 
+    /// Whether the blockship may fire at the Commonwealth ship `target`
+    /// (30.39), in an adjacent sea hex (30.17).
+    pub(crate) fn blockship_reaches_ship(
+        &self,
+        data: &Data,
+        ship: &Piece,
+        target: &Piece,
+    ) -> bool {
+        self.modules.land_rules_2
+            && ship.kind == PieceKind::Blockship
+            && target.kind == PieceKind::Ship
+            && target.side != ship.side
+            && target.hex().is_some_and(|at| {
+                data.map
+                    .hex(at)
+                    .is_some_and(|h| h.terrain == cna_data::map::Terrain::Sea)
+                    && self.blockship_points(data, ship, at).is_ok()
+            })
+    }
+
     /// Whether the blockship may fire at an enemy unit now: opens a
     /// barrage step with no land fire in it, reading only what both sides
     /// see (3.61).
@@ -113,7 +134,8 @@ impl GameState {
             .filter(|p| p.kind == PieceKind::Blockship)
             .any(|ship| {
                 self.pieces.values().any(|t| {
-                    t.side != ship.side
+                    self.blockship_reaches_ship(data, ship, t)
+                        || t.side != ship.side
                         && matches!(t.kind, PieceKind::Combat | PieceKind::Hq)
                         && t.hex()
                             .is_some_and(|at| self.blockship_points(data, ship, at).is_ok())

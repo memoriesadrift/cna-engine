@@ -156,7 +156,15 @@ impl GameState {
                 return Err(Illegal::new("12.51", format!("{hex} is your own")));
             }
         }
-        if let Facility::Ship(_) = facility {
+        if let Facility::Ship(id) = facility {
+            // 30.39: the San Giorgio's guns, from the hex beside.
+            if self
+                .pieces
+                .get(id)
+                .is_some_and(|t| self.blockship_reaches_ship(data, firer, t))
+            {
+                return Ok(());
+            }
             if firer.kind.is_vessel() || !self.coastal_gun(data, firer) {
                 return Err(Illegal::new(
                     "30.35",
@@ -346,7 +354,8 @@ impl GameState {
                     for id in &pool.firers {
                         self.stage_fire.coast.insert(id.clone());
                     }
-                    let points = pool.mobile.div_ceil(2) + pool.emplaced;
+                    // 30.39: the San Giorgio's gun rating as it stands.
+                    let points = pool.mobile.div_ceil(2) + pool.emplaced + pool.ships;
                     let damage = data.fleet_bombardment.percent(points, reading).unwrap_or(0);
                     let sunk = self.damage_ship(data, &ship, damage);
                     events.push(Event::ShipShelled {

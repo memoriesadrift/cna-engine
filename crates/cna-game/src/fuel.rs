@@ -60,6 +60,10 @@ impl GameState {
         if self.modules.logistics_game {
             return (self.logistics_fuel_due(data, piece, total), false, false);
         }
+        // 27.74, 27.84: a commando just landed wants nothing.
+        if self.commando_supplied(&piece.id) {
+            return (0, false, false);
+        }
         // A brigade counter pays by its battalion components.
         let (eq, parts) = components(piece.equivalent.unwrap_or(Equivalent::Hq));
         let mut each = parts * fuel_owed(self.fuel_class(data, piece), eq, Carrying::Nothing);

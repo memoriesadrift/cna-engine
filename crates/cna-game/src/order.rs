@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Order {
+    /// The second-round land rules (`land2`).
+    Land(crate::land2::LandOrder),
     /// An Air Game order (`air_game`).
     Air(crate::air::AirOrder),
     /// Set-up: put a pending piece on a hex (59.2).

@@ -239,12 +239,19 @@ impl GameState {
     /// The tonnage a port passes in an OpStage at its level, rounded up to
     /// the ton (55.14), in 24ths.
     pub(crate) fn port_capacity(&self, data: &Data, port: &str) -> u64 {
+        // 30.57: a tenth less for each stacking point landed this stage.
+        let landed = self
+            .land2
+            .troops_landed
+            .get(port)
+            .filter(|(at, _)| *at == self.now())
+            .map_or(0, |(_, sp)| (*sp).min(10));
         let Some(row) = data.shipping.port(port) else {
             return 0;
         };
         let level = u64::from(self.port_level(data, port));
         let max = u64::from(row.efficiency_level.max(1));
-        (u64::from(row.max_tons) * level).div_ceil(max) * TON
+        (u64::from(row.max_tons) * level).div_ceil(max) * u64::from(10 - landed) / 10 * TON
     }
 
     /// What `side` may still pass through a port this OpStage.
