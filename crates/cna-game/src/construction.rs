@@ -1165,7 +1165,7 @@ mod tests {
             points: 6,
         }];
         p.toe = 6;
-        for item in [Item::DummyMinefield] {
+        for item in [Item::RealMinefield, Item::DummyMinefield] {
             let refused = state
                 .clone()
                 .apply(&data, Side::Axis, lay(item, &site, unit));
