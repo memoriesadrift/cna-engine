@@ -362,7 +362,12 @@ destination from the next Operations Stage (42.35), a transport lost taking its 
 flight that stays at the far end with transfer range (42.32b) is not offered, nor loads from
 trucks. The computer flies none.
 
-Not built: the SGSU's own first-line trucks (35.15).
+A ground crew's own trucks (35.15): with `air_rules_2` a truck convoy in the crew's hex may
+be attached to it, and the crew draws on its load while they stand together; the owner
+drives both, by the ordinary truck and SGSU orders, and the computer attaches none.
+
+Depots by Axis Coastal Shipping (47.34) are not part of this game: §47's depots are off with
+the Logistics Game, and without it there is no coastal shipping.
 
 The computer opponent, with both games on, gathers its squadrons at set-up onto the
 airfields nearest its dumps, carries four Game-Turns of its ground crews' needs to

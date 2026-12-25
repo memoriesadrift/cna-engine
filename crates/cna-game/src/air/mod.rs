@@ -515,6 +515,13 @@ pub enum AirOrder {
         to: String,
         count: u32,
     },
+    /// A truck convoy in a ground crew's hex becomes its first-line
+    /// transport, or stops being it (35.15).
+    CrewTrucks {
+        sgsu: String,
+        convoy: PieceId,
+        attach: bool,
+    },
     /// An SGSU drives, in the truck convoy phase (35.12).
     MoveSgsu {
         sgsu: String,
@@ -976,6 +983,10 @@ pub struct AirState {
     /// The month a replacement point last went to Malta (44.18).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub malta_diverted: Option<(u16, u8)>,
+    /// Truck convoys serving as a ground crew's first-line transport
+    /// (35.15).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub crew_trucks: BTreeMap<PieceId, String>,
     /// Malta's anti-aircraft points (60.46); they fire from slice 3.
     pub malta_aa: u32,
     /// Each side's choices as attacker, its own secret (45.23, 45.33).
@@ -1270,6 +1281,11 @@ impl GameState {
             AirOrder::CallSgsu { facility } => self.air_call_sgsu(data, player, facility),
             AirOrder::Fallback { sgsu, to } => self.air_fallback(data, player, sgsu, to.as_ref()),
             AirOrder::MoveSgsu { sgsu, to } => self.air_move_sgsu(data, player, sgsu, to),
+            AirOrder::CrewTrucks {
+                sgsu,
+                convoy,
+                attach,
+            } => self.air_crew_trucks(player, sgsu, convoy, *attach),
             AirOrder::MaltaGuns { item } => self.air_malta_guns(data, player, item),
             AirOrder::MaltaMove {
                 squadron,
@@ -1338,6 +1354,7 @@ impl GameState {
                             | AirOrder::ArrivalBase { .. }
                             | AirOrder::NominateWithdrawal { .. }
                             | AirOrder::CallSgsu { .. }
+                            | AirOrder::CrewTrucks { .. }
                             | AirOrder::MaltaGuns { .. }
                             | AirOrder::MaltaMove { .. }),
                         ),

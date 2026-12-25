@@ -69,6 +69,8 @@ impl GameState {
                 .into_iter()
                 .map(Source::Trucks),
         );
+        // 35.15: a ground crew's own trucks, while they stand with it.
+        out.extend(self.air_attached_at(side, &at).map(Source::Trucks));
         out
     }
 

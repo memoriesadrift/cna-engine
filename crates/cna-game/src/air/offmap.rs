@@ -5,6 +5,8 @@
 
 use super::Condition;
 use crate::data::Data;
+use crate::event::{Event, Illegal};
+use crate::piece::{Location, PieceKind};
 use crate::piece::PieceId;
 use crate::state::GameState;
 use cna_data::map::HexId;
@@ -50,6 +52,66 @@ impl GameState {
             built -= n;
             self.air_mut().facilities.get_mut(&id).expect("listed").level += n;
         }
+    }
+
+    /// The convoys attached to a crew that stand with it at `at`.
+    pub(super) fn air_attached_at<'a>(
+        &'a self,
+        side: Side,
+        at: &'a Location,
+    ) -> impl Iterator<Item = PieceId> + 'a {
+        self.air
+            .iter()
+            .flat_map(|a| &a.crew_trucks)
+            .filter(move |(convoy, sgsu)| {
+                self.pieces
+                    .get(*convoy)
+                    .is_some_and(|p| p.side == side && p.location == *at)
+                    && matches!(at, Location::Hex(h) if self.air_crew_hex(sgsu).as_ref() == Some(h))
+            })
+            .map(|(convoy, _)| convoy.clone())
+    }
+
+    fn air_crew_hex(&self, sgsu: &str) -> Option<HexId> {
+        let air = self.air_ref();
+        let g = air.sgsus.get(sgsu)?;
+        g.at.clone()
+            .or_else(|| air.facilities.get(&g.facility)?.at.hex().cloned())
+    }
+
+    /// `AirOrder::CrewTrucks` (35.15).
+    pub(super) fn air_crew_trucks(
+        &mut self,
+        player: Side,
+        sgsu: &str,
+        convoy: &PieceId,
+        attach: bool,
+    ) -> Result<Vec<Event>, Illegal> {
+        let no = |why: &str| Err(Illegal::new("35.15", why.to_owned()));
+        if !self.modules.air_rules_2 || !self.air_joint() {
+            return no("trucks are attached only in a game with the Logistics Game");
+        }
+        if self.air_ref().sgsus.get(sgsu).is_none_or(|g| g.side != player) {
+            return no("no SGSU of yours");
+        }
+        if !attach {
+            if self.air_ref().crew_trucks.get(convoy).map(String::as_str) != Some(sgsu) {
+                return no("those trucks are not attached to it");
+            }
+            self.air_mut().crew_trucks.remove(convoy);
+            return Ok(Vec::new());
+        }
+        let here = self.air_crew_hex(sgsu);
+        if !self.pieces.get(convoy).is_some_and(|p| {
+            p.side == player && p.kind == PieceKind::Convoy && p.hex().cloned() == here
+        }) || here.is_none()
+        {
+            return no("a truck convoy of yours in its hex");
+        }
+        self.air_mut()
+            .crew_trucks
+            .insert(convoy.clone(), sgsu.to_owned());
+        Ok(Vec::new())
     }
 
     /// 45.62, 45.64: a fighter that limped home flies again once a Store

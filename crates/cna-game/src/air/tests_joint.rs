@@ -856,3 +856,50 @@ fn a_fighter_that_limped_home_waits_for_its_stores_and_fuel_45_64() {
     assert_eq!(state.air_stock(data(), Side::Axis, &at, Supply::Stores), 1);
     state.check_logistics(data()).unwrap();
 }
+
+#[test]
+fn a_ground_crew_draws_from_the_trucks_attached_to_it_35_15() {
+    let mut state = game(5);
+    let (_, facility, _) = a_squadron(&state, Side::Axis, AircraftClass::Bomber);
+    stock_only(&mut state, &facility, Stock::default());
+    let at = state.air_ref().facilities[&facility].at.clone();
+    let here = Location::Hex(at.hex().unwrap().clone());
+    let convoy = state
+        .pieces
+        .values()
+        .find(|p| p.side == Side::Axis && p.kind == PieceKind::Convoy)
+        .map(|p| p.id.clone())
+        .expect("a convoy");
+    state.pieces.get_mut(&convoy).unwrap().location = here;
+    let lot = state.logistics.lots.entry(convoy.clone()).or_default();
+    let old = std::mem::replace(
+        &mut lot.cargo,
+        Stock {
+            fuel: 5,
+            ..Stock::default()
+        },
+    );
+    state.ledger_mut(Side::Axis).lost.add(old);
+    state.ledger_mut(Side::Axis).received.fuel += 5;
+    let sgsu = state
+        .air_ref()
+        .sgsus
+        .iter()
+        .find(|(_, g)| g.facility == facility)
+        .unwrap()
+        .0
+        .clone();
+    let have = |s: &GameState| s.air_stock(data(), Side::Axis, &at, Supply::Fuel);
+    assert_eq!(have(&state), 0);
+    state
+        .air_crew_trucks(Side::Axis, &sgsu, &convoy, true)
+        .unwrap();
+    assert_eq!(have(&state), 5);
+    state.air_spend(data(), Side::Axis, &at, Supply::Fuel, 2);
+    assert_eq!(have(&state), 3);
+    state.check_logistics(data()).unwrap();
+    state
+        .air_crew_trucks(Side::Axis, &sgsu, &convoy, false)
+        .unwrap();
+    assert_eq!(have(&state), 0);
+}
