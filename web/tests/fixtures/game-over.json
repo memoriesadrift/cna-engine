@@ -64,7 +64,8 @@
     "prisoner_rules": true,
     "land_rules_2": true,
     "air_extras": true,
-    "air_rules_2": true
+    "air_rules_2": true,
+    "truck_infantry": true
   },
   "clock": {
     "game_turn": 7,
