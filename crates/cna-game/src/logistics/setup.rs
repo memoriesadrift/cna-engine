@@ -207,24 +207,14 @@ impl GameState {
             + t.heavy * of(rows.heavy.cargo)
     }
 
-    /// Whether the lot's trucks can carry `cargo`: the shares of each
-    /// kind's capacity taken up sum to no more than the whole.
+    /// Whether the lot's trucks can carry `cargo`, and the unit too if
+    /// it is riding in them (54.2).
     pub(crate) fn cargo_fits(&self, data: &Data, id: &PieceId, cargo: Stock) -> bool {
-        let caps: Vec<(u128, u128)> = super::SUPPLIES
-            .iter()
-            .map(|s| {
-                (
-                    u128::from(cargo.get(*s)),
-                    u128::from(self.cargo_capacity(data, id, *s)),
-                )
-            })
-            .filter(|(n, _)| *n > 0)
-            .collect();
-        if caps.iter().any(|(_, c)| *c == 0) {
-            return false;
+        let trucks = self.truck_points(id);
+        match self.pieces.get(id) {
+            Some(p) if self.carries_men(id) => self.fits_with_men(data, p, trucks, cargo),
+            _ => crate::trucking::room_for(data, trucks, cargo),
         }
-        let whole: u128 = caps.iter().map(|(_, c)| c).product();
-        caps.iter().map(|(n, c)| n * (whole / c)).sum::<u128>() <= whole
     }
 
     /// Replaces a lot's load with supplies that cost no dump anything

@@ -367,6 +367,12 @@ pub enum Event {
         trucks: crate::logistics::TruckPoints,
         cargo: crate::logistics::Stock,
     },
+    /// Logistics Game: a unit got into its first-line trucks, or out of
+    /// them, by order or for want of trucks (8.92, 21.43).
+    CarriedInTrucks {
+        piece: PieceId,
+        riding: bool,
+    },
     /// Logistics Game: a dump, real or dummy, was laid out (54.11).
     DumpBuilt {
         piece: PieceId,

@@ -459,12 +459,20 @@ Not played, though the rules ask for it:
 - troops landing at ports cutting their capacity (55.15), port recovery
   (55.18, only bombs would cost a level), Bizerta's troop use, the optional
   rerouting of convoy letters (56.29);
-- siphoning (49.17); motorised infantry and their dismounting (49.4);
+- siphoning (49.17);
 - repair and construction supply costs (22, 24); air carriage of
   supplies;
 - towing and facility repair of trucks (21.6x, 22.3x); abandoned tanks and
   other vehicles (only truck points are abandoned);
-- carrying troops in trucks; three-truck organisation and the second/third
+- of carrying troops in trucks: a parent formation's trucks carrying its
+  attached units (8.96: each unit rides only in its own); another unit's
+  empty trucks taking up men whose trucks broke down (21.43); getting in or
+  out in reaction or retreat; salt-marsh abandonment with men aboard and
+  their surrender (53.31); mines destroying a TOE point of motorised
+  infantry rather than the chart's usual loss (26.25); the Desert hexes and
+  salt marsh that light trucks and others treat differently (8.44, 8.45)
+  beyond what every vehicle pays; the `+` units' historical trucks (8.93);
+- three-truck organisation and the second/third
   line distinction (53.1x): every counter is a convoy;
 - truck points of a unit destroyed otherwise than by surrender are lost
   with it; barrage results against trucks (12.46);
@@ -491,6 +499,22 @@ infantry whatever its type, one that lists no vehicle; motorcycles drink as
 vehicles, camels as men on foot; piped water (cities, oases, the boxes,
 the railway) costs no CP; a drawn well gives the other side nothing that
 stage and says no more; a truck with no water holds the unit that has it.
+
+Carrying troops, with the `truck_infantry` module on (new games; 6.17,
+8.92, 8.95, 54.2): a foot unit or 0+ gun whose first-line trucks have room
+for every TOE point may be ordered into them (`carry-infantry`), free in
+phase C and for 2 CP in its movement segment (6.3), and out again likewise.
+A light point takes half a TOE point of infantry, a medium one, a heavy two;
+guns by the artillery or anti-aircraft column. A point carrying men or guns
+carries no supplies. In its trucks a unit has CPA 25 if they are all light,
+else 20 (15 a gun), and moves, reacts and breaks down as motorised; it
+drinks and eats as before, and the trucks burn the fuel first-line trucks
+always did. If losses leave too few points it walks, the supplies staying
+with the trucks, and what it spent aboard counts for no more than its own
+CPA, plus 1 CP outside phase C (21.43, 21.45). With no fuel to be had it has
+its own CPA and may not assault until it has some or gets out (49.4). The
+computer gets units in whenever they fit. Without the module, or in a save
+made before it, infantry walks.
 
 Readings taken for trucks (not rulings in cna): a stack's trucks reading the
 same breakdown column roll once together (21.34); light trucks read apart

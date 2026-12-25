@@ -48,6 +48,10 @@ pub enum Order {
     },
     /// Logistics Game, phase C: a convoy joins a unit or another convoy.
     AttachTrucks { convoy: PieceId, piece: PieceId },
+    /// Logistics Game: a foot unit or 0+ gun gets into its first-line
+    /// trucks, or out of them: free in phase C, else 2 CP in its movement
+    /// segment (8.92, 54.2, 6.3).
+    CarryInfantry { piece: PieceId, riding: bool },
     /// Logistics Game, phase C: lay out a supply dump (54.11, R-018).
     BuildDump {
         piece: PieceId,

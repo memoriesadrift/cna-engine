@@ -218,6 +218,9 @@ impl Game {
         {
             view["convoy_suggestion"] = json!(self.state.suggested_convoys(self.data, turn));
         }
+        if own && let Some(side) = self.state.to_act() {
+            view["truck_riders"] = json!(self.state.truck_riders(self.data, side));
+        }
         if own
             && self.state.clock.phase == cna_game::clock::Phase::Organisation
             && let Some(side) = self.state.to_act()

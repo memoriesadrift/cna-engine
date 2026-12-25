@@ -198,6 +198,12 @@ pub struct SegmentCp {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Logistics {
+    /// Units whose first-line trucks are carrying them (8.92).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub riding: std::collections::BTreeSet<PieceId>,
+    /// Those of them with no fuel to be had (49.4).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub dry_riders: std::collections::BTreeSet<PieceId>,
     /// Laid pipeline hexes an enemy has stood on (52.25).
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub pipeline_destroyed: std::collections::BTreeSet<cna_data::map::HexId>,
@@ -310,6 +316,11 @@ pub(crate) fn redact(
     ] {
         if let Some(m) = l.get_mut(key).and_then(|m| m.as_object_mut()) {
             m.retain(|id, _| !enemy_piece(id));
+        }
+    }
+    for key in ["riding", "dry_riders"] {
+        if let Some(a) = l.get_mut(key).and_then(|a| a.as_array_mut()) {
+            a.retain(|id| id.as_str().is_some_and(|id| !enemy_piece(id)));
         }
     }
     if let Some(w) = l.get_mut("water") {
@@ -548,6 +559,7 @@ impl GameState {
             return;
         }
         self.cut_pipelines(data);
+        self.settle_riders(data, events);
         let ids: Vec<PieceId> = self
             .logistics
             .held
@@ -647,7 +659,7 @@ impl GameState {
                     format!("{id} has no water: it may not assault, only defend"),
                 ));
             }
-            if self.stalled(data, &id) {
+            if self.stalled(data, &id) || self.logistics.dry_riders.contains(&id) {
                 return Err(crate::event::Illegal::new(
                     "49.4",
                     format!("{id} has no fuel: it may not assault, only defend"),

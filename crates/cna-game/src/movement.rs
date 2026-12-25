@@ -179,10 +179,11 @@ impl GameState {
     }
 
     /// A foot unit on its motorisation points moves as medium trucks:
-    /// 20 carrying infantry, 15 a gun (R-123).
+    /// 20 carrying infantry, 15 a gun (R-123). In the Logistics Game, one
+    /// in its first-line trucks (8.92).
     fn riding_cpa(&self, piece: &Piece) -> Option<u32> {
         if !self.modules.abstract_supply {
-            return None;
+            return self.truck_cpa(piece);
         }
         crate::organisation::riding(piece).map(|c| {
             if c == cna_rules::supply::Carrying::Gun {

@@ -404,6 +404,11 @@ impl GameState {
             .entry(piece.clone())
             .or_default()
             .trucks = left;
+        // Too few left to carry the unit: it gets out (8.92).
+        if !trial.cargo_fits(data, piece, Stock::default()) {
+            trial.logistics.riding.remove(piece);
+            trial.logistics.dry_riders.remove(piece);
+        }
         // What the trucks left behind cannot carry goes with the others:
         // first each kind in the share of its capacity that leaves, then
         // the odd points wherever they fit.

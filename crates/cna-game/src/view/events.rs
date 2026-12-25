@@ -420,6 +420,7 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         E::DumpBlown { piece, .. } => Reduced(of(piece), &["lost"]),
         E::SupplyTransferred { to, .. } => Own(of(to)),
         E::TrucksMoved { to, .. } => Own(of(to)),
+        E::CarriedInTrucks { piece, .. } => Own(of(piece)),
         E::TrucksRepaired { side, .. }
         | E::CampUnfed { side, .. }
         | E::Evaporated { side, .. } => Own(Some(*side)),

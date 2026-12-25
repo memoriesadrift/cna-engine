@@ -378,6 +378,10 @@ pub struct Modules {
     /// with them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub air_rules_2: bool,
+    /// Infantry and 0+ guns carried in their first-line trucks (8.92,
+    /// 54.2); of no effect without the Logistics Game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub truck_infantry: bool,
     /// The Air Game (§33–47) with abstract logistics: aircraft,
     /// squadrons and air facilities; unfinished, so not in `ALL`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -442,6 +446,7 @@ impl Modules {
         land_rules_2: true,
         air_extras: true,
         air_rules_2: true,
+        truck_infantry: true,
         logistics_game: false,
         // Unfinished: a game opts in (`--air`).
         air_game: false,
@@ -1160,6 +1165,9 @@ impl GameState {
             ) => self.detach_trucks(data, player, piece, *trucks, *cargo),
             (None, Order::AttachTrucks { convoy, piece }) => {
                 self.attach_trucks(data, player, convoy, piece)
+            }
+            (None, Order::CarryInfantry { piece, riding }) => {
+                self.carry_infantry(data, player, piece, *riding)
             }
             (None, Order::BuildDump { piece, dummy }) => {
                 self.build_dump(data, player, piece, *dummy)

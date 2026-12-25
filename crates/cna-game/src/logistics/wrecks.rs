@@ -131,7 +131,7 @@ impl GameState {
         }
         let side = self.pieces[id].side;
         let tanks = self.strip_trucks(data, id, gone);
-        let cargo = self.overflow(data, id);
+        let cargo = self.overflow(data, id, events);
         self.put_wreck(
             at,
             TruckWreck {
@@ -324,7 +324,7 @@ impl GameState {
         }
         let near = self.began_near_the_enemy(data, start, side);
         let mut tanks = self.strip_trucks(data, id, gone);
-        let mut cargo = self.overflow(data, id);
+        let mut cargo = self.overflow(data, id, events);
         // Working trucks of the stack with room take it over (21.43), at
         // the cost of loading it (21.45).
         for other in stack {
@@ -404,7 +404,9 @@ impl GameState {
 
     /// Takes off `id`'s trucks what they can no longer carry, each kind in
     /// proportion, and returns it.
-    fn overflow(&mut self, data: &Data, id: &PieceId) -> Stock {
+    fn overflow(&mut self, data: &Data, id: &PieceId, events: &mut Vec<Event>) -> Stock {
+        // The men walk before any of the load is left behind (21.43).
+        self.drop_short_riders(data, id, events);
         let load = self
             .logistics
             .lots
@@ -850,7 +852,7 @@ impl GameState {
                 ..Stock::default()
             };
             // What the trucks that are left can carry stays aboard.
-            lost.add(self.overflow(data, id));
+            lost.add(self.overflow(data, id, events));
             self.ledger_mut(side).lost.add(lost);
             self.after_trucks_left(id);
         }
@@ -870,7 +872,7 @@ impl GameState {
             fuel: self.strip_trucks(data, id, gone),
             ..Stock::default()
         };
-        lost.add(self.overflow(data, id));
+        lost.add(self.overflow(data, id, events));
         self.ledger_mut(side).lost.add(lost);
         if !lost.is_empty() {
             events.push(Event::SupplyLost {
@@ -931,7 +933,8 @@ impl GameState {
             fuel: self.strip_trucks(data, id, gone),
             ..Stock::default()
         };
-        lost.add(self.overflow(data, id));
+        // Only a convoy is raided, so no one walks.
+        lost.add(self.overflow(data, id, &mut Vec::new()));
         self.ledger_mut(side).lost.add(lost);
         self.after_trucks_left(id);
     }

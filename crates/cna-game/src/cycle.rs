@@ -89,6 +89,7 @@ impl GameState {
         if self.modules.land_gaps
             && crate::organisation::carriable(piece) == Some(cna_rules::supply::Carrying::Gun)
             && crate::organisation::riding(piece).is_none()
+            && !self.carries_men(&piece.id)
         {
             return true;
         }

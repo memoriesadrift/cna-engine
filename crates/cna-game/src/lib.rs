@@ -80,6 +80,9 @@ pub mod state;
 mod supply;
 pub mod surrender;
 mod training;
+mod trucking;
+#[cfg(test)]
+mod trucking_tests;
 pub mod unattached;
 pub mod victory;
 pub mod view;
