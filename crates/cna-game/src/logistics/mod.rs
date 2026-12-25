@@ -841,6 +841,15 @@ impl GameState {
     pub fn supply_held(&self, side: Side) -> Stock {
         let mine = |id: &PieceId| self.pieces.get(id).is_some_and(|p| p.side == side);
         let mut out = Stock::default();
+        // 42.35: flown in and not yet distributed.
+        for (_, _, stock) in self
+            .air
+            .iter()
+            .flat_map(|a| &a.freight_down)
+            .filter(|(s, ..)| *s == side)
+        {
+            out.add(*stock);
+        }
         for (id, h) in &self.logistics.held {
             if mine(id) {
                 out.fuel += h.fuel;

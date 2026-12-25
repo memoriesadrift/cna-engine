@@ -245,7 +245,7 @@ fn random_response(state: &GameState, side: Side, rng: &mut ChaCha8Rng) -> Order
             squadron: a.squadron.clone(),
             from: a.facility.clone(),
             count: 1 + pick(rng, 4) as u32,
-            hex: hexes[pick(rng, hexes.len())].clone(),
+            hex: hexes[pick(rng, hexes.len())].clone(), night: false,
         });
         if state.air_scrambles(data(), side, &scrambles).is_err() {
             scrambles.pop();

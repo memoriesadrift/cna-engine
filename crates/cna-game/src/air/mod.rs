@@ -6,6 +6,8 @@
 //! strategic air war yet (`NOT_SIMULATED.md`).
 
 mod ashore;
+mod airlift;
+mod malta_extras;
 mod tripoli;
 mod combat;
 mod effects;
@@ -370,6 +372,12 @@ pub enum Mission {
     },
     /// Combat air patrol over Malta, either side's (44.0).
     MaltaCap,
+    /// Fly supply points from the dumps at the field to another (42.3),
+    /// in a game with the Logistics Game.
+    Supply {
+        to: String,
+        load: crate::logistics::Stock,
+    },
     /// Axis fighters over a Tripoli or Tunisia box, covering every target
     /// in it (41.85).
     BoxCap {
@@ -481,6 +489,18 @@ pub enum AirOrder {
         sgsu: String,
         #[serde(default)]
         to: Option<Fallback>,
+    },
+    /// One waiting anti-aircraft replacement point of the Commonwealth's
+    /// goes to Malta's guns (44.18).
+    MaltaGuns {
+        item: String,
+    },
+    /// Planes moved between Malta's fields without flying (44.15).
+    MaltaMove {
+        squadron: String,
+        from: String,
+        to: String,
+        count: u32,
     },
     /// An SGSU drives, in the truck convoy phase (35.12).
     MoveSgsu {
@@ -712,6 +732,15 @@ pub enum AirEvent {
         aborted: u32,
     },
     /// A Maltese field's level after construction (44.13).
+    /// Supplies flown in, and what went down with transports lost on the
+    /// way (42.3).
+    Airlifted {
+        side: Side,
+        from: String,
+        to: String,
+        stock: crate::logistics::Stock,
+        lost: crate::logistics::Stock,
+    },
     /// The printed guns of a Tripoli or Tunisia box fired (41.85).
     BoxFlak {
         side: Side,
@@ -840,6 +869,7 @@ impl AirEvent {
             | AirEvent::MaltaRaided { side, .. }
             | AirEvent::MaltaFlak { side, .. }
             | AirEvent::BoxFlak { side, .. }
+            | AirEvent::Airlifted { side, .. }
             | AirEvent::MaltaBuilt { side, .. } => *side,
             AirEvent::Cancelled { .. } => Side::Axis,
         }
@@ -926,6 +956,13 @@ pub struct AirState {
     /// boxes (41.83), by port.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub box_ports: BTreeMap<String, Port>,
+    /// Supplies set down by air this stage, to be distributed in the
+    /// next Organisation Phase (42.35).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub freight_down: Vec<(Side, HexId, crate::logistics::Stock)>,
+    /// The month a replacement point last went to Malta (44.18).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub malta_diverted: Option<(u16, u8)>,
     /// Malta's anti-aircraft points (60.46); they fire from slice 3.
     pub malta_aa: u32,
     /// Each side's choices as attacker, its own secret (45.23, 45.33).
@@ -1162,6 +1199,8 @@ impl GameState {
         }
         air.recover_ports();
         air.flown_in.clear();
+        self.air_distribute_freight();
+        let air = self.air_mut();
         if stage == 1 {
             air.raided.clear();
         }
@@ -1217,6 +1256,13 @@ impl GameState {
             AirOrder::CallSgsu { facility } => self.air_call_sgsu(data, player, facility),
             AirOrder::Fallback { sgsu, to } => self.air_fallback(data, player, sgsu, to.as_ref()),
             AirOrder::MoveSgsu { sgsu, to } => self.air_move_sgsu(data, player, sgsu, to),
+            AirOrder::MaltaGuns { item } => self.air_malta_guns(data, player, item),
+            AirOrder::MaltaMove {
+                squadron,
+                from,
+                to,
+                count,
+            } => self.air_malta_move(player, squadron, from, to, *count),
             AirOrder::Raid {
                 raider,
                 facility,
@@ -1277,7 +1323,9 @@ impl GameState {
                             | AirOrder::FlakReserve { .. }
                             | AirOrder::ArrivalBase { .. }
                             | AirOrder::NominateWithdrawal { .. }
-                            | AirOrder::CallSgsu { .. }),
+                            | AirOrder::CallSgsu { .. }
+                            | AirOrder::MaltaGuns { .. }
+                            | AirOrder::MaltaMove { .. }),
                         ),
                     ) => {
                         return self.air_now(data, player, o);

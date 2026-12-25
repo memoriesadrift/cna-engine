@@ -88,7 +88,7 @@ fn scramble(state: &GameState, count: u32) -> (Side, Scramble) {
             squadron,
             from,
             count,
-            hex: at,
+            hex: at, night: false,
         },
     )
 }

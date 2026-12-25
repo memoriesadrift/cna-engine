@@ -275,7 +275,7 @@ it. What a game with it on does not do:
 | Patrols divided in a hex; only one hex of an air zone of control attacked (40.26) | a patrol of three or more with no enemy in its own hex moves to the first neighbouring hex that has one; an interception takes on every enemy mission bound for that hex |
 | A flight path chosen by its owner (40.27) | the shortest path from base to target, ties by hex id; a flight from off the map is not intercepted |
 | A scramble's path through other enemy fighters (40.33) | not checked |
-| Scrambles against night bombers, and night fighters as such (40.9x, 41.46) | no night scramble. A night patrol, which needs the night mark in its F column, finds the enemy in its own hex on a 1–3 |
+| Night fighters (40.9x, 41.46) | the night mark in the F column is read as the night-fighter mark; with `air_rules_2` those planes may scramble against night bombers (two on the die) and the three types of 40.92 lose four manoeuvre points by day. A night patrol or scramble finds the enemy on a 1–3 |
 | Dive bombers (45.34, 45.36) | treated as other bombers |
 | Planes without ammunition holding fire (45.17) | a mission needs armed planes, and arming is not spent by air combat |
 | Holding anti-aircraft fire, and dividing it among target groups (46.2x) | every gun of the hex fires once, at the largest group |
@@ -285,11 +285,11 @@ it. What a game with it on does not do:
 | Stores and fuel to repair a plane shot down or crash-landed (45.62, R-174) | repair costs nothing |
 | Repairing strafed planes (45.62) | always attempted; a success pays 1 fuel where there is any to draw, else the plane is lost. No stores are kept (R-174) |
 | Choosing which battalions are strafed (40.61) | every plane of a mission strafes the largest infantry battalion in the hex; one roll, losses from it alone |
-| Moving planes between Malta's fields for nothing (44.15) | with `air_extras` on (new games) a level of a Maltese field handles 18 planes of the squadrons using it (44.14); a move is still a transfer mission |
+| Moving planes between Malta's fields for nothing (44.15) | with `air_rules_2` done by order before the stage's missions; with `air_extras` a level of a field handles 18 planes of the squadrons using it (44.14) |
 | Storms along a flight path (37.22) | only the take-off and target hexes are checked |
 | Tripoli and the Tunisia boxes (41.8) | with `air_rules_2` (new games) Commonwealth bombers raid the planes on the ground there (41.84) and, with the Logistics Game, the ports of Tripoli and Bizerta (41.83); the printed guns answer (41.85) and Axis fighters may patrol a box. The port is not raided without the Logistics Game, where nothing reads its level |
 | Rebuilding the Commonwealth's off-map air facilities (36.5) | nothing can damage them yet |
-| AA replacement points sent to Malta (44.18), and AA points placed by facility | Malta keeps its starting points, shared evenly among the fields raided; no raid takes them out |
+| AA points placed by Maltese field (44.18) | with `air_rules_2` a waiting light or heavy AA replacement point may be sent to Malta, one a month, up to 48; the points are still shared evenly among the fields raided, and no raid takes them out |
 | Aircraft from outside the game on a Malta raid (44.25) | the engine adds them to the Axis's first sortie of their type, so a type held back gets none; they fly without pilot ratings |
 | Facilities a scenario lets its owner place (59.2) | the engine places them (a town first, at least 15 hexes from the enemy's starting units where it can); the owner cannot move them |
 | Where the owner stations each plane at set-up | the engine deals them; German long-range bombers go to Sicily, or half to Crete from Game-Turn 35. Each side may rebase squadrons before it passes |
@@ -355,8 +355,14 @@ stands for the SGSU's "repair"; the flak reserve (47.21) is kept in each source;
 convoy weight reconnaissance reports is rounded up to 500 tons (the chart for 42.53 is
 not in the data).
 
-Not built: air transport of supply points (the counterpart of 47.35; an aircraft takes
-no dump or truck load); flak suppression over convoy lanes; the SGSU's own first-line trucks (35.15); damage to the water pipeline.
+With `air_rules_2` supply points are flown between fields (42.3): out of the dumps at the
+field of take-off (not dumps freight has reached that stage, 42.32; the Tripoli boxes and
+Commonwealth bases never run short), up to the tonnage of the planes, into a dump at the
+destination from the next Operations Stage (42.35), a transport lost taking its share. A
+flight that stays at the far end with transfer range (42.32b) is not offered, nor loads from
+trucks. The computer flies none.
+
+Not built: flak suppression over convoy lanes; the SGSU's own first-line trucks (35.15); damage to the water pipeline.
 
 The computer opponent, with both games on, gathers its squadrons at set-up onto the
 airfields nearest its dumps, carries four Game-Turns of its ground crews' needs to

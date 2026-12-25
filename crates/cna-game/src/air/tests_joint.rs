@@ -705,3 +705,117 @@ fn a_raid_on_the_port_of_tripoli_takes_efficiency_levels_41_83() {
     state.air_mut().recover_ports();
     assert_eq!(state.port_level(data(), "tripoli"), full - 1);
 }
+
+/// A transport squadron made to stand at an on-map field, and another
+/// field of its side within reach.
+fn an_airlift(state: &mut GameState) -> (Sortie, String, String) {
+    let at_missions = |s: &mut GameState| {
+        pass_air(s);
+        s.pending = Some(Pending::Air {
+            step: AirStep::Missions,
+            waiting: vec![Side::Axis, Side::Cw],
+        });
+    };
+    at_missions(state);
+    state.weather = crate::state::Weather::Normal;
+    let (squadron, from, planes) = a_squadron(state, Side::Axis, AircraftClass::Bomber);
+    let ju52 = data()
+        .air
+        .types
+        .values()
+        .find(|t| t.id.ends_with("ju-52-3m"))
+        .unwrap();
+    assert_eq!(ju52.hold, 60, "two and a half tons (42.31)");
+    for id in &planes {
+        let a = state.air_mut().aircraft.get_mut(id).unwrap();
+        a.type_id = ju52.id.clone();
+        (a.fuelled, a.armed, a.refitted) = (true, true, true);
+    }
+    let here = state.air_ref().facilities[&from].at.clone();
+    let to = state
+        .air_ref()
+        .facilities
+        .iter()
+        .find(|(id, f)| {
+            f.side == Side::Axis
+                && **id != from
+                && f.at.hex().is_some()
+                && flight::distance(data(), &here, &f.at).is_some_and(|d| d > 0 && d <= 40)
+        })
+        .map(|(id, _)| id.clone())
+        .expect("a second field");
+    let sortie = Sortie {
+        squadron,
+        from: from.clone(),
+        count: (planes.len() as u32).min(9),
+        mission: Mission::Supply {
+            to: to.clone(),
+            load: Stock {
+                fuel: 8,
+                ..Stock::default()
+            },
+        },
+        night: false,
+    };
+    (sortie, from, to)
+}
+
+#[test]
+fn supplies_are_flown_from_one_fields_dumps_to_anothers_42_3() {
+    let mut state = game(5);
+    let (sortie, from, to) = an_airlift(&mut state);
+    stock_only(
+        &mut state,
+        &from,
+        Stock {
+            fuel: 100,
+            ..Stock::default()
+        },
+    );
+    let dest = state.air_ref().facilities[&to].at.clone();
+    let origin = state.air_ref().facilities[&from].at.clone();
+    let before = state.air_stock(data(), Side::Axis, &dest, Supply::Fuel);
+    let flights = state
+        .plan_flights(data(), Side::Axis, std::slice::from_ref(&sortie))
+        .unwrap();
+    let mut events = Vec::new();
+    state.air_supply_flights(data(), &flights, &flights, &mut events);
+    assert_eq!(state.air_stock(data(), Side::Axis, &origin, Supply::Fuel), 92);
+    // 42.35: not usable off the plane.
+    assert_eq!(state.air_stock(data(), Side::Axis, &dest, Supply::Fuel), before);
+    state.check_logistics(data()).unwrap();
+    state.air_distribute_freight();
+    assert_eq!(
+        state.air_stock(data(), Side::Axis, &dest, Supply::Fuel),
+        before + 8
+    );
+    state.check_logistics(data()).unwrap();
+}
+
+#[test]
+fn a_load_past_the_planes_or_the_dumps_is_refused_42_31_42_32() {
+    let mut state = game(5);
+    let (mut sortie, from, _) = an_airlift(&mut state);
+    stock_only(
+        &mut state,
+        &from,
+        Stock {
+            fuel: 10,
+            ..Stock::default()
+        },
+    );
+    let mut over = |fuel: u32, count: u32| {
+        sortie.count = count;
+        let Mission::Supply { load, .. } = &mut sortie.mission else {
+            unreachable!()
+        };
+        load.fuel = fuel;
+        state
+            .plan_flights(data(), Side::Axis, std::slice::from_ref(&sortie))
+            .map(|_| ())
+            .map_err(|e| e.case)
+    };
+    assert_eq!(over(11, 9), Err("42.32"));
+    assert_eq!(over(10_000, 1), Err("42.31"));
+    assert_eq!(over(10, 9), Ok(()));
+}

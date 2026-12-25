@@ -37,6 +37,9 @@ pub struct Scramble {
     pub from: String,
     pub count: u32,
     pub hex: HexId,
+    /// Against a night bombing raid, by night fighters (40.91, 41.46).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub night: bool,
 }
 
 /// A mission turned back before anything is done to it (39.3).
@@ -280,9 +283,25 @@ impl GameState {
             id,
             tac: t.tac_air as i32,
             initiates: t.initiates,
-            maneuver: t.maneuver,
+            maneuver: self.air_maneuver(t, f.night),
             pilot: f.pilots.get(&id).copied().unwrap_or(0),
             bonus: 0,
+        }
+    }
+
+    /// 40.92: three night-fighter types are four points less nimble by
+    /// day.
+    fn air_maneuver(&self, t: &cna_data::air::AircraftType, night: bool) -> u32 {
+        const HEAVY_BY_DAY: [&str; 4] = [
+            "aircraft:cw:blenheim-mk-ivf",
+            "aircraft:de:bf-110",
+            "aircraft:de:bf-110-or1",
+            "aircraft:de:ju-88c",
+        ];
+        if self.modules.air_rules_2 && !night && HEAVY_BY_DAY.contains(&t.id.as_str()) {
+            t.maneuver.saturating_sub(4)
+        } else {
+            t.maneuver
         }
     }
 
@@ -792,7 +811,12 @@ impl GameState {
                 .flyable(&s.squadron, &s.from)
                 .filter(|(id, a)| {
                     let t = &data.air.types[&a.type_id];
-                    !taken.contains(*id) && a.fuelled && a.refitted && a.armed && t.can.scramble
+                    !taken.contains(*id)
+                        && a.fuelled
+                        && a.refitted
+                        && a.armed
+                        && t.can.scramble
+                        && (!s.night || t.can.night_cap)
                 })
                 .map(|(id, _)| *id)
                 .take(s.count as usize)
@@ -806,7 +830,26 @@ impl GameState {
             let distance =
                 super::flight::distance(data, &base.at, &super::Site::Hex(s.hex.clone()))
                     .ok_or_else(|| Illegal::new("40.33", "no flight reaches that hex"))?;
-            let need = data.air.scramble_need(distance);
+            let mut need = data.air.scramble_need(distance);
+            if s.night {
+                if !self.modules.air_rules_2 {
+                    return Err(Illegal::new("40.91", "there is no night scramble in this game"));
+                }
+                let raided = self.air_ref().sky.iter().flat_map(|k| &k.flights).any(|f| {
+                    f.side != side
+                        && f.night
+                        && f.to.as_ref() == Some(&s.hex)
+                        && matches!(f.mission, Mission::Bomb { .. })
+                });
+                if !raided {
+                    return Err(Illegal::new(
+                        "41.46",
+                        format!("no night bombers are bound for {}", s.hex),
+                    ));
+                }
+                // 40.91: two is added to the die.
+                need = need.saturating_sub(2);
+            }
             if need == 0 {
                 return Err(Illegal::new(
                     "40.4",
@@ -863,7 +906,7 @@ impl GameState {
                         offensive: true,
                     },
                     to: Some(s.hex.clone()),
-                    night: false,
+                    night: s.night,
                     scrambled: true,
                     fought: false,
                 },
@@ -967,7 +1010,9 @@ impl GameState {
     pub(super) fn air_mission_hex(&self, mission: &Mission) -> Option<HexId> {
         let field = |id: &str| self.air_ref().facilities.get(id)?.at.hex().cloned();
         match mission {
-            Mission::Transfer { to } | Mission::Transport { to, .. } => field(to),
+            Mission::Transfer { to }
+            | Mission::Transport { to, .. }
+            | Mission::Supply { to, .. } => field(to),
             Mission::ConvoyRecon { .. }
             | Mission::ConvoyCap { .. }
             | Mission::ConvoyBomb { .. }

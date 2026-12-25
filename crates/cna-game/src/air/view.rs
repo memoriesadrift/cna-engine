@@ -130,6 +130,7 @@ pub(crate) fn view(state: &GameState, data: &Data, viewer: Option<Side>, open: b
     json!({
         "joint": joint,
         "later": state.modules.air_rules_2,
+        "malta_guns": if mine(Side::Cw) { state.air_malta_gun_options(data, Side::Cw) } else { Vec::new() },
         "stocks": stocks,
         "at_sea": at_sea,
         "unsupplied": unsupplied,

@@ -4,6 +4,7 @@ use super::tests::{a_sortie, at_missions, data, game, hex};
 use super::tests_ground::{fly, reseeded};
 use super::*;
 use crate::event::Event;
+use cna_data::map::HexId;
 
 /// Fair weather, a Commonwealth field moved to the frontier of Tripolitania
 /// and its bombers made long-ranged, so that the boxes can be reached.
@@ -103,4 +104,153 @@ fn a_port_in_a_box_counts_for_nothing_without_the_logistics_game_41_83() {
         .air_box_port_target(data(), Side::Cw, "tripoli")
         .unwrap_err();
     assert_eq!(err.case, "41.83");
+}
+
+/// An Italian bomber raids a hex by night, and the Commonwealth is asked
+/// what it does about it.
+fn a_night_raid(seed: u64) -> (GameState, HexId) {
+    let mut state = at_missions(seed);
+    state.weather = crate::state::Weather::Normal;
+    state.air_mut().facilities.get_mut("A4829").unwrap().at = Site::Hex(hex("D3613"));
+    let fort = state
+        .air_ref()
+        .aircraft
+        .values()
+        .filter(|a| state.air_ref().squadrons[&a.squadron].side == Side::Cw)
+        .filter(|a| data().air.types[&a.type_id].can.scramble)
+        .find_map(|a| state.air_ref().facilities[&a.facility].at.hex().cloned())
+        .expect("a Commonwealth fighter field");
+    // A night sortie is put in the air by hand, over the Commonwealth field.
+    let id = *state
+        .air_ref()
+        .aircraft
+        .iter()
+        .find(|(_, a)| state.air_ref().squadrons[&a.squadron].side == Side::Axis)
+        .unwrap()
+        .0;
+    let a = state.air_ref().aircraft[&id].clone();
+    state.air_mut().sky = Some(Sky {
+        flights: vec![mission::Flight {
+            side: Side::Axis,
+            squadron: a.squadron,
+            from: a.facility,
+            planes: vec![id],
+            pilots: Default::default(),
+            mission: Mission::Bomb {
+                target: BombTarget::Fortification { hex: fort.clone() },
+            },
+            to: Some(fort.clone()),
+            night: true,
+            scrambled: false,
+            fought: false,
+        }],
+        ..Default::default()
+    });
+    (state, fort)
+}
+
+#[test]
+fn only_night_fighters_scramble_against_night_bombers_40_91_41_46() {
+    let (mut state, fort) = a_night_raid(4);
+    let (id, plane) = state
+        .air_ref()
+        .aircraft
+        .iter()
+        .find(|(_, a)| {
+            state.air_ref().squadrons[&a.squadron].side == Side::Cw
+                && state.air_ref().facilities[&a.facility].at.hex() == Some(&fort)
+                && data().air.types[&a.type_id].can.scramble
+        })
+        .map(|(id, a)| (*id, a.clone()))
+        .expect("a fighter at the field raided");
+    let order = Scramble {
+        squadron: plane.squadron.clone(),
+        from: plane.facility.clone(),
+        count: 1,
+        hex: fort.clone(),
+        night: true,
+    };
+    let check = |state: &GameState| {
+        state
+            .air_scrambles(data(), Side::Cw, std::slice::from_ref(&order))
+            .map(|up| (up[0].0.night, up[0].1))
+            .map_err(|e| e.case)
+    };
+    // By day fighters alone, a night scramble has nothing to fly.
+    let day_fighter = data()
+        .air
+        .types
+        .values()
+        .find(|t| !t.can.night_cap && t.can.scramble)
+        .unwrap()
+        .id
+        .clone();
+    for a in state.air_mut().aircraft.values_mut() {
+        if a.squadron == plane.squadron {
+            a.type_id = day_fighter.clone();
+        }
+    }
+    assert_eq!(check(&state), Err("40.31"));
+    let night_fighter = data()
+        .air
+        .types
+        .values()
+        .find(|t| t.can.night_cap && t.can.scramble && t.class == AircraftClass::Fighter)
+        .unwrap()
+        .id
+        .clone();
+    let a = state.air_mut().aircraft.get_mut(&id).unwrap();
+    a.type_id = night_fighter;
+    (a.fuelled, a.armed, a.refitted) = (true, true, true);
+    // 40.91: two on the die, at the field itself.
+    let day = data().air.scramble_need(0);
+    assert_eq!(check(&state), Ok((true, day.saturating_sub(2))));
+    state.modules.air_rules_2 = false;
+    assert_eq!(check(&state), Err("40.91"));
+}
+
+#[test]
+fn a_heavy_replacement_point_is_four_guns_on_malta_once_a_month_44_18() {
+    let mut state = at_missions(4);
+    let before = state.air_ref().malta_aa;
+    let name = data().production.item("cw", "heavy-aa").unwrap().weapon.clone();
+    state
+        .repaired
+        .entry(Side::Cw)
+        .or_default()
+        .entry(hex("E3613"))
+        .or_default()
+        .insert(name, 3);
+    state.air_malta_guns(data(), Side::Cw, "heavy-aa").unwrap();
+    assert_eq!(state.air_ref().malta_aa, before + 4);
+    let err = state.air_malta_guns(data(), Side::Cw, "heavy-aa").unwrap_err();
+    assert_eq!(err.case, "44.18");
+    state.air_mut().malta_diverted = None;
+    state.air_mut().malta_aa = 45;
+    assert!(state.air_malta_guns(data(), Side::Cw, "heavy-aa").is_err());
+}
+
+#[test]
+fn planes_change_field_on_malta_without_flying_44_15() {
+    let mut state = at_missions(4);
+    let id = *state.air_ref().aircraft.keys().next().unwrap();
+    let squadron = state
+        .air_ref()
+        .squadrons
+        .iter()
+        .find(|(_, s)| s.side == Side::Cw)
+        .unwrap()
+        .0
+        .clone();
+    let a = state.air_mut().aircraft.get_mut(&id).unwrap();
+    (a.squadron, a.facility, a.condition) = (squadron.clone(), "luqa".into(), Condition::Active);
+    state
+        .air_malta_move(Side::Cw, &squadron, "luqa", "takali", 1)
+        .unwrap();
+    assert_eq!(state.air_ref().aircraft[&id].facility, "takali");
+    assert!(
+        state
+            .air_malta_move(Side::Cw, &squadron, "takali", "A4829", 1)
+            .is_err()
+    );
 }

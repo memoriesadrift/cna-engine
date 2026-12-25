@@ -94,6 +94,7 @@ impl GameState {
             && match m {
                 Mission::Transfer { .. } => true,
                 Mission::Transport { .. } => refitted && t.lift > 0,
+                Mission::Supply { .. } => refitted && t.hold > 0,
                 Mission::Cap { .. } => refitted && armed && t.can.cap,
                 Mission::FlakSuppression { .. } => refitted && armed && t.can.strafe,
                 Mission::Bomb { .. } => refitted && armed && t.can.bomb,
@@ -185,7 +186,7 @@ impl GameState {
             Mission::Strafe {
                 target: StrafeTarget::Port { hex },
             } => self.air_ground_target(data, &BombTarget::Port { hex: hex.clone() }),
-            Mission::Transfer { to } | Mission::Transport { to, .. } => self
+            Mission::Transfer { to } | Mission::Transport { to, .. } | Mission::Supply { to, .. } => self
                 .air_ref()
                 .facilities
                 .get(to)
@@ -524,6 +525,7 @@ impl GameState {
         if self.air_joint() {
             self.air_check_loads(data, side, &flights)?;
         }
+        self.air_check_freight(data, side, &flights)?;
         let mut landing: BTreeMap<HexId, usize> = BTreeMap::new();
         for (unit, (to, planes)) in &carried {
             let p = &self.pieces[*unit];
@@ -630,6 +632,7 @@ impl GameState {
             let flights = self.air_box_defence(data, flights, night, events);
             let flights = self.air_flak(data, flights, night, events);
             self.air_transport(&flights, events);
+            self.air_supply_flights(data, &flights, &sky.flights, events);
             self.air_reconnaissance(data, &flights, events);
             self.air_attacks(data, &flights, &airborne, events);
             self.air_return(data, &flights, events);

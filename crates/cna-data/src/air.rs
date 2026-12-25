@@ -65,6 +65,8 @@ pub struct AircraftType {
     /// What the plane lifts, in quarters of a TOE point (the chart's
     /// Transport column, 42.31).
     pub lift: u32,
+    /// What it lifts instead in supplies, in 24ths of a ton (42.31).
+    pub hold: u32,
     /// The same aircraft in another configuration (34.12).
     pub alternative_of: Option<String>,
 }
@@ -98,6 +100,21 @@ fn lift(mark: &str) -> u32 {
         "1/2" | "½" => 2,
         n => 4 * n.parse().unwrap_or(0),
     }
+}
+
+/// The tonnage of a Transport entry, after its TOE points, in 24ths.
+fn hold(mark: &str) -> u32 {
+    let Some((_, tons)) = mark.split_once(" or ") else {
+        return 0;
+    };
+    let tons = tons.trim_end_matches("tons").trim();
+    let whole: u32 = leading_number(tons);
+    let half = if tons.ends_with('\u{bd}') || tons.ends_with("1/2") {
+        12
+    } else {
+        0
+    };
+    if tons == "1/2" { 12 } else { whole * 24 + half }
 }
 
 fn aircraft(row: &Value) -> Result<AircraftType> {
@@ -142,6 +159,7 @@ fn aircraft(row: &Value) -> Result<AircraftType> {
         torpedo,
         fuel: leading_number(&text(&row["fuel"])),
         can,
+        hold: mark("Transport").map_or(0, hold),
         lift: mark("Transport").map_or(0, lift),
         alternative_of: row["alternative_of"].as_str().map(str::to_owned),
     })
