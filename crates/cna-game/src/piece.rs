@@ -171,6 +171,8 @@ impl Location {
 #[serde(rename_all = "kebab-case")]
 pub enum Port {
     Alexandria,
+    /// Malta (30.18).
+    Valletta,
 }
 
 /// The two reserve states (18.1x): I may shift a hex and be released at

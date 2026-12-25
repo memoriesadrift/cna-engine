@@ -20,8 +20,14 @@ const DROP_EVERY: u32 = 12;
 impl GameState {
     /// 42.41: the sheet's notes say which units may be dropped.
     pub fn air_airborne(&self, data: &Data, piece: &Piece) -> bool {
-        self.modules.air_rules_2
-            && matches!(piece.kind, PieceKind::Combat | PieceKind::Hq)
+        if !self.modules.air_rules_2 {
+            return false;
+        }
+        // 27.83: the SAS may be dropped too.
+        if self.modules.land_rules_2 && piece.id.as_str() == crate::land2::SAS {
+            return true;
+        }
+        matches!(piece.kind, PieceKind::Combat | PieceKind::Hq)
             && piece.id.unit().is_some_and(|u| {
                 data.oa.unit(&u).is_some()
                     && data
@@ -166,6 +172,7 @@ impl GameState {
             p.location = Location::Hex(hex.clone());
             p.cp_spent += Cp::whole(DROP_CP);
             self.air_mut().dropped.insert(unit.clone(), now);
+            self.note_sas_drop(unit);
             events.push(Event::Air(AirEvent::Carried {
                 side: f.side,
                 unit: unit.clone(),

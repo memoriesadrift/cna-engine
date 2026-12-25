@@ -1014,6 +1014,11 @@ impl GameState {
         if self.clock.phase == crate::clock::Phase::CwFleet {
             return Some(Side::Cw);
         }
+        // 32.36: with nothing to place, the arrival phase waits for none
+        // but the Commonwealth's supply unit.
+        if self.clock.phase == crate::clock::Phase::Arrival && self.modules.land_rules_2 {
+            return Some(Side::Cw);
+        }
         if self.clock.phase == crate::clock::Phase::Organisation {
             return self
                 .player_a

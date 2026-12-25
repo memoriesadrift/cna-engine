@@ -818,6 +818,9 @@ mod tests {
     fn phase_h_is_skipped_without_a_motorised_supply_unit() {
         let data = graziani();
         let (mut state, _, _, _) = supply_and_escort(&data, 0);
+        // With `land_rules_2` the phase also opens for a supply unit
+        // that could go by coastal shipping (32.35).
+        state.modules.land_rules_2 = false;
         to_truck_convoy(&data, &mut state);
         assert_ne!(state.clock.phase, Phase::TruckConvoy);
     }

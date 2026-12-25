@@ -137,11 +137,17 @@ impl GameState {
 
     /// Water a unit on foot needs this stage.
     pub(crate) fn foot_water(&self, data: &Data, piece: &Piece) -> u32 {
+        if self.commando_supplied(&piece.id) {
+            return 0;
+        }
         u32::from(self.on_foot(data, piece)) * self.thirst_factor()
     }
 
     /// Water the piece's vehicles and trucks need in a stage they move.
     pub(crate) fn wheel_water(&self, data: &Data, piece: &Piece) -> u32 {
+        if self.commando_supplied(&piece.id) {
+            return 0;
+        }
         (self.vehicle_points(data, piece) + self.truck_points(&piece.id).total())
             * self.thirst_factor()
     }

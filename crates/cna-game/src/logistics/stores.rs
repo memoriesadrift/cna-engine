@@ -193,6 +193,10 @@ impl GameState {
 
     /// The stores `piece` needs for a turn on full and on half rations.
     pub(crate) fn rations_of(&self, data: &Data, piece: &Piece) -> (u32, u32) {
+        // 27.74, 27.84: a commando just landed has its stores with it.
+        if self.commando_supplied(&piece.id) {
+            return (0, 0);
+        }
         if !Self::holds_supply(piece) || piece.toe == 0 {
             return (0, 0);
         }

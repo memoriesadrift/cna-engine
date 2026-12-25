@@ -376,7 +376,7 @@ impl GameState {
             at: Location::Hex(hex.clone()),
         }];
         self.pending = self.next_arrivals(data);
-        if self.pending.is_none() {
+        if self.pending.is_none() && !self.supply_sealift_waits(data) {
             self.clock = self.clock.next();
             self.advance(data, &mut events);
         }

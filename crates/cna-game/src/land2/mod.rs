@@ -5,6 +5,8 @@
 
 mod assault_rules;
 mod commandos;
+mod valletta;
+pub(crate) use commandos::SAS;
 mod escapees;
 mod sealift;
 
@@ -43,6 +45,10 @@ pub enum LandOrder {
     /// 15.17: whether the sender's guns and others with parenthesised
     /// ratings take a share of its close-assault losses, from now on.
     GunsAbsorb { on: bool },
+    /// 30.18: a ship passes between Alexandria and Valletta.
+    Valletta { ship: PieceId },
+    /// 27.76, 27.89: a commando in Alexandria takes back lost points.
+    ReplaceCommando { piece: PieceId, points: u32 },
     /// 16.51: what to add to each TOE strength told to a patrol, a
     /// standing choice from -2 to 2.
     PatrolReport { bias: i8 },
@@ -86,6 +92,19 @@ pub enum LandEvent {
         side: Side,
         on: bool,
     },
+    CommandoRetraining {
+        piece: PieceId,
+        points: u32,
+        stages: u32,
+    },
+    CommandoRetrained {
+        piece: PieceId,
+        points: u32,
+    },
+    ShipPassage {
+        ship: PieceId,
+        to_valletta: bool,
+    },
     PatrolReportSet {
         side: Side,
         bias: i8,
@@ -105,6 +124,9 @@ impl LandEvent {
             LandEvent::AirfieldLosses { side, .. }
             | LandEvent::GunsAbsorbSet { side, .. }
             | LandEvent::PatrolReportSet { side, .. } => Some(*side),
+            LandEvent::CommandoRetraining { .. } | LandEvent::CommandoRetrained { .. } => {
+                Some(Side::Cw)
+            }
             _ => None,
         }
     }
@@ -113,6 +135,13 @@ impl LandEvent {
 /// What these cases remember between orders.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Land2State {
+    /// The ships between Alexandria and Valletta, and the OpStage they
+    /// left (30.18).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub passage: BTreeMap<PieceId, GameTime>,
+    /// Commandos training replacements: points and OpStages to go.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub retraining: BTreeMap<PieceId, (u32, u32)>,
     /// What each side adds to the strengths it tells a patrol (16.51).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub report_bias: BTreeMap<Side, i8>,
@@ -209,6 +238,10 @@ impl GameState {
                     bias: *bias,
                 })])
             }
+            LandOrder::ReplaceCommando { piece, points } => {
+                self.replace_commando(data, player, piece, *points)
+            }
+            LandOrder::Valletta { ship } => self.valletta(data, player, ship),
             LandOrder::GunsAbsorb { on } => {
                 if *on {
                     self.land2.guns_absorb.insert(player);
@@ -276,6 +309,8 @@ impl GameState {
             "sea_moves": sea_moves,
             "supply_ships": supply_ships,
             "guns_absorb": self.land2.guns_absorb.contains(&side),
+            "valletta": self.valletta_options(data, side),
+            "replacements": self.commando_replacement_options(data, side),
             "report_bias": self.land2.report_bias.get(&side).copied().unwrap_or(0),
         }))
     }
@@ -299,6 +334,12 @@ pub(crate) fn port_hexes(data: &Data, port: &str) -> Vec<HexId> {
 }
 
 #[cfg(test)]
+mod commando_tests;
+#[cfg(test)]
 mod san_giorgio_tests;
 #[cfg(test)]
+mod sealift_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod valletta_tests;

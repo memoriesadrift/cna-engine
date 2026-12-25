@@ -1,5 +1,7 @@
-//! Troops by sea (30.5) and supply units by sea (32.35, 32.36), both made
-//! in the truck convoy phase.
+//! Troops by sea (30.5) and Axis supply units by coastal shipping (32.35),
+//! made in the truck convoy phase; the Commonwealth's supply unit by sea,
+//! made as the naval convoys arrive (32.36). Either phase waits when such
+//! an order is open.
 
 use super::{LandEvent, port_hexes};
 use crate::clock::Phase;
@@ -143,6 +145,36 @@ impl GameState {
                 "the Commonwealth moves troops by sea in its truck convoy phase".to_owned(),
             ));
         }
+        let (landing, sp) = self.transfer(data, pieces, from, to)?;
+        for id in pieces {
+            self.pieces.get_mut(id).expect("checked").location = Location::Hex(landing.clone());
+        }
+        let now = self.now();
+        self.land2.port_used.insert(from.to_owned(), now);
+        self.land2.port_used.insert(to.to_owned(), now);
+        self.land2.troops_landed.insert(to.to_owned(), (now, sp));
+        let mut events = vec![Event::Land(LandEvent::TroopsShipped {
+            pieces: pieces.to_vec(),
+            from: from.to_owned(),
+            to: to.to_owned(),
+        })];
+        for id in pieces {
+            // 30.55: landing costs the unit its whole allowance.
+            let cpa = self.cpa(&self.pieces[id]).unwrap_or(0);
+            self.charge(id, Cp::whole(cpa), false, &mut events);
+        }
+        Ok(events)
+    }
+
+    /// Whether these units may make that transfer: the hex they would
+    /// land in and their stacking points. Nothing is left changed.
+    fn transfer(
+        &mut self,
+        data: &Data,
+        pieces: &[PieceId],
+        from: &str,
+        to: &str,
+    ) -> Result<(HexId, u32), Illegal> {
         self.check_lane(data, from, to)?;
         let distinct: std::collections::BTreeSet<&PieceId> = pieces.iter().collect();
         if pieces.is_empty()
@@ -185,27 +217,46 @@ impl GameState {
         } else {
             self.over_ceiling_at(data, &landing)
         };
-        if let Some(e) = refusal {
-            for (id, at) in kept {
-                self.pieces.get_mut(&id).expect("checked").location = at;
-            }
-            return Err(e);
+        for (id, at) in kept {
+            self.pieces.get_mut(&id).expect("checked").location = at;
         }
-        let now = self.now();
-        self.land2.port_used.insert(from.to_owned(), now);
-        self.land2.port_used.insert(to.to_owned(), now);
-        self.land2.troops_landed.insert(to.to_owned(), (now, sp));
-        let mut events = vec![Event::Land(LandEvent::TroopsShipped {
-            pieces: pieces.to_vec(),
-            from: from.to_owned(),
-            to: to.to_owned(),
-        })];
-        for id in pieces {
-            // 30.55: landing costs the unit its whole allowance.
-            let cpa = self.cpa(&self.pieces[id]).unwrap_or(0);
-            self.charge(id, Cp::whole(cpa), false, &mut events);
+        match refusal {
+            Some(e) => Err(e),
+            None => Ok((landing, sp)),
         }
-        Ok(events)
+    }
+
+    /// Whether the truck convoy phase has a shipment to wait for: a unit
+    /// that could in fact sail, or an Axis supply unit (30.52, 32.35).
+    pub(crate) fn sealift_waits(&mut self, data: &Data) -> bool {
+        let Some(side) = self.phasing() else {
+            return false;
+        };
+        if side == Side::Axis {
+            return !self.supply_ship_options(data, side).is_empty();
+        }
+        self.sea_move_options(data, side).into_iter().any(|o| {
+            o.pieces.iter().any(|p| {
+                o.to.iter().any(|to| {
+                    self.transfer(data, std::slice::from_ref(p), &o.from, to)
+                        .is_ok()
+                })
+            })
+        })
+    }
+
+    /// Whether the arrival of convoys has the Commonwealth's supply unit
+    /// to wait for (32.36).
+    pub(crate) fn supply_sealift_waits(&self, data: &Data) -> bool {
+        !self.supply_ship_options(data, Side::Cw).is_empty()
+    }
+
+    /// Whether `player` ships its supply units now.
+    fn supply_phase_of(&self, player: Side) -> bool {
+        match player {
+            Side::Cw => self.clock.phase == Phase::Arrival && self.pending.is_none(),
+            Side::Axis => self.convoy_phase_of(player),
+        }
     }
 
     /// Why a supply unit of `player` may not be shipped from the port it
@@ -219,8 +270,10 @@ impl GameState {
     ) -> Result<String, Illegal> {
         let case = if player == Side::Cw { "32.36" } else { "32.35" };
         let bad = |why: &str| Illegal::new(case, why.to_owned());
-        if !self.modules.abstract_supply || !self.convoy_phase_of(player) {
-            return Err(bad("supply units are shipped in one's truck convoy phase"));
+        if !self.modules.abstract_supply || !self.supply_phase_of(player) {
+            return Err(bad(
+                "the Commonwealth ships as convoys arrive, the Axis in its truck convoy phase",
+            ));
         }
         let unmoved = self.pieces.get(piece).is_some_and(|p| {
             p.side == player
@@ -320,12 +373,18 @@ impl GameState {
                 .map_or(0, |(_, n)| n);
             self.land2.axis_shipped = Some((now, sent + 1));
         }
-        Ok(vec![Event::Land(LandEvent::SupplyUnitShipped {
+        let mut events = vec![Event::Land(LandEvent::SupplyUnitShipped {
             side: player,
             piece: piece.clone(),
             from,
             to: to.to_owned(),
-        })])
+        })];
+        // One a stage: the phase that waited for it goes on.
+        if player == Side::Cw {
+            self.clock = self.clock.next();
+            self.advance(data, &mut events);
+        }
+        Ok(events)
     }
 
     /// The troops `player` may move by sea now: for each port, who stands
@@ -362,7 +421,7 @@ impl GameState {
 
     /// The supply units `player` may ship now, each with its ports.
     pub fn supply_ship_options(&self, data: &Data, player: Side) -> Vec<SupplyShipOptions> {
-        if !self.modules.land_rules_2 || self.pending.is_some() || !self.convoy_phase_of(player) {
+        if !self.modules.land_rules_2 || self.pending.is_some() || !self.supply_phase_of(player) {
             return Vec::new();
         }
         self.pieces

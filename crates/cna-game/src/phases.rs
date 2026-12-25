@@ -72,6 +72,8 @@ impl GameState {
             | Phase::Rail
             | Phase::Repair
             | Phase::Patrol => {}
+            // 32.36: the Commonwealth ships no supply unit.
+            Phase::Arrival if self.modules.land_rules_2 && self.pending.is_none() => {}
             Phase::CwFleet => {
                 let mut events = Vec::new();
                 self.close_fleet_phase(data, &mut events);
@@ -165,6 +167,7 @@ impl GameState {
                     self.train(data, events);
                     self.train_replacements(events);
                     self.return_escapees(data, events);
+                    self.retrain_commandos(data, events);
                     self.water_new_stage(data, events);
                     self.start_stage();
                     self.feed_prisoners(data, events);
@@ -212,6 +215,10 @@ impl GameState {
                     if self.await_arrivals(data, events) {
                         return;
                     }
+                    if self.supply_sealift_waits(data) {
+                        events.push(Event::PhaseStarted { clock });
+                        return;
+                    }
                 }
                 // Phase C opens for supply under the module, and for
                 // repaired points waiting to be absorbed (20.41).
@@ -240,6 +247,7 @@ impl GameState {
                             || self.prisoners_to_handle()
                             || self.replacements_to_move()
                             || self.squadrons_to_move()
+                            || self.sealift_waits(data)
                     } =>
                 {
                     events.push(Event::PhaseStarted { clock });

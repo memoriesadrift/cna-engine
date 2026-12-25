@@ -305,7 +305,8 @@ impl GameState {
             return false;
         };
         match self.pieces.get(ship).map(|p| &p.location) {
-            Some(Location::Port(_)) => {
+            // 30.18: from Valletta a ship goes only to Alexandria.
+            Some(Location::Port(Port::Alexandria)) if !self.on_passage(ship) => {
                 r.owed == 0 && ship_row(data, ship).is_some_and(|row| !below_half(row, r.damage))
             }
             Some(Location::Hex(_)) => !r.fired && r.at_sea < MAX_AT_SEA,
@@ -325,7 +326,7 @@ impl GameState {
             return false;
         }
         let ids: Vec<PieceId> = self.fleet.keys().cloned().collect();
-        ids.iter().any(|id| self.free_to_sail(data, id))
+        ids.iter().any(|id| self.free_to_sail(data, id)) || self.valletta_waits()
     }
 
     /// Whether the scenario still bars every warship from sailing
@@ -462,7 +463,7 @@ impl GameState {
     /// gun point back at six in a row (30.37).
     fn repair_ships(&mut self, events: &mut Vec<Event>, data: &Data) {
         for (id, r) in self.fleet.iter_mut() {
-            if r.damage == 0 || self.pieces[id].location != Location::Port(Port::Alexandria) {
+            if r.damage == 0 || !matches!(self.pieces[id].location, Location::Port(_)) {
                 r.repairing = 0;
                 continue;
             }

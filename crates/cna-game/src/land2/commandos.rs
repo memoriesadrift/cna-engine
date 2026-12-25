@@ -25,6 +25,10 @@ const CP_PER_FIFTY: u32 = 5;
 const LAYFORCE_WAIT: u32 = 3;
 /// OpStages of supply after a landing, its own included (27.74, 27.84).
 const SUPPLIED_STAGES: u32 = 3;
+/// Infantry Replacement Points for one lost TOE point, and the OpStages
+/// they train with the unit (27.76, 27.89).
+const RECRUITS_PER_POINT: u32 = 3;
+const RETRAINING_STAGES: u32 = 12;
 /// CP an airfield raid costs (27.87).
 const AIRFIELD_CP: u32 = 3;
 /// OpStages from one airfield raid to the next (27.87).
@@ -63,6 +67,121 @@ impl GameState {
     /// raids it (27.82).
     pub(crate) fn only_raids(&self, p: &crate::piece::Piece) -> bool {
         self.modules.land_rules_2 && p.id.as_str() == SAS
+    }
+
+    /// 27.84: the SAS dropped from the air is in supply as if landed.
+    pub(crate) fn note_sas_drop(&mut self, unit: &PieceId) {
+        if self.modules.land_rules_2 && unit.as_str() == SAS {
+            let through = after(self.now(), SUPPLIED_STAGES - 1);
+            self.land2.supplied_through.insert(unit.clone(), through);
+        }
+    }
+
+    /// 27.76, 27.89: a commando in Alexandria takes back lost points,
+    /// three waiting infantry Replacement Points for each.
+    pub(crate) fn replace_commando(
+        &mut self,
+        data: &Data,
+        player: Side,
+        piece: &PieceId,
+        points: u32,
+    ) -> Result<Vec<Event>, Illegal> {
+        let case = if piece.as_str() == SAS {
+            "27.89"
+        } else {
+            "27.76"
+        };
+        let bad = |why: &str| Illegal::new(case, why.to_owned());
+        if player != Side::Cw || !is_commando(piece) || !self.modules.production {
+            return Err(bad("only Layforce and the SAS take these replacements"));
+        }
+        if self.clock.phase != Phase::Organisation {
+            return Err(bad("replacements are taken in the organisation phase"));
+        }
+        let hex = self
+            .pieces
+            .get(piece)
+            .filter(|p| p.toe > 0)
+            .and_then(|p| p.hex())
+            .filter(|h| port_hexes(data, "alexandria").contains(h))
+            .cloned()
+            .ok_or_else(|| bad("the unit must be in Alexandria, and not wiped out"))?;
+        if self.land2.retraining.contains_key(piece) {
+            return Err(bad("it is already training replacements"));
+        }
+        let p = &self.pieces[piece];
+        let lost = self.toe_ceiling(data, p).saturating_sub(p.toe);
+        if points == 0 || points > lost {
+            return Err(bad("it has not lost so many points"));
+        }
+        let needed = points.saturating_mul(RECRUITS_PER_POINT);
+        let waiting = self
+            .repaired
+            .get_mut(&player)
+            .and_then(|hexes| hexes.get_mut(&hex))
+            .and_then(|names| names.get_mut("Commonwealth infantry"))
+            .filter(|n| **n >= needed)
+            .ok_or_else(|| {
+                bad("three trained infantry Replacement Points wait there for each point")
+            })?;
+        *waiting -= needed;
+        self.land2
+            .retraining
+            .insert(piece.clone(), (points, RETRAINING_STAGES));
+        Ok(vec![Event::Land(LandEvent::CommandoRetraining {
+            piece: piece.clone(),
+            points,
+            stages: RETRAINING_STAGES,
+        })])
+    }
+
+    /// The commandos that may take replacements now, each with the most
+    /// points they may take.
+    pub(crate) fn commando_replacement_options(
+        &self,
+        data: &Data,
+        player: Side,
+    ) -> Vec<(PieceId, u32)> {
+        if !self.modules.land_rules_2 {
+            return Vec::new();
+        }
+        [LAYFORCE, SAS]
+            .into_iter()
+            .map(|id| PieceId::from(id.to_owned()))
+            .filter_map(|id| {
+                let lost = self.toe_ceiling(data, self.pieces.get(&id)?);
+                let lost = lost.saturating_sub(self.pieces[&id].toe);
+                (1..=lost)
+                    .rev()
+                    .find(|n| self.clone().replace_commando(data, player, &id, *n).is_ok())
+                    .map(|n| (id, n))
+            })
+            .collect()
+    }
+
+    /// As each OpStage opens: a stage of the commandos' training, for
+    /// those still in Alexandria.
+    pub(crate) fn retrain_commandos(&mut self, data: &Data, events: &mut Vec<Event>) {
+        if !self.modules.land_rules_2 {
+            return;
+        }
+        let alexandria = port_hexes(data, "alexandria");
+        for (piece, (points, left)) in self.land2.retraining.clone() {
+            let Some(p) = self.pieces.get(&piece).filter(|p| p.toe > 0) else {
+                self.land2.retraining.remove(&piece);
+                continue;
+            };
+            if !p.hex().is_some_and(|h| alexandria.contains(h)) {
+                continue;
+            }
+            if left > 1 {
+                self.land2.retraining.insert(piece, (points, left - 1));
+                continue;
+            }
+            self.land2.retraining.remove(&piece);
+            self.pieces.get_mut(&piece).expect("there").toe += points;
+            events.push(Event::Land(LandEvent::CommandoRetrained { piece, points }));
+        }
     }
 
     pub(crate) fn note_commandos(&mut self, data: &Data) {
@@ -129,7 +248,7 @@ impl GameState {
         let in_port = matches!(
             self.pieces.get(ship),
             Some(s) if s.kind == PieceKind::Ship && s.side == Side::Cw
-                && matches!(s.location, Location::Port(_))
+                && s.location == Location::Port(crate::piece::Port::Alexandria)
         );
         if !in_port || self.before_first_sail(data) || !self.free_to_sail(data, ship) {
             return Err(bad("27.83", "that ship is not in port and free to sail"));

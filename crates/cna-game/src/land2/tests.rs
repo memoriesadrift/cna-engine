@@ -256,7 +256,7 @@ fn troops_who_have_moved_and_the_axis_may_not_go_by_sea_30_51_30_55() {
 #[test]
 fn one_commonwealth_supply_unit_a_stage_goes_by_sea_32_36() {
     let data = data();
-    let mut s = at(&data, Phase::TruckConvoy);
+    let mut s = at(&data, Phase::Arrival);
     garrison(&data, &mut s, "tobruk");
     let unit = s
         .pieces
