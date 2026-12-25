@@ -600,6 +600,8 @@ impl GameState {
             return Vec::new();
         }
         let none = Default::default();
+        // Hexes the enemy closes, asked of once each.
+        let mut barred: BTreeMap<HexId, bool> = BTreeMap::new();
         let mut out = Vec::new();
         for s in self.squadrons.iter().filter(|s| s.side == side && !s.moved) {
             if s.returns.is_some() {
@@ -615,8 +617,9 @@ impl GameState {
             };
             let mut best: BTreeMap<HexId, (Cp, Vec<HexId>)> = BTreeMap::new();
             best.insert(from.clone(), (Cp::ZERO, Vec::new()));
-            let mut open = vec![from.clone()];
-            while let Some(at) = open.pop() {
+            // Cheapest first, so that no hex is gone through twice.
+            let mut open = BTreeSet::from([(Cp::ZERO, from.clone())]);
+            while let Some((_, at)) = open.pop_first() {
                 let (spent, path) = best[&at].clone();
                 for next in data.map.neighbours(&at) {
                     let Some(c) = self.trace_step(data, Mobility::Vehicle, &none, &at, &next)
@@ -627,17 +630,23 @@ impl GameState {
                     total += c;
                     if total > Cp::whole(cpa)
                         || best.get(&next).is_some_and(|(b, _)| *b <= total)
-                        || self.zoc_at(data, &next, side) != crate::zoc::Zoc::Clear
-                        || self.pieces.values().any(|q| {
-                            q.side != side && q.kind.holds_ground() && q.hex() == Some(&next)
+                        || *barred.entry(next.clone()).or_insert_with(|| {
+                            self.zoc_at(data, &next, side) != crate::zoc::Zoc::Clear
+                                || self.pieces.values().any(|q| {
+                                    q.side != side
+                                        && q.kind.holds_ground()
+                                        && q.hex() == Some(&next)
+                                })
                         })
                     {
                         continue;
                     }
                     let mut way = path.clone();
                     way.push(next.clone());
-                    best.insert(next.clone(), (total, way));
-                    open.push(next);
+                    if let Some((was, _)) = best.insert(next.clone(), (total, way)) {
+                        open.remove(&(was, next.clone()));
+                    }
+                    open.insert((total, next));
                 }
             }
             best.remove(from);
