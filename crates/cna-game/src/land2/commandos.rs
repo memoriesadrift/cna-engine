@@ -52,7 +52,7 @@ pub struct AirfieldRaid {
     pub facility: String,
 }
 
-fn is_commando(id: &PieceId) -> bool {
+pub(crate) fn is_commando(id: &PieceId) -> bool {
     matches!(id.as_str(), LAYFORCE | SAS)
 }
 
@@ -408,6 +408,9 @@ impl GameState {
         self.pieces.get_mut(piece).expect("found").location = Location::Hex(home);
         self.pieces.get_mut(ship).expect("found").location =
             Location::Port(crate::piece::Port::Alexandria);
+        if let Some(record) = self.fleet.get_mut(ship) {
+            record.comes_in();
+        }
         let mut events = vec![Event::Land(LandEvent::CommandoEmbarked {
             piece: piece.clone(),
             ship: ship.clone(),

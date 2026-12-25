@@ -158,3 +158,21 @@ fn coastal_shipping_carries_two_axis_supply_units_a_stage_32_35() {
         "32.35"
     );
 }
+
+#[test]
+fn a_supply_unit_sails_once_a_stage_32_35() {
+    let data = data();
+    let mut s = empty_ports(&data, Modules::ALL, Phase::TruckConvoy, Side::Axis);
+    let id = "supply:it:91";
+    let kind = PieceKind::SupplyUnit;
+    put(&data, &mut s, kind, Side::Axis, "benghazi", id);
+    let order = |to: &str| {
+        Order::Land(LandOrder::ShipSupplyUnit {
+            piece: pid(id),
+            to: to.into(),
+        })
+    };
+    s.apply(&data, Side::Axis, order("tripoli")).unwrap();
+    let e = s.apply(&data, Side::Axis, order("benghazi")).unwrap_err();
+    assert_eq!(e.case, "32.35");
+}

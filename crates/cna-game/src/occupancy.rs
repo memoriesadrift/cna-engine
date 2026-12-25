@@ -202,8 +202,7 @@ impl GameState {
         side: Side,
         find: impl FnOnce() -> BTreeSet<HexId>,
     ) -> Arc<BTreeSet<HexId>> {
-        let none = BTreeSet::new();
-        let cut = self.air.as_ref().map_or(&none, |a| &a.rail_cut);
+        let cut = self.rail_cuts();
         let flags = (self.modules.roads_built, self.modules.rail_ends);
         if let Some(((was, laid, roads, ends), hexes)) = self
             .hex_index
@@ -211,7 +210,7 @@ impl GameState {
             .lock()
             .expect("unpoisoned")
             .get(&(whole, side))
-            && was == cut
+            && was == cut.as_ref()
             && *laid == self.works.railway
             && (*roads, *ends) == flags
         {
@@ -221,7 +220,12 @@ impl GameState {
         self.hex_index.rails.lock().expect("unpoisoned").insert(
             (whole, side),
             (
-                (cut.clone(), self.works.railway.clone(), flags.0, flags.1),
+                (
+                    cut.into_owned(),
+                    self.works.railway.clone(),
+                    flags.0,
+                    flags.1,
+                ),
                 hexes.clone(),
             ),
         );

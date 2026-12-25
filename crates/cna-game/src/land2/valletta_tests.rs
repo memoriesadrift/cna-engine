@@ -56,3 +56,29 @@ fn a_ship_passes_to_valletta_in_a_stage_and_returns_only_to_alexandria_30_18() {
     let full = s.apply(&data, Side::Cw, order).unwrap_err();
     assert_eq!(full.case, "30.18");
 }
+
+#[test]
+fn a_passage_starts_a_ship_s_repairs_again_30_37() {
+    let data = Data::load("grazianis-offensive").unwrap();
+    let mut s = GameState::with_modules(&data, 7, Modules::ALL).unwrap();
+    auto_place(&data, &mut s);
+    s.pending = None;
+    s.player_a = Some(Side::Cw);
+    s.clock.game_turn = 10;
+    s.clock.half = None;
+    s.clock.phase = Phase::CwFleet;
+    let ship = crate::fleet::ship_id("valiant");
+    let mut p = s.pieces.values().next().unwrap().clone();
+    p.id = ship.clone();
+    p.side = Side::Cw;
+    p.kind = PieceKind::Ship;
+    p.location = Location::Port(Port::Alexandria);
+    s.pieces.insert(ship.clone(), p);
+    s.fleet.insert(ship.clone(), Default::default());
+    let r = s.fleet.get_mut(&ship).unwrap();
+    (r.damage, r.repairing) = (1, 5);
+    s.valletta(&data, Side::Cw, &ship).unwrap();
+    s.close_fleet_phase(&data, &mut Vec::new());
+    let r = &s.fleet[&ship];
+    assert_eq!((r.damage, r.repairing), (1, 0));
+}

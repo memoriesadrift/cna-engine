@@ -172,6 +172,9 @@ fn layforce_re_embarks_onto_the_ship_that_landed_it_27_77() {
         s.embark_options(&data, Side::Cw),
         [(lay.clone(), ajax.clone())]
     );
+    // 30.25: a ship that has bombarded owes its two stages in port.
+    let record = s.fleet.get_mut(&ajax).unwrap();
+    (record.at_sea, record.fired) = (1, true);
     go(
         &mut s,
         &data,
@@ -183,6 +186,8 @@ fn layforce_re_embarks_onto_the_ship_that_landed_it_27_77() {
     )
     .unwrap();
     assert_eq!(s.pieces[&ajax].location, Location::Port(Port::Alexandria));
+    let record = &s.fleet[&ajax];
+    assert_eq!((record.owed, record.at_sea, record.fired), (2, 0, false));
     assert!(port_hexes(&data, "alexandria").contains(s.pieces[&lay].hex().unwrap()));
 }
 
@@ -359,4 +364,27 @@ fn the_sas_destroys_a_share_of_each_type_once_a_month_27_86_27_87() {
     assert_eq!(held, Side::Axis, "the SAS takes no field");
     let again = go(&mut s, &data, Side::Cw, order).unwrap_err();
     assert_eq!(again.case, "27.87");
+}
+
+#[test]
+fn a_port_that_has_passed_its_supplies_takes_no_troops_30_57() {
+    let data = data();
+    let mut s = at(&data, Phase::TruckConvoy);
+    let unit = garrison(&data, &mut s, "alexandria");
+    for h in port_hexes(&data, "mersa-matruh") {
+        s.control.insert(h, Side::Cw);
+    }
+    let order = LandOrder::SeaMove {
+        pieces: vec![unit],
+        from: "alexandria".to_owned(),
+        to: "mersa-matruh".to_owned(),
+    };
+    let whole = s.port_capacity(&data, "mersa-matruh");
+    assert!(whole > 0);
+    s.handle_cargo("mersa-matruh", Side::Cw, whole);
+    let e = go(&mut s, &data, Side::Cw, order.clone()).unwrap_err();
+    assert_eq!(e.case, "30.57");
+    s.logistics.sea.handled.clear();
+    s.handle_cargo("mersa-matruh", Side::Cw, whole / 10);
+    go(&mut s, &data, Side::Cw, order).unwrap();
 }

@@ -679,6 +679,19 @@ pub fn view_for(
     {
         o.remove("raw");
     }
+    // 3.62: how many prisoners an enemy has yet to place (28.12).
+    if let Some(Pending::ShiftPrisoners { side, .. }) = &state.pending
+        && is_enemy(*side)
+        && let Some(o) = v
+            .get_mut("pending")
+            .and_then(|p| p.get_mut("shift-prisoners"))
+            .and_then(Value::as_object_mut)
+    {
+        o.remove("points");
+    }
+    if let Some(fresh) = v.get_mut("fresh_prisoners").and_then(Value::as_array_mut) {
+        fresh.retain(|row| !names.iter().any(|s| row[0] == json!(s)));
+    }
     if let Some(combat) = v.get_mut("combat").and_then(Value::as_object_mut) {
         for key in ["plots", "assignments", "numbering"] {
             if let Some(m) = combat.get_mut(key).and_then(Value::as_object_mut) {
@@ -1095,7 +1108,18 @@ mod tests {
             s.prisoners_out.insert(side, 2);
             s.escaped.insert(side, 4);
         }
+        // Those just taken, too (28.12).
+        s.fresh_prisoners = vec![(Side::Axis, h.clone(), 7), (Side::Cw, h.clone(), 8)];
+        s.pending = Some(Pending::ShiftPrisoners {
+            side: Side::Axis,
+            hex: h.clone(),
+            points: 9,
+        });
         let v = view_for(&s, &data, &a(), Some(Side::Cw), false).unwrap();
+        let shift = &v["pending"]["shift-prisoners"];
+        assert_eq!(shift["side"], json!("axis"));
+        assert!(shift.get("points").is_none());
+        assert_eq!(v["fresh_prisoners"], json!([["cw", "C4807", 8]]));
         for key in ["prisoners", "guards", "prisoners_out", "escaped"] {
             assert!(v[key].get("axis").is_none(), "{key}");
             assert!(v[key].get("cw").is_some(), "{key}");

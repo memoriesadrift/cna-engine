@@ -39,6 +39,8 @@ pub struct Capability {
     pub night_cap: bool,
     /// May be held to scramble (40.31): the S column.
     pub scramble: bool,
+    /// By night alone: marked `*` or `0` there.
+    pub night_scramble_only: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,6 +145,7 @@ fn aircraft(row: &Value) -> Result<AircraftType> {
         cap: mark("F").is_some(),
         night_cap: mark("F") == Some("N"),
         scramble: mark("S").is_some(),
+        night_scramble_only: matches!(mark("S"), Some("*" | "0")),
     };
     Ok(AircraftType {
         id: id.to_owned(),

@@ -4,7 +4,7 @@
 //! pending, so no game waits on one.
 
 mod assault_rules;
-mod commandos;
+pub(crate) mod commandos;
 mod valletta;
 pub(crate) use commandos::SAS;
 mod escapees;
@@ -185,6 +185,9 @@ pub struct Land2State {
     /// Axis supply units shipped, and when (32.35).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub axis_shipped: Option<(GameTime, u32)>,
+    /// The last of them, which sails once an OpStage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub axis_last_shipped: Option<(GameTime, PieceId)>,
     /// The Commonwealth's supply unit by sea this OpStage (32.36).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cw_shipped: Option<GameTime>,
@@ -321,6 +324,7 @@ impl GameState {
         data: &Data,
         side: Side,
         hex: &HexId,
+        exclude: &[PieceId],
     ) -> Option<(PieceId, u32)> {
         if !self.modules.land_rules_2
             || !self.land2.dummy_reports.contains(&side)
@@ -332,6 +336,8 @@ impl GameState {
             p.side == side
                 && p.kind == PieceKind::Combat
                 && p.equivalent == Some(Equivalent::Battalion)
+                // 16.55: never one the patroller asked not to hear of.
+                && !exclude.contains(&p.id)
                 && p.hex().is_some_and(|h| h != hex)
                 && self.parts(data, p).iter().any(|x| x.armoured())
         })?;

@@ -674,12 +674,13 @@ impl GameState {
             if flights.is_empty() {
                 continue;
             }
+            let sent = flights.clone();
             let flights = self.air_engagements(data, flights, &sky, events);
             let flights = self.air_box_defence(data, flights, night, events);
             let flights = self.air_flak(data, flights, night, events);
             self.air_transport(&flights, events);
             self.air_drop(data, &flights, events);
-            self.air_supply_flights(data, &flights, &sky.flights, events);
+            self.air_supply_flights(data, &flights, &sent, events);
             self.air_reconnaissance(data, &flights, events);
             self.air_attacks(data, &flights, &airborne, events);
             self.air_return(data, &flights, events);

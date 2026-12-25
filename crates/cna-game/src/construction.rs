@@ -296,7 +296,11 @@ impl GameState {
                 format!("{hex} has no minefield to clear"),
             ));
         }
-        if !self.lone_engineer(data, player, builders) {
+        let able = matches!(builders, [one] if {
+            let p = &self.pieces[one];
+            p.side == player && self.mine_clearer(data, p)
+        });
+        if !able {
             return Err(Illegal::new(
                 "26.11",
                 "a minefield is cleared by one engineer unit or a Commonwealth E-HQ",
@@ -308,10 +312,14 @@ impl GameState {
     /// An engineer for minefield work (24.31, 26.11, 26.23): an engineer
     /// combat unit, or a Commonwealth E-HQ.
     pub(crate) fn field_engineer(&self, data: &Data, p: &Piece) -> bool {
-        // 23.15: a Scorpion battalion, against minefields only.
-        self.scorpions(p)
-            || self.engineer_capable(data, p)
-                && (p.kind == PieceKind::Combat || (p.kind == PieceKind::Hq && p.side == Side::Cw))
+        self.engineer_capable(data, p)
+            && (p.kind == PieceKind::Combat || (p.kind == PieceKind::Hq && p.side == Side::Cw))
+    }
+
+    /// One that clears or passes minefields: a field engineer, or a
+    /// Scorpion battalion, which lays none (23.15).
+    pub(crate) fn mine_clearer(&self, data: &Data, p: &Piece) -> bool {
+        self.scorpions(p) || self.field_engineer(data, p)
     }
 
     /// `builders` is one field engineer of `player`'s.
@@ -400,7 +408,7 @@ impl GameState {
     fn escorted(&self, data: &Data, stack: &[PieceId]) -> bool {
         stack
             .iter()
-            .any(|id| self.field_engineer(data, &self.pieces[id]))
+            .any(|id| self.mine_clearer(data, &self.pieces[id]))
     }
 
     /// Vehicles entering an enemy real minefield with no engineer escort
@@ -535,10 +543,12 @@ impl GameState {
                 .all(|id| self.pieces[id].cp_spent == Cp::ZERO);
             let halted = std::mem::take(&mut self.projects.get_mut(&hex).expect("listed").halted);
             let side = self.projects[&hex].side;
+            // 24.21 is for construction sites: clearing mines builds nothing.
+            let dry = self.projects[&hex].item != Item::ClearMinefield;
             if halted
                 || !idle
                 || self.weather_at(&hex) != StepWeather::Normal
-                || !self.water_the_site(data, side, &hex, events)
+                || dry && !self.water_the_site(data, side, &hex, events)
             {
                 continue;
             }
@@ -1142,5 +1152,51 @@ mod tests {
             .apply(&data, Side::Axis, build(&site, &builders))
             .unwrap_err();
         assert_eq!(err.case, "24.11");
+    }
+
+    #[test]
+    fn scorpions_clear_minefields_and_lay_none_23_15() {
+        let data = graziani();
+        let (mut state, site, builders) = organising(&data);
+        let unit = &builders[1];
+        let p = state.pieces.get_mut(unit).unwrap();
+        p.weapons = vec![cna_data::oa::ToeEntry {
+            weapon: "Scorpion".to_owned(),
+            points: 6,
+        }];
+        p.toe = 6;
+        for item in [Item::DummyMinefield] {
+            let refused = state
+                .clone()
+                .apply(&data, Side::Axis, lay(item, &site, unit));
+            assert_eq!(refused.unwrap_err().case, "24.31", "{item:?}");
+        }
+        let field = Minefield {
+            side: Side::Cw,
+            real: true,
+            revealed: true,
+        };
+        state.minefields.insert(site.clone(), field);
+        let clear = lay(Item::ClearMinefield, &site, unit);
+        state.apply(&data, Side::Axis, clear).unwrap();
+    }
+
+    #[test]
+    fn clearing_a_minefield_needs_no_water_in_hot_weather_24_21() {
+        let data = graziani();
+        let (mut state, site, builders) = organising(&data);
+        (state.modules.abstract_supply, state.modules.logistics_game) = (false, true);
+        let field = Minefield {
+            side: Side::Cw,
+            real: true,
+            revealed: true,
+        };
+        state.minefields.insert(site.clone(), field);
+        let clear = lay(Item::ClearMinefield, &site, &builders[0]);
+        state.apply(&data, Side::Axis, clear).unwrap();
+        state.weather = crate::state::Weather::Hot;
+        let mut events = Vec::new();
+        state.count_construction(&data, &mut events);
+        assert!(events.contains(&Event::MinefieldRemoved { hex: site }));
     }
 }

@@ -61,6 +61,10 @@ impl GameState {
         self.pieces.get_mut(ship).expect("checked").location = Location::Port(to);
         let now = self.now();
         self.land2.passage.insert(ship.clone(), now);
+        // 30.37: a ship that moves starts its repairs again.
+        if let Some(record) = self.fleet.get_mut(ship) {
+            record.repairing = 0;
+        }
         Ok(vec![Event::Land(LandEvent::ShipPassage {
             ship: ship.clone(),
             to_valletta: to == Port::Valletta,

@@ -129,7 +129,7 @@ impl GameState {
     pub(super) fn air_pay_repairs(&mut self, data: &Data) {
         use crate::logistics::Supply;
         let now = self.air_now_stage();
-        let due: Vec<(u32, Side, super::Site)> = self
+        let due: Vec<(u32, Side, super::Site, String)> = self
             .air_ref()
             .aircraft
             .iter()
@@ -140,10 +140,15 @@ impl GameState {
                     *id,
                     air.squadrons[&a.squadron].side,
                     air.facilities[&a.facility].at.clone(),
+                    a.facility.clone(),
                 )
             })
             .collect();
-        for (id, side, at) in due {
+        for (id, side, at, facility) in due {
+            // 35.14: a ground crew without its own supplies repairs nothing.
+            if !self.air_can_repair(&facility) {
+                continue;
+            }
             if [Supply::Stores, Supply::Fuel]
                 .into_iter()
                 .any(|s| self.air_stock(data, side, &at, s) == 0)

@@ -234,8 +234,8 @@ mod tests {
             points: 6,
         }];
         p.toe = 6;
-        assert!(s.field_engineer(&data, &s.pieces[&id]));
+        assert!(s.mine_clearer(&data, &s.pieces[&id]));
         s.pieces.get_mut(&id).unwrap().toe = 5;
-        assert!(!s.field_engineer(&data, &s.pieces[&id]));
+        assert!(!s.mine_clearer(&data, &s.pieces[&id]));
     }
 }

@@ -251,7 +251,13 @@ impl GameState {
             .troops_landed
             .get(port)
             .filter(|(at, _)| *at == self.now())
-            .map_or(0, |(_, sp)| (*sp).min(10));
+            .map_or(0, |(_, sp)| *sp);
+        self.port_capacity_after(data, port, landed)
+    }
+
+    /// The same with `landed` stacking points of troops brought in.
+    pub(crate) fn port_capacity_after(&self, data: &Data, port: &str, landed: u32) -> u64 {
+        let landed = landed.min(10);
         let Some(row) = data.shipping.port(port) else {
             return 0;
         };
@@ -262,13 +268,14 @@ impl GameState {
 
     /// What `side` may still pass through a port this OpStage.
     pub(crate) fn port_room(&self, data: &Data, port: &str) -> u64 {
-        let used: u64 = self
-            .logistics
-            .sea
-            .handled
-            .get(port)
-            .map_or(0, |m| m.values().sum());
-        self.port_capacity(data, port).saturating_sub(used)
+        self.port_capacity(data, port)
+            .saturating_sub(self.port_handled(port))
+    }
+
+    /// The tonnage, in 24ths, that has passed a port this OpStage.
+    pub(crate) fn port_handled(&self, port: &str) -> u64 {
+        let handled = self.logistics.sea.handled.get(port);
+        handled.map_or(0, |m| m.values().sum())
     }
 
     pub(crate) fn handle_cargo(&mut self, port: &str, side: Side, weight: u64) {

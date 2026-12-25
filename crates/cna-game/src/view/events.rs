@@ -116,6 +116,7 @@
 //! | `captured` | public | | a board fact |
 //! | `prisoners-taken` | reduced | `side` | `points` (POW numbers secret) |
 //! | `equipment-captured` | reduced | `side` | `points` (as `prisoners-taken`: the class captured is seen, not how many, R-152) |
+//! | `prisoners-shifted` | reduced | `side` | `points` |
 //! | `prisoners-marched` | reduced | `side` | `points`, `cp` |
 //! | `prisoners-left-map` | reduced | `side` | `points` |
 //! | `prisoners-gone` | reduced | `side` | `points` |
@@ -329,7 +330,6 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         | E::MinefieldRemoved { .. }
         | E::SetUpWorkVoided { .. }
         | E::PrisonersEscaped { .. }
-        | E::PrisonersShifted { .. }
         | E::EscapeesWalked { .. }
         | E::PrisonersFreed { .. }
         | E::BizertaOpened
@@ -479,6 +479,7 @@ fn seen(state: &GameState, event: &Event) -> Seen {
         }
         E::Prisoners { side, .. } => Reduced(Some(side.other()), &["points"]),
         E::PrisonersTaken { side, .. }
+        | E::PrisonersShifted { side, .. }
         | E::EquipmentCaptured { side, .. }
         | E::PrisonersLeftMap { side, .. }
         | E::PrisonersGone { side, .. } => Reduced(Some(*side), &["points"]),
@@ -763,6 +764,21 @@ mod tests {
             value: 2,
         };
         assert_eq!(seen_by(&s, &open, None), vec![whole(&open)]);
+    }
+
+    #[test]
+    fn how_many_prisoners_are_moved_is_the_captor_s_28_12() {
+        let s = state();
+        let e = Event::PrisonersShifted {
+            side: Side::Axis,
+            from: hex("C0101"),
+            to: hex("C0102"),
+            points: 3,
+        };
+        let shown = |side| serde_json::to_string(&seen_by(&s, &e, Some(side))).unwrap();
+        assert!(shown(Side::Axis).contains("points"));
+        assert!(shown(Side::Cw).contains("prisoners-shifted"));
+        assert!(!shown(Side::Cw).contains("points"));
     }
 
     #[test]

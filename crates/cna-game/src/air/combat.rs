@@ -818,7 +818,11 @@ impl GameState {
                         && a.refitted
                         && a.armed
                         && t.can.scramble
-                        && (!s.night || t.can.night_cap)
+                        && if s.night {
+                            t.can.night_cap
+                        } else {
+                            !t.can.night_scramble_only
+                        }
                 })
                 .map(|(id, _)| *id)
                 .take(s.count as usize)

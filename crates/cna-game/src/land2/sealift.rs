@@ -214,6 +214,13 @@ impl GameState {
                     out.min(into)
                 ),
             ))
+        } else if data.shipping.port(to).is_some()
+            && self.port_handled(to) > self.port_capacity_after(data, to, sp)
+        {
+            Some(Illegal::new(
+                "30.57",
+                format!("{to} has already handled more supplies than would leave it room"),
+            ))
         } else {
             self.over_ceiling_at(data, &landing)
         };
@@ -320,6 +327,9 @@ impl GameState {
             if sent >= AXIS_SUPPLY_A_STAGE {
                 return Err(bad("coastal shipping carries no more this stage"));
             }
+            if self.land2.axis_last_shipped.as_ref() == Some(&(self.now(), piece.clone())) {
+                return Err(bad("that supply unit has sailed this stage"));
+            }
             if level == 0 {
                 return Err(bad("that port handles nothing"));
             }
@@ -372,6 +382,7 @@ impl GameState {
                 .filter(|(at, _)| *at == now)
                 .map_or(0, |(_, n)| n);
             self.land2.axis_shipped = Some((now, sent + 1));
+            self.land2.axis_last_shipped = Some((now, piece.clone()));
         }
         let mut events = vec![Event::Land(LandEvent::SupplyUnitShipped {
             side: player,

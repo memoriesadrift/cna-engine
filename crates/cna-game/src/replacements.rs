@@ -18,6 +18,10 @@ impl GameState {
     /// class fits a recce unit of that class (R-125); a model the unit
     /// lists fits it; any tank fits a unit with tanks.
     pub(crate) fn fits(&self, data: &Data, piece: &Piece, weapon: &str) -> bool {
+        // The commandos train theirs, three for one (27.76, 27.89).
+        if self.modules.land_rules_2 && crate::land2::commandos::is_commando(&piece.id) {
+            return false;
+        }
         if let Some(fits) = self.fits_class(data, piece, weapon) {
             return fits;
         }

@@ -70,3 +70,19 @@ fn the_sas_takes_back_a_point_for_three_recruits_and_twelve_stages_27_89() {
     s.retrain_commandos(&data, &mut events);
     assert_eq!(s.pieces[&id].toe, 2);
 }
+
+#[test]
+fn the_sas_absorbs_no_ordinary_replacements_27_89() {
+    let data = data();
+    let (mut s, id) = sas(&data);
+    s.pieces.get_mut(&id).unwrap().toe = 1;
+    let hex = s.pieces[&id].hex().unwrap().clone();
+    s.add_waiting(Side::Cw, &hex, "Commonwealth infantry", 3);
+    let order = Order::Absorb {
+        piece: id.clone(),
+        weapon: "Commonwealth infantry".into(),
+        points: 1,
+    };
+    assert!(s.apply(&data, Side::Cw, order).is_err());
+    assert_eq!(s.pieces[&id].toe, 1);
+}

@@ -102,6 +102,16 @@ pub struct PortRecord {
     pub repairing: u8,
 }
 
+impl PortRecord {
+    /// Back in Alexandria: the port time owed for the voyage and for any
+    /// bombardment (30.25), and a clean sheet for the next.
+    pub(crate) fn comes_in(&mut self) {
+        let fired = if self.fired { PORT_AFTER_FIRING } else { 0 };
+        self.owed = (PORT_PER_SEA * self.at_sea).max(fired);
+        (self.fired, self.at_sea) = (false, 0);
+    }
+}
+
 fn is_zero_u8(n: &u8) -> bool {
     *n == 0
 }
@@ -462,8 +472,10 @@ impl GameState {
     /// A damaged ship in Alexandria counts the OpStage towards repair: a
     /// gun point back at six in a row (30.37).
     fn repair_ships(&mut self, events: &mut Vec<Event>, data: &Data) {
+        let now = self.now();
         for (id, r) in self.fleet.iter_mut() {
-            if r.damage == 0 || !matches!(self.pieces[id].location, Location::Port(_)) {
+            let sailing = self.land2.passage.get(id) == Some(&now);
+            if sailing || r.damage == 0 || !matches!(self.pieces[id].location, Location::Port(_)) {
                 r.repairing = 0;
                 continue;
             }
@@ -504,9 +516,7 @@ impl GameState {
                 .expect("a ship's record has its piece");
             if matches!(p.location, Location::Hex(_)) {
                 p.location = Location::Port(Port::Alexandria);
-                r.owed = (PORT_PER_SEA * r.at_sea).max(if r.fired { PORT_AFTER_FIRING } else { 0 });
-                r.fired = false;
-                r.at_sea = 0;
+                r.comes_in();
                 back.push(id.clone());
             }
             r.owed = r.owed.saturating_sub(1);

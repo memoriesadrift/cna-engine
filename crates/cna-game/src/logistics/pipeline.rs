@@ -40,7 +40,7 @@ impl GameState {
             .as_ref()
             .and_then(|c| c.get("railroad_pipeline_sources"));
         // Whether bombing has broken the railway (41.38).
-        let bombed = self.air.as_ref().is_some_and(|a| !a.rail_cut.is_empty());
+        let bombed = !self.rail_cuts().is_empty();
         let rail = match sources {
             Some(s) => {
                 let side_name = match side {
@@ -83,21 +83,33 @@ impl GameState {
         laid(data)
     }
 
-    /// 52.22, 52.25: the Commonwealth's working railway; where bombing has
-    /// broken it, only what still runs to Alexandria.
+    /// 52.22, 52.25: the Commonwealth's working railway; where it has
+    /// been broken, only what still runs to Alexandria.
     fn cw_rail_pipeline(&self, data: &Data) -> std::sync::Arc<BTreeSet<HexId>> {
         self.rails_remembered(true, Side::Cw, || {
             let line = self.railway(data).into_iter();
-            match &self.air {
-                Some(air) if !air.rail_cut.is_empty() => {
-                    let east = data.map.place("alexandria-west").map(|p| p.hex.clone());
-                    let joined = self.rail_joined(data, east.as_slice());
-                    line.filter(|h| joined.contains(h) && !air.rail_cut.contains(h))
-                        .collect()
-                }
-                _ => line.collect(),
+            let cuts = self.rail_cuts();
+            if cuts.is_empty() {
+                return line.collect();
             }
+            let east = data.map.place("alexandria-west").map(|p| p.hex.clone());
+            let joined = self.rail_joined(data, east.as_slice());
+            line.filter(|h| joined.contains(h) && !cuts.contains(h))
+                .collect()
         })
+    }
+
+    /// Railway hexes broken from the air (41.38) or on the ground (12.53).
+    pub(crate) fn rail_cuts(&self) -> std::borrow::Cow<'_, BTreeSet<HexId>> {
+        use std::borrow::Cow;
+        let ground = &self.works.rail_cut;
+        match &self.air {
+            Some(air) if ground.is_empty() => Cow::Borrowed(&air.rail_cut),
+            Some(air) if !air.rail_cut.is_empty() => {
+                Cow::Owned(ground.union(&air.rail_cut).cloned().collect())
+            }
+            _ => Cow::Borrowed(ground),
+        }
     }
 
     /// The hexes a run of working railroad joins to one of `sources`,

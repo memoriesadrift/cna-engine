@@ -208,6 +208,24 @@ fn only_night_fighters_scramble_against_night_bombers_40_91_41_46() {
     // 40.91: two on the die, at the field itself.
     let day = data().air.scramble_need(0);
     assert_eq!(check(&state), Ok((true, day.saturating_sub(2))));
+    // The chart lets these types scramble by night only (40.31).
+    for id_ending in ["bf-110", "ju-88c", "blenheim-mk-ivf"] {
+        let mut s = state.clone();
+        let t = data().air.types.keys().find(|t| t.ends_with(id_ending));
+        for a in s.air_mut().aircraft.values_mut() {
+            if a.squadron == plane.squadron {
+                a.type_id = t.unwrap().clone();
+            }
+        }
+        let mut by_day = order.clone();
+        by_day.night = false;
+        let up = s.air_scrambles(data(), Side::Cw, &[by_day]);
+        assert_eq!(
+            up.map(|_| ()).map_err(|e| e.case),
+            Err("40.31"),
+            "{id_ending}"
+        );
+    }
     state.modules.air_rules_2 = false;
     assert_eq!(check(&state), Err("40.91"));
 }
@@ -426,4 +444,20 @@ fn a_parachute_unit_is_dropped_and_has_spent_five_points_42_4() {
     assert!(["42.48", "42.32"].contains(&err.case), "{err:?}");
     state.modules.air_rules_2 = false;
     assert!(state.air_drop_zone(data, Side::Axis, &hex, false).is_err());
+}
+
+#[test]
+fn nothing_is_dropped_on_an_enemy_headquarters_42_43() {
+    let (data, mut state, from, _) = paratroops();
+    let hex = a_drop_zone(data, &state, &from);
+    let hq = state
+        .pieces
+        .values()
+        .find(|p| p.side == Side::Cw && p.kind == crate::piece::PieceKind::Hq)
+        .unwrap()
+        .id
+        .clone();
+    state.pieces.get_mut(&hq).unwrap().location = crate::piece::Location::Hex(hex.clone());
+    let refused = state.air_drop_zone(data, Side::Axis, &hex, false);
+    assert_eq!(refused.unwrap_err().case, "42.43");
 }

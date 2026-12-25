@@ -141,10 +141,6 @@ impl GameState {
                 Mission::SupplyDrop { hex, load } => (hex.to_string(), load),
                 _ => continue,
             };
-            // Each day's and night's flights are resolved apart.
-            if f.night {
-                continue;
-            }
             let arrived = through
                 .iter()
                 .find(|g| g.squadron == f.squadron && g.from == f.from && g.mission == f.mission)

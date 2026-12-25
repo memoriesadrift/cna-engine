@@ -645,7 +645,7 @@ impl GameState {
         // 16.45: a dummy tank formation may pass for a tank battalion,
         // taking one of the places the die gave.
         let dummy = recon_die.and_then(|die| {
-            let (id, toe) = self.dummy_report(data, player.other(), target)?;
+            let (id, toe) = self.dummy_report(data, player.other(), target, exclude)?;
             let room = match data.patrol.reconnaissance.revealed(die, surviving) {
                 Revealed::Count(n) => n as usize,
                 Revealed::All(_) => usize::MAX,
@@ -1294,5 +1294,27 @@ mod tests {
             .collect();
         assert!(left.contains(&("A13 Cruiser".to_owned(), 4)), "{left:?}");
         assert_eq!(s.patrol_points(&data, &s.pieces[&id]), 0);
+    }
+
+    #[test]
+    fn a_dummy_does_not_pass_for_a_unit_the_patroller_leaves_out_16_55() {
+        let data = graziani();
+        let mut state = hussars(&data);
+        state.modules.land_rules_2 = true;
+        state.modules.dummy_tanks = true;
+        let dummies = state.dummy_tanks.entry(Side::Axis).or_default();
+        dummies.insert(hex("C4020"));
+        state.land2.dummy_reports.insert(Side::Axis);
+        let told = |exclude: Vec<PieceId>| {
+            let order = Order::Patrol {
+                sources: vec![(pid(HUS), 2)],
+                target: hex("C4020"),
+                exclude,
+            };
+            let events = state.clone().apply(&data, Side::Cw, order).unwrap();
+            report(&events).described[0].piece.clone()
+        };
+        let first = told(vec![]);
+        assert_ne!(told(vec![first.clone()]), first);
     }
 }

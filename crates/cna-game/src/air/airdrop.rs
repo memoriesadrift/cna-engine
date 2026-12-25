@@ -85,7 +85,10 @@ impl GameState {
                     p.side == s && !p.hidden && p.kind == PieceKind::Combat && p.hex() == Some(hex)
                 })
         };
-        if held_by(side.other()) {
+        let headquarters = self.pieces.values().any(|p| {
+            p.side != side && p.kind == PieceKind::Hq && !p.hidden && p.hex() == Some(hex)
+        });
+        if held_by(side.other()) || headquarters {
             return no("42.43", "the enemy holds that hex");
         }
         if supply && held_by(side) {

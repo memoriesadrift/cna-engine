@@ -868,6 +868,12 @@ fn a_fighter_that_limped_home_waits_for_its_stores_and_fuel_45_64() {
             ..Stock::default()
         },
     );
+    // 35.14: nor is it repaired by a crew without its own supplies.
+    let crews: Vec<_> = state.air_ref().sgsus.keys().cloned().collect();
+    state.air_mut().unsupplied.extend(crews);
+    state.air_pay_repairs(data());
+    assert_eq!(state.air_ref().aircraft[&id].condition, Condition::Down);
+    state.air_mut().unsupplied.clear();
     state.air_pay_repairs(data());
     assert_eq!(state.air_ref().aircraft[&id].condition, Condition::Active);
     let at = state.air_ref().facilities[&facility].at.clone();
@@ -967,4 +973,57 @@ fn ammunition_dropped_to_friends_is_there_at_once_42_46() {
         before + 2
     );
     state.check_logistics(data()).unwrap();
+}
+
+#[test]
+fn a_night_flight_does_not_load_the_day_s_supplies_again_42_3() {
+    let mut state = game(5);
+    let (sortie, from, _) = an_airlift(&mut state);
+    let stock = Stock {
+        fuel: 100,
+        ..Stock::default()
+    };
+    stock_only(&mut state, &from, stock);
+    let origin = state.air_ref().facilities[&from].at.clone();
+    let day = state
+        .plan_flights(data(), Side::Axis, std::slice::from_ref(&sortie))
+        .unwrap()
+        .remove(0);
+    let mut night = day.clone();
+    night.night = true;
+    night.planes.clear();
+    night.mission = Mission::Cap {
+        hex: origin.hex().unwrap().clone(),
+        offensive: false,
+    };
+    state.air_mut().sky = Some(combat::Sky {
+        flights: vec![day, night],
+        ..Default::default()
+    });
+    let mut events = Vec::new();
+    state.air_resolve(data(), &mut events);
+    assert_eq!(
+        state.air_stock(data(), Side::Axis, &origin, Supply::Fuel),
+        92,
+        "one load of 8"
+    );
+    state.check_logistics(data()).unwrap();
+}
+
+#[test]
+fn a_railway_cut_on_the_ground_is_no_pipeline_beyond_the_break_52_25() {
+    let mut state = game(1);
+    let line = state.railway(data());
+    let east = data().map.place("alexandria-west").unwrap().hex.clone();
+    let mid = line[line.len() / 2].clone();
+    let far = if line[0] == east {
+        line[line.len() - 1].clone()
+    } else {
+        line[0].clone()
+    };
+    assert!(state.on_pipeline(data(), Side::Cw, &far));
+    state.works.rail_cut.insert(mid.clone());
+    assert!(!state.on_pipeline(data(), Side::Cw, &mid));
+    assert!(!state.on_pipeline(data(), Side::Cw, &far), "cut off");
+    assert!(state.on_pipeline(data(), Side::Cw, &east));
 }
