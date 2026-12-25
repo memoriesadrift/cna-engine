@@ -570,8 +570,7 @@ impl GameState {
         lane: u8,
         events: &mut Vec<Event>,
     ) {
-        // 40.74: three suppressors quieten a point of the ships' guns;
-        // they are fired at with the rest (40.72).
+        // 40.74: three suppressors quieten a point of the ships' guns.
         let suppressing: usize = who
             .iter()
             .filter(|i| matches!(flights[**i].mission, Mission::ConvoySuppress { .. }))
@@ -580,12 +579,7 @@ impl GameState {
         let points = self.air_suppressed(self.air_convoy_tons(data, lane) / 1000, suppressing);
         let planes: Vec<(usize, u32)> = who
             .iter()
-            .filter(|i| {
-                matches!(
-                    flights[**i].mission,
-                    Mission::ConvoyBomb { .. } | Mission::ConvoySuppress { .. }
-                )
-            })
+            .filter(|i| matches!(flights[**i].mission, Mission::ConvoyBomb { .. }))
             .flat_map(|i| flights[*i].planes.iter().map(|p| (*i, *p)))
             .collect();
         if planes.is_empty() || points == 0 {
