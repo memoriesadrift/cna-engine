@@ -653,18 +653,9 @@ pub fn view_for(
     {
         o.remove("convoy_lanes");
     }
-    // A side's standing choice for its guns is its own (15.17).
-    if let Some(a) = v
-        .get_mut("land2")
-        .and_then(|l| l.get_mut("guns_absorb"))
-        .and_then(Value::as_array_mut)
-    {
-        a.retain(|s| !names.iter().any(|n| s == n.as_str()));
-    }
-    // Everything else these rules remember is the Commonwealth's.
-    if names.iter().any(|n| n == "cw")
-        && let Some(o) = v.as_object_mut()
-    {
+    // What `land2` remembers is each side's own business; a side learns
+    // its choices and limits from `land2_options`.
+    if let Some(o) = v.as_object_mut() {
         o.remove("land2");
     }
     // Morale and its training are secret (3.61).

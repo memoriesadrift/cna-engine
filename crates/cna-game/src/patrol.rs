@@ -637,7 +637,7 @@ impl GameState {
                 })
                 .map(|p| Described {
                     piece: p.id.clone(),
-                    toe: p.toe,
+                    toe: self.reported_toe(p.side, p.toe),
                 })
                 .collect();
         }
@@ -972,6 +972,37 @@ mod tests {
                 _ => None,
             })
             .expect("a patrol report")
+    }
+
+    #[test]
+    fn a_patrolled_side_may_misreport_strengths_by_up_to_two_16_51() {
+        let data = graziani();
+        let mut state = hussars(&data);
+        state.modules.land_rules_2 = true;
+        let order = |bias| Order::Land(crate::land2::LandOrder::PatrolReport { bias });
+        assert_eq!(
+            state
+                .clone()
+                .apply(&data, Side::Cw, order(3))
+                .unwrap_err()
+                .case,
+            "16.51"
+        );
+        // Set as a standing choice; here by the side that will be patrolled.
+        let honest = state.clone();
+        state.land2.report_bias.insert(Side::Axis, 2);
+        let tell = |mut s: GameState| {
+            report(
+                &s.apply(&data, Side::Cw, patrol(&[(HUS, 2)], "C4020"))
+                    .unwrap(),
+            )
+            .described
+        };
+        let (true_, said) = (tell(honest), tell(state));
+        assert!(!true_.is_empty(), "this seed describes someone");
+        for (t, s) in true_.iter().zip(&said) {
+            assert_eq!(s.toe, t.toe + 2);
+        }
     }
 
     #[test]

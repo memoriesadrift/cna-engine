@@ -59,6 +59,12 @@ fn after(t: GameTime, n: u32) -> GameTime {
 }
 
 impl GameState {
+    /// Whether a unit takes no air facility it enters: the SAS, which
+    /// raids it (27.82).
+    pub(crate) fn only_raids(&self, p: &crate::piece::Piece) -> bool {
+        self.modules.land_rules_2 && p.id.as_str() == SAS
+    }
+
     pub(crate) fn note_commandos(&mut self, data: &Data) {
         let alexandria: BTreeSet<HexId> = port_hexes(data, "alexandria").into_iter().collect();
         let now = self.now();

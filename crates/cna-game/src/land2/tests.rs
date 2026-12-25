@@ -295,3 +295,68 @@ fn without_the_module_every_order_is_refused() {
     assert!(go(&mut s, &data, Side::Cw, order).is_err());
     assert!(s.sea_move_options(&data, Side::Cw).is_empty());
 }
+
+#[test]
+fn the_sas_destroys_a_share_of_each_type_once_a_month_27_86_27_87() {
+    let data = Data::load(crate::air::SUPPORTED_SCENARIOS[0]).unwrap();
+    let mut modules = Modules::ALL;
+    modules.air_game = true;
+    let mut s = GameState::with_modules(&data, 7, modules).unwrap();
+    auto_place(&data, &mut s);
+    s.pending = None;
+    s.player_a = Some(Side::Cw);
+    s.clock.game_turn = 10;
+    s.clock.half = Some(crate::clock::Half::A);
+    s.clock.phase = Phase::MovementCombat;
+    s.clock.segment = Some(Segment::Movement);
+    let air = s.air.as_deref().unwrap();
+    let planes = |air: &crate::air::AirState, f: &str| {
+        air.aircraft
+            .values()
+            .filter(|a| a.facility == f && a.condition != crate::air::Condition::Destroyed)
+            .count() as u32
+    };
+    let (field, at) = air
+        .facilities
+        .iter()
+        .filter(|(id, f)| f.side == Side::Axis && planes(air, id) >= 4)
+        .find_map(|(id, f)| match &f.at {
+            crate::air::Site::Hex(h) => Some((id.clone(), h.clone())),
+            _ => None,
+        })
+        .expect("an Axis field with planes");
+    let before = planes(air, &field);
+    let mut by_type: std::collections::BTreeMap<String, u32> = Default::default();
+    for a in air.aircraft.values().filter(|a| a.facility == field) {
+        if a.condition != crate::air::Condition::Destroyed {
+            *by_type.entry(a.type_id.clone()).or_default() += 1;
+        }
+    }
+    let sas = commando(&data, &mut s, "unit:cw:sas");
+    s.pieces.retain(|id, p| *id == sas || p.hex() != Some(&at));
+    s.pieces.get_mut(&sas).unwrap().location = Location::Hex(at.clone());
+    let order = LandOrder::RaidAirfield {
+        piece: sas.clone(),
+        facility: field.clone(),
+    };
+    assert!(
+        s.airfield_raid_options(&data, Side::Cw)
+            .iter()
+            .any(|r| r.facility == field)
+    );
+    let events = go(&mut s, &data, Side::Cw, order.clone()).unwrap();
+    let percent = events
+        .iter()
+        .find_map(|e| match e {
+            Event::Land(LandEvent::AirfieldRaided { percent, .. }) => Some(*percent),
+            _ => None,
+        })
+        .unwrap();
+    let after = planes(s.air.as_deref().unwrap(), &field);
+    let expected: u32 = by_type.values().map(|n| (n * percent + 50) / 100).sum();
+    assert_eq!(before - after, expected, "{percent}%");
+    let held = s.air.as_deref().unwrap().facilities[&field].side;
+    assert_eq!(held, Side::Axis, "the SAS takes no field");
+    let again = go(&mut s, &data, Side::Cw, order).unwrap_err();
+    assert_eq!(again.case, "27.87");
+}

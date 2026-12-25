@@ -20,6 +20,7 @@ mod tests {
     use crate::clock::{Phase, Segment};
     use crate::construction::Item;
     use crate::data::Data;
+    use crate::land2::LandOrder;
     use crate::log::replay;
     use crate::order::{Fire, Order};
     use crate::piece::{Location, PieceId};
@@ -111,6 +112,19 @@ mod tests {
         }
     }
 
+    fn port(rng: &mut ChaCha8Rng) -> String {
+        let ports = [
+            "alexandria",
+            "tobruk",
+            "benghazi",
+            "mersa-matruh",
+            "derna",
+            "tripoli",
+            "nowhere",
+        ];
+        ports[rng.next_u32() as usize % ports.len()].to_owned()
+    }
+
     /// A path of one to three steps from `from`, neighbour to neighbour;
     /// `from` itself left out, as orders give paths, but now and then in.
     fn path(data: &Data, rng: &mut ChaCha8Rng, from: &HexId) -> Vec<HexId> {
@@ -196,7 +210,7 @@ mod tests {
         let unit = other.unit();
         let kind = match pick(rng, kinds_for(state)) {
             Some(k) if !rng.next_u32().is_multiple_of(4) => k,
-            _ => rng.next_u32() % 41,
+            _ => rng.next_u32() % 47,
         };
         Some(match kind {
             0 => Order::Attach {
@@ -338,7 +352,33 @@ mod tests {
                 into: hex,
                 destroy: rng.next_u32() & 1 == 0,
             },
-            _ => Order::Unplace { piece: own },
+            40 => Order::Unplace { piece: own },
+            // The second-round rules (`land2`).
+            41 => Order::Land(LandOrder::LandCommando {
+                piece: own,
+                ship: other,
+                hex,
+            }),
+            42 => Order::Land(LandOrder::EmbarkCommando {
+                piece: own,
+                ship: other,
+            }),
+            43 => Order::Land(LandOrder::RaidAirfield {
+                piece: own,
+                facility: hex.to_string(),
+            }),
+            44 => Order::Land(LandOrder::SeaMove {
+                pieces: vec![own],
+                from: port(rng),
+                to: port(rng),
+            }),
+            45 => Order::Land(LandOrder::ShipSupplyUnit {
+                piece: own,
+                to: port(rng),
+            }),
+            _ => Order::Land(LandOrder::GunsAbsorb {
+                on: rng.next_u32() & 1 == 0,
+            }),
         })
     }
 

@@ -43,6 +43,9 @@ pub enum LandOrder {
     /// 15.17: whether the sender's guns and others with parenthesised
     /// ratings take a share of its close-assault losses, from now on.
     GunsAbsorb { on: bool },
+    /// 16.51: what to add to each TOE strength told to a patrol, a
+    /// standing choice from -2 to 2.
+    PatrolReport { bias: i8 },
     /// 32.35, 32.36: a supply unit goes by sea.
     ShipSupplyUnit { piece: PieceId, to: String },
 }
@@ -83,6 +86,10 @@ pub enum LandEvent {
         side: Side,
         on: bool,
     },
+    PatrolReportSet {
+        side: Side,
+        bias: i8,
+    },
     SupplyUnitShipped {
         side: Side,
         piece: PieceId,
@@ -95,9 +102,9 @@ impl LandEvent {
     /// The one side that sees it, or none where both do (3.61).
     pub(crate) fn owner(&self) -> Option<Side> {
         match self {
-            LandEvent::AirfieldLosses { side, .. } | LandEvent::GunsAbsorbSet { side, .. } => {
-                Some(*side)
-            }
+            LandEvent::AirfieldLosses { side, .. }
+            | LandEvent::GunsAbsorbSet { side, .. }
+            | LandEvent::PatrolReportSet { side, .. } => Some(*side),
             _ => None,
         }
     }
@@ -106,6 +113,9 @@ impl LandEvent {
 /// What these cases remember between orders.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Land2State {
+    /// What each side adds to the strengths it tells a patrol (16.51).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub report_bias: BTreeMap<Side, i8>,
     /// Escapees already noted as back, by side (28.24).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub escapees_noted: BTreeMap<Side, u32>,
@@ -182,6 +192,23 @@ impl GameState {
             LandOrder::SeaMove { pieces, from, to } => {
                 self.sea_move(data, player, pieces, from, to)
             }
+            LandOrder::PatrolReport { bias } => {
+                if !(-2..=2).contains(bias) {
+                    return Err(Illegal {
+                        case: "16.51",
+                        reason: "a strength is told within two of the truth".into(),
+                    });
+                }
+                if *bias == 0 {
+                    self.land2.report_bias.remove(&player);
+                } else {
+                    self.land2.report_bias.insert(player, *bias);
+                }
+                Ok(vec![Event::Land(LandEvent::PatrolReportSet {
+                    side: player,
+                    bias: *bias,
+                })])
+            }
             LandOrder::GunsAbsorb { on } => {
                 if *on {
                     self.land2.guns_absorb.insert(player);
@@ -220,6 +247,15 @@ impl GameState {
 impl GameState {
     /// What `side` may order under these rules now, for its view; none
     /// when there is nothing.
+    /// The strength a patrol is told of a unit of `side`'s (16.51).
+    pub(crate) fn reported_toe(&self, side: Side, toe: u32) -> u32 {
+        let bias = match self.land2.report_bias.get(&side) {
+            Some(b) if self.modules.land_rules_2 => *b,
+            _ => 0,
+        };
+        toe.saturating_add_signed(i32::from(bias))
+    }
+
     pub(crate) fn land2_options(&self, data: &Data, side: Side) -> Option<serde_json::Value> {
         if !self.modules.land_rules_2 || self.to_act() != Some(side) {
             return None;
@@ -240,6 +276,7 @@ impl GameState {
             "sea_moves": sea_moves,
             "supply_ships": supply_ships,
             "guns_absorb": self.land2.guns_absorb.contains(&side),
+            "report_bias": self.land2.report_bias.get(&side).copied().unwrap_or(0),
         }))
     }
 }
