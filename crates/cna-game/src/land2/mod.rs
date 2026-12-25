@@ -16,7 +16,9 @@ pub use sealift::{SeaMoveOptions, SupplyShipOptions};
 use crate::data::Data;
 use crate::event::{Event, Illegal};
 use crate::piece::PieceId;
+use crate::piece::PieceKind;
 use crate::state::GameState;
+use cna_data::characteristics::Equivalent;
 use cna_data::map::HexId;
 use cna_data::scenario::Side;
 use cna_data::time::GameTime;
@@ -45,6 +47,9 @@ pub enum LandOrder {
     /// 15.17: whether the sender's guns and others with parenthesised
     /// ratings take a share of its close-assault losses, from now on.
     GunsAbsorb { on: bool },
+    /// 16.45: whether a dummy tank formation is reported to a patrol as a
+    /// tank battalion, a standing choice.
+    DummyReport { on: bool },
     /// 30.18: a ship passes between Alexandria and Valletta.
     Valletta { ship: PieceId },
     /// 27.76, 27.89: a commando in Alexandria takes back lost points.
@@ -105,6 +110,10 @@ pub enum LandEvent {
         ship: PieceId,
         to_valletta: bool,
     },
+    DummyReportSet {
+        side: Side,
+        on: bool,
+    },
     PatrolReportSet {
         side: Side,
         bias: i8,
@@ -123,7 +132,8 @@ impl LandEvent {
         match self {
             LandEvent::AirfieldLosses { side, .. }
             | LandEvent::GunsAbsorbSet { side, .. }
-            | LandEvent::PatrolReportSet { side, .. } => Some(*side),
+            | LandEvent::PatrolReportSet { side, .. }
+            | LandEvent::DummyReportSet { side, .. } => Some(*side),
             LandEvent::CommandoRetraining { .. } | LandEvent::CommandoRetrained { .. } => {
                 Some(Side::Cw)
             }
@@ -135,6 +145,9 @@ impl LandEvent {
 /// What these cases remember between orders.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Land2State {
+    /// The sides whose dummy tanks are reported to patrols (16.45).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub dummy_reports: BTreeSet<Side>,
     /// The ships between Alexandria and Valletta, and the OpStage they
     /// left (30.18).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -242,6 +255,17 @@ impl GameState {
                 self.replace_commando(data, player, piece, *points)
             }
             LandOrder::Valletta { ship } => self.valletta(data, player, ship),
+            LandOrder::DummyReport { on } => {
+                if *on {
+                    self.land2.dummy_reports.insert(player);
+                } else {
+                    self.land2.dummy_reports.remove(&player);
+                }
+                Ok(vec![Event::Land(LandEvent::DummyReportSet {
+                    side: player,
+                    on: *on,
+                })])
+            }
             LandOrder::GunsAbsorb { on } => {
                 if *on {
                     self.land2.guns_absorb.insert(player);
@@ -289,6 +313,31 @@ impl GameState {
         toe.saturating_add_signed(i32::from(bias))
     }
 
+    /// The tank battalion `side`'s dummy in `hex` passes for, and the
+    /// strength told (16.44, 16.45): one of its own that is elsewhere on
+    /// the map, at its full strength, which gives nothing away.
+    pub(crate) fn dummy_report(
+        &self,
+        data: &Data,
+        side: Side,
+        hex: &HexId,
+    ) -> Option<(PieceId, u32)> {
+        if !self.modules.land_rules_2
+            || !self.land2.dummy_reports.contains(&side)
+            || !self.has_dummy_tank(side, hex)
+        {
+            return None;
+        }
+        let p = self.pieces.values().find(|p| {
+            p.side == side
+                && p.kind == PieceKind::Combat
+                && p.equivalent == Some(Equivalent::Battalion)
+                && p.hex().is_some_and(|h| h != hex)
+                && self.parts(data, p).iter().any(|x| x.armoured())
+        })?;
+        Some((p.id.clone(), self.toe_ceiling(data, p)))
+    }
+
     pub(crate) fn land2_options(&self, data: &Data, side: Side) -> Option<serde_json::Value> {
         if !self.modules.land_rules_2 || self.to_act() != Some(side) {
             return None;
@@ -309,6 +358,7 @@ impl GameState {
             "sea_moves": sea_moves,
             "supply_ships": supply_ships,
             "guns_absorb": self.land2.guns_absorb.contains(&side),
+            "dummy_report": self.land2.dummy_reports.contains(&side),
             "valletta": self.valletta_options(data, side),
             "replacements": self.commando_replacement_options(data, side),
             "report_bias": self.land2.report_bias.get(&side).copied().unwrap_or(0),

@@ -642,8 +642,35 @@ impl GameState {
                 .collect();
         }
 
-        // 12.24: a described unit is identified to the patroller (R-182).
-        self.identify(player, described.iter().map(|d| d.piece.clone()));
+        // 16.45: a dummy tank formation may pass for a tank battalion,
+        // taking one of the places the die gave.
+        let dummy = recon_die.and_then(|die| {
+            let (id, toe) = self.dummy_report(data, player.other(), target)?;
+            let room = match data.patrol.reconnaissance.revealed(die, surviving) {
+                Revealed::Count(n) => n as usize,
+                Revealed::All(_) => usize::MAX,
+            };
+            (room > 0).then(|| {
+                described.insert(
+                    0,
+                    Described {
+                        piece: id.clone(),
+                        toe,
+                    },
+                );
+                described.truncate(room);
+                id
+            })
+        });
+
+        // 12.24: a described unit is identified to the patroller (R-182);
+        // nothing is learnt of where a unit borrowed for a dummy is.
+        let seen = described
+            .iter()
+            .map(|d| d.piece.clone())
+            .filter(|id| Some(id) != dummy.as_ref());
+        let seen: Vec<PieceId> = seen.collect();
+        self.identify(player, seen);
 
         // 3. Objective Loss (16.32, 16.8).
         let die = self.rng.d6();
@@ -1003,6 +1030,37 @@ mod tests {
         for (t, s) in true_.iter().zip(&said) {
             assert_eq!(s.toe, t.toe + 2);
         }
+    }
+
+    #[test]
+    fn a_dummy_tank_formation_may_be_reported_as_a_tank_battalion_16_45() {
+        let data = graziani();
+        let mut state = hussars(&data);
+        state.modules.land_rules_2 = true;
+        state.modules.dummy_tanks = true;
+        state
+            .dummy_tanks
+            .entry(Side::Axis)
+            .or_default()
+            .insert(hex("C4020"));
+        let honest = state.clone();
+        state.land2.dummy_reports.insert(Side::Axis);
+        let tell = |mut s: GameState| {
+            report(
+                &s.apply(&data, Side::Cw, patrol(&[(HUS, 2)], "C4020"))
+                    .unwrap(),
+            )
+            .described
+        };
+        let (true_, said) = (tell(honest), tell(state.clone()));
+        assert!(!true_.is_empty(), "this seed describes someone");
+        assert_eq!(said.len(), true_.len());
+        // A tank battalion of the Axis's that is not in that hex.
+        let dummy = &said[0];
+        let p = &state.pieces[&dummy.piece];
+        assert_eq!(p.side, Side::Axis);
+        assert_ne!(p.hex(), Some(&hex("C4020")));
+        assert!(state.parts(&data, p).iter().any(|x| x.armoured()));
     }
 
     #[test]
