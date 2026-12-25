@@ -830,3 +830,29 @@ fn an_enemy_pipeline_may_be_strafed_but_not_the_railway_40_67() {
     }
     assert!(!state.air_pipeline_target(data(), Side::Axis, &HexId::parse("A4829").unwrap()));
 }
+
+#[test]
+fn a_fighter_that_limped_home_waits_for_its_stores_and_fuel_45_64() {
+    let mut state = game(5);
+    let (_, facility, planes) = a_squadron(&state, Side::Axis, AircraftClass::Bomber);
+    let id = planes[0];
+    let a = state.air_mut().aircraft.get_mut(&id).unwrap();
+    (a.condition, a.until, a.owes_repair) = (Condition::Down, 0, true);
+    stock_only(&mut state, &facility, Stock::default());
+    state.air_pay_repairs(data());
+    assert_eq!(state.air_ref().aircraft[&id].condition, Condition::Down);
+    stock_only(
+        &mut state,
+        &facility,
+        Stock {
+            fuel: 2,
+            stores: 2,
+            ..Stock::default()
+        },
+    );
+    state.air_pay_repairs(data());
+    assert_eq!(state.air_ref().aircraft[&id].condition, Condition::Active);
+    let at = state.air_ref().facilities[&facility].at.clone();
+    assert_eq!(state.air_stock(data(), Side::Axis, &at, Supply::Stores), 1);
+    state.check_logistics(data()).unwrap();
+}

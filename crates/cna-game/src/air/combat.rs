@@ -256,11 +256,13 @@ impl GameState {
         };
         // 45.62, 45.64: repaired, it flies one full Game-Turn later.
         let until = self.air_now_stage() + 4;
+        let owes = self.modules.air_rules_2 && self.air_joint();
         let air = self.air_mut();
         let a = air.aircraft.get_mut(&id).expect("flying");
         if saved {
             a.condition = Condition::Down;
             a.until = until;
+            a.owes_repair = owes;
         } else {
             a.condition = Condition::Destroyed;
         }

@@ -256,6 +256,10 @@ pub struct Aircraft {
     /// A repaired plane flies no sooner than this stage (45.62).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub until: u32,
+    /// Limped back from being shot down: the stores and fuel of its
+    /// repair are still to be paid (45.62, 45.64).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub owes_repair: bool,
 }
 
 /// A pilot who survived a crash landing and is on the way back (37.23).
@@ -1170,6 +1174,7 @@ impl GameState {
     /// (59.36).
     fn open_maintenance(&mut self, data: &Data) -> bool {
         let now = GameTime::new(self.clock.game_turn, self.clock.stage);
+        self.air_pay_repairs(data);
         let waiting = self.air_sides();
         if now <= data.scenario.start || waiting.is_empty() {
             return false;
@@ -1189,7 +1194,7 @@ impl GameState {
             return;
         };
         for a in air.aircraft.values_mut() {
-            if a.condition == Condition::Down && a.until <= now {
+            if a.condition == Condition::Down && a.until <= now && !a.owes_repair {
                 a.condition = Condition::Active;
                 a.refitted = false;
             }

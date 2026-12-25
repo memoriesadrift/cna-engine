@@ -282,7 +282,7 @@ it. What a game with it on does not do:
 | Printed box flak (R-111) | not added. Flak ammunition is paid (47.21): 1 point per gun-class unit per volley, automatically, down to the reserve its owner sets (46.27) |
 | Flak along a flight path | only at the target hex |
 | Cargo lost with a transport shot down (42.3) | a unit is flown if a transport of its sortie survives |
-| Stores and fuel to repair a plane shot down or crash-landed (45.62, R-174) | repair costs nothing |
+| Stores and fuel to repair a plane shot down or crash-landed (45.62, 45.64, R-174) | with `air_rules_2` and the Logistics Game a fighter that limps home after being shot down waits, at each maintenance step, for a Store and a Fuel Point at its field. Crash-landed planes (37.23) are repaired free, and so is every plane without the Logistics Game |
 | Repairing strafed planes (45.62) | always attempted; a success pays 1 fuel where there is any to draw, else the plane is lost. No stores are kept (R-174) |
 | Choosing which battalions are strafed (40.61) | every plane of a mission strafes the largest infantry battalion in the hex; one roll, losses from it alone |
 | Moving planes between Malta's fields for nothing (44.15) | with `air_rules_2` done by order before the stage's missions; with `air_extras` a level of a field handles 18 planes of the squadrons using it (44.14) |

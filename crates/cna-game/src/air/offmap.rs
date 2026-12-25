@@ -3,6 +3,7 @@
 //! construction table. Also the water pipeline as a strafing target
 //! (40.67), which the works rules rebuild.
 
+use super::Condition;
 use crate::data::Data;
 use crate::piece::PieceId;
 use crate::state::GameState;
@@ -48,6 +49,41 @@ impl GameState {
             let n = built.min(lost);
             built -= n;
             self.air_mut().facilities.get_mut(&id).expect("listed").level += n;
+        }
+    }
+
+    /// 45.62, 45.64: a fighter that limped home flies again once a Store
+    /// and a Fuel Point have been spent on it at its field; until then it
+    /// stays down.
+    pub(super) fn air_pay_repairs(&mut self, data: &Data) {
+        use crate::logistics::Supply;
+        let now = self.air_now_stage();
+        let due: Vec<(u32, Side, super::Site)> = self
+            .air_ref()
+            .aircraft
+            .iter()
+            .filter(|(_, a)| a.owes_repair && a.condition == Condition::Down && a.until <= now)
+            .map(|(id, a)| {
+                let air = self.air_ref();
+                (
+                    *id,
+                    air.squadrons[&a.squadron].side,
+                    air.facilities[&a.facility].at.clone(),
+                )
+            })
+            .collect();
+        for (id, side, at) in due {
+            if [Supply::Stores, Supply::Fuel]
+                .into_iter()
+                .any(|s| self.air_stock(data, side, &at, s) == 0)
+            {
+                continue;
+            }
+            for s in [Supply::Stores, Supply::Fuel] {
+                self.air_spend(data, side, &at, s, 1);
+            }
+            let a = self.air_mut().aircraft.get_mut(&id).expect("listed");
+            (a.condition, a.owes_repair, a.refitted) = (Condition::Active, false, false);
         }
     }
 

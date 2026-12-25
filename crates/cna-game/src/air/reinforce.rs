@@ -483,6 +483,7 @@ impl GameState {
                     fuelled: true,
                     armed: true,
                     until: 0,
+                    owes_repair: false,
                 },
             );
             air.reinforced += 1;
