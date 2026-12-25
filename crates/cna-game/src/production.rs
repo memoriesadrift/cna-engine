@@ -894,6 +894,8 @@ impl GameState {
             return Vec::new();
         }
         let none = Default::default();
+        // Hexes the enemy closes, asked of once each.
+        let mut barred: BTreeMap<HexId, bool> = BTreeMap::new();
         let mut out = Vec::new();
         for (from, held) in self.repaired.get(&side).into_iter().flatten() {
             if self.production.moved.contains(from) {
@@ -904,11 +906,15 @@ impl GameState {
                 let cpa = Cp::whole(cpa);
                 let mut best: BTreeMap<HexId, (Cp, Vec<HexId>)> = BTreeMap::new();
                 best.insert(from.clone(), (Cp::ZERO, Vec::new()));
-                let mut open = vec![from.clone()];
-                while let Some(at) = open.pop() {
+                // Cheapest first, so that no hex is gone through twice.
+                let mut open = BTreeSet::from([(Cp::ZERO, from.clone())]);
+                while let Some((_, at)) = open.pop_first() {
                     let (spent, path) = best[&at].clone();
                     for next in data.map.neighbours(&at) {
-                        if self.bars_points(data, &next, side) {
+                        if *barred
+                            .entry(next.clone())
+                            .or_insert_with(|| self.bars_points(data, &next, side))
+                        {
                             continue;
                         }
                         let Some(c) = self.trace_step(data, mobility, &none, &at, &next) else {
@@ -921,8 +927,10 @@ impl GameState {
                         }
                         let mut way = path.clone();
                         way.push(next.clone());
-                        best.insert(next.clone(), (total, way));
-                        open.push(next);
+                        if let Some((was, _)) = best.insert(next.clone(), (total, way)) {
+                            open.remove(&(was, next.clone()));
+                        }
+                        open.insert((total, next));
                     }
                 }
                 best.remove(from);
