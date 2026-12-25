@@ -3,7 +3,10 @@
 use super::tests::{a_sortie, at_missions, data, game, hex};
 use super::tests_ground::{fly, reseeded};
 use super::*;
+use crate::data::Data;
 use crate::event::Event;
+use crate::piece::PieceId;
+use cna_data::cp::Cp;
 use cna_data::map::HexId;
 
 /// Fair weather, a Commonwealth field moved to the frontier of Tripolitania
@@ -323,4 +326,90 @@ fn three_fighters_quieten_one_point_of_a_convoys_guns_40_74() {
     assert_eq!(state.air_suppressed(15, 9), 12);
     assert_eq!(state.air_suppressed(2, 30), 0);
     assert_eq!(state.air_suppressed(5, 2), 5);
+}
+
+/// The Last Chance, with a parachute battalion of the Folgore or Ramcke
+/// stood at an Axis field and a squadron of Ju 52s with it.
+fn paratroops() -> (&'static Data, GameState, String, PieceId) {
+    static DATA: std::sync::OnceLock<Data> = std::sync::OnceLock::new();
+    let data = DATA.get_or_init(|| Data::load("the-last-chance").unwrap());
+    let mut state = GameState::with_modules(data, 3, super::tests::modules()).unwrap();
+    crate::state::test_support::auto_place(data, &mut state);
+    state.weather = crate::state::Weather::Normal;
+    let unit = state
+        .pieces
+        .values()
+        .filter(|p| p.kind == crate::piece::PieceKind::Combat && p.toe > 0)
+        .find(|p| state.air_airborne(data, p))
+        .map(|p| p.id.clone())
+        .expect("an airborne unit in The Last Chance");
+    let from = state
+        .air_ref()
+        .facilities
+        .iter()
+        .find(|(_, f)| f.side == Side::Axis && f.at.hex().is_some() && f.level > 0)
+        .map(|(id, _)| id.clone())
+        .unwrap();
+    let here = state.air_ref().facilities[&from].at.hex().unwrap().clone();
+    let p = state.pieces.get_mut(&unit).unwrap();
+    p.location = crate::piece::Location::Hex(here);
+    p.cp_spent = Cp::ZERO;
+    (data, state, from, unit)
+}
+
+/// A hex near `from` that takes a drop.
+fn a_drop_zone(data: &Data, state: &GameState, from: &str) -> HexId {
+    let here = state.air_ref().facilities[from].at.hex().unwrap().clone();
+    let mut ring = data.map.neighbours(&here);
+    for _ in 0..3 {
+        let more: Vec<HexId> = ring.iter().flat_map(|h| data.map.neighbours(h)).collect();
+        ring.extend(more);
+    }
+    ring.into_iter()
+        .find(|h| *h != here && state.air_drop_zone(data, Side::Axis, h, false).is_ok())
+        .expect("open ground by the field")
+}
+
+#[test]
+fn a_parachute_unit_is_dropped_and_has_spent_five_points_42_4() {
+    let (data, mut state, from, unit) = paratroops();
+    let hex = a_drop_zone(data, &state, &from);
+    let flight = mission::Flight {
+        side: Side::Axis,
+        squadron: String::new(),
+        from,
+        planes: vec![0],
+        pilots: Default::default(),
+        mission: Mission::Airdrop {
+            hex: hex.clone(),
+            unit: unit.clone(),
+        },
+        to: Some(hex.clone()),
+        night: false,
+        scrambled: false,
+        fought: false,
+    };
+    let mut events = Vec::new();
+    state.air_drop(data, std::slice::from_ref(&flight), &mut events);
+    let p = &state.pieces[&unit];
+    assert_eq!(p.hex(), Some(&hex));
+    assert_eq!(p.cp_spent, Cp::whole(5));
+    // 42.47: no further than its CPA this stage.
+    let cpa = state.cpa(p).unwrap();
+    let ids = std::slice::from_ref(&unit);
+    assert!(state.air_dropped_limit(ids, Cp::whole(cpa - 5)).is_ok());
+    assert_eq!(
+        state
+            .air_dropped_limit(ids, Cp::whole(cpa - 4))
+            .unwrap_err()
+            .case,
+        "42.47"
+    );
+    // 42.48: once a month.
+    let err = state
+        .air_check_drop(data, Side::Axis, &unit, Some(&hex), &hex)
+        .unwrap_err();
+    assert!(["42.48", "42.32"].contains(&err.case), "{err:?}");
+    state.modules.air_rules_2 = false;
+    assert!(state.air_drop_zone(data, Side::Axis, &hex, false).is_err());
 }

@@ -478,6 +478,10 @@ impl GameState {
                         ));
                     }
                     let paid = self.zoc_step_cost(cost, at_in_zoc);
+                    if purpose != Purpose::ForcedRetreat {
+                        let so_far = plan.steps.iter().fold(paid, |n, s| n + s.1);
+                        self.air_dropped_limit(pieces, so_far)?;
+                    }
                     plan.steps.push((to.clone(), paid));
                     plan.ends_in_zoc = true;
                     if path.last() != Some(to) {
@@ -491,6 +495,10 @@ impl GameState {
                 Zoc::Clear => {}
             }
             at_in_zoc = false;
+            if purpose != Purpose::ForcedRetreat {
+                let so_far = plan.steps.iter().fold(cost, |n, s| n + s.1);
+                self.air_dropped_limit(pieces, so_far)?;
+            }
             plan.steps.push((to.clone(), cost));
             at = to.clone();
         }

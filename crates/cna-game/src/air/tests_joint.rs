@@ -903,3 +903,50 @@ fn a_ground_crew_draws_from_the_trucks_attached_to_it_35_15() {
         .unwrap();
     assert_eq!(have(&state), 0);
 }
+
+#[test]
+fn ammunition_dropped_to_friends_is_there_at_once_42_46() {
+    let mut state = game(5);
+    let (mut sortie, from, to) = an_airlift(&mut state);
+    stock_only(
+        &mut state,
+        &from,
+        Stock {
+            fuel: 100,
+            ammo: 20,
+            ..Stock::default()
+        },
+    );
+    let at = state.air_ref().facilities[&to].at.clone();
+    let hex = at.hex().unwrap().clone();
+    // A friendly unit holds the drop zone.
+    let friend = state
+        .pieces
+        .values()
+        .find(|p| p.side == Side::Axis && p.kind == PieceKind::Combat)
+        .map(|p| p.id.clone())
+        .unwrap();
+    state.pieces.get_mut(&friend).unwrap().location = Location::Hex(hex.clone());
+    let drop = |fuel, ammo| Mission::SupplyDrop {
+        hex: hex.clone(),
+        load: Stock {
+            fuel,
+            ammo,
+            ..Stock::default()
+        },
+    };
+    sortie.mission = drop(4, 0);
+    let refused = state.plan_flights(data(), Side::Axis, std::slice::from_ref(&sortie));
+    assert_eq!(refused.err().map(|e| e.case), Some("42.46"));
+    sortie.mission = drop(0, 2);
+    let flights = state
+        .plan_flights(data(), Side::Axis, std::slice::from_ref(&sortie))
+        .unwrap();
+    let before = state.air_stock(data(), Side::Axis, &at, Supply::Ammo);
+    state.air_supply_flights(data(), &flights, &flights, &mut Vec::new());
+    assert_eq!(
+        state.air_stock(data(), Side::Axis, &at, Supply::Ammo),
+        before + 2
+    );
+    state.check_logistics(data()).unwrap();
+}

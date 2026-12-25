@@ -320,7 +320,7 @@ impl GameState {
                     format!("{unit}: only a regular supply unit without trucks flies"),
                 ));
             }
-        } else if !self.air_carriable(data, p) {
+        } else if !self.air_carriable(data, p) && !self.air_airborne(data, p) {
             return Err(Illegal::new(
                 "42.37",
                 "only infantry without trucks, motorcycle and airborne units fly",

@@ -1022,6 +1022,8 @@ impl GameState {
             | Mission::MaltaCap
             | Mission::BoxCap { .. } => None,
             Mission::Recon { hex }
+            | Mission::Airdrop { hex, .. }
+            | Mission::SupplyDrop { hex, .. }
             | Mission::Cap { hex, .. }
             | Mission::FlakSuppression { hex } => Some(hex.clone()),
             Mission::Bomb { target } => match target {

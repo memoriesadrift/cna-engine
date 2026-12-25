@@ -311,7 +311,7 @@ it. What a game with it on does not do:
 | Engineers clearing harbour mines (55.27) | mines stay |
 | The water pipeline as a target (40.67) | with `air_rules_2` and the Logistics Game laid and built pipeline may be strafed, destroyed on 2 or more; the railway serving as pipeline goes with the railway (41.38). Without the Logistics Game there is no water |
 | Strafing armour (40.5) | not offered |
-| Airdrops (42.4) | none: no airborne unit is in this scenario |
+| Airdrops (42.4) | with `air_rules_2` the units whose sheet says so (the Ramcke brigade, the Folgore division) may be dropped, and with the Logistics Game Ammunition and Stores (42.46). A hex's two-hex landmark is a city, village, oasis, road, railway or air facility. The SAS is not covered. The computer drops nothing |
 | Transports carrying anything but troops and supply units (42.31) | infantry without trucks, motorcycle and airborne units, and regular or dummy supply units (47.35) fly; nothing else is carried |
 | An SGSU reacting to the enemy (35.12) | by the owner's standing order, given beforehand: hold, or fall back to a named hex; with none, or one it cannot reach, the nearest friendly facility, else one hex clear. It is not asked at the moment. Holding is read from "may react": it is lost only when the enemy enters its hex. Its Capability Point Allowance is in no table: a medium truck's 30 stands in |
 | Captured aircraft used by the captor (35.27) | they are lost |

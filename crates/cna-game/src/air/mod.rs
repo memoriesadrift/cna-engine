@@ -6,6 +6,7 @@
 //! strategic air war yet (`NOT_SIMULATED.md`).
 
 mod ashore;
+mod airdrop;
 mod airlift;
 mod malta_extras;
 mod offmap;
@@ -378,6 +379,17 @@ pub enum Mission {
         lane: u8,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         torpedoes: bool,
+    },
+    /// Drop an airborne unit into a hex from the field it stands at
+    /// (42.4).
+    Airdrop {
+        hex: HexId,
+        unit: PieceId,
+    },
+    /// Drop Ammunition and Stores (42.46).
+    SupplyDrop {
+        hex: HexId,
+        load: crate::logistics::Stock,
     },
     /// Fighters drawing the fire of a convoy's guns (41.65 E, 40.7).
     ConvoySuppress {
@@ -987,6 +999,10 @@ pub struct AirState {
     /// (35.15).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub crew_trucks: BTreeMap<PieceId, String>,
+    /// The stage, from the game's first, in which each unit was last
+    /// airdropped (42.47, 42.48).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub dropped: BTreeMap<PieceId, u32>,
     /// Malta's anti-aircraft points (60.46); they fire from slice 3.
     pub malta_aa: u32,
     /// Each side's choices as attacker, its own secret (45.23, 45.33).

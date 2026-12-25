@@ -94,7 +94,8 @@ impl GameState {
             && match m {
                 Mission::Transfer { .. } => true,
                 Mission::Transport { .. } => refitted && t.lift > 0,
-                Mission::Supply { .. } => refitted && t.hold > 0,
+                Mission::Supply { .. } | Mission::SupplyDrop { .. } => refitted && t.hold > 0,
+                Mission::Airdrop { .. } => refitted && t.lift > 0,
                 Mission::Cap { .. } => refitted && armed && t.can.cap,
                 Mission::FlakSuppression { .. } | Mission::ConvoySuppress { .. } => {
                     refitted && armed && t.can.strafe
@@ -283,6 +284,14 @@ impl GameState {
                 on_map(&hex)
             }
             Mission::Cap { hex, .. } | Mission::FlakSuppression { hex } => on_map(hex),
+            Mission::Airdrop { hex, .. } => {
+                self.air_drop_zone(data, side, hex, false)?;
+                on_map(hex)
+            }
+            Mission::SupplyDrop { hex, .. } => {
+                self.air_drop_zone(data, side, hex, true)?;
+                on_map(hex)
+            }
             // A lane is no place: `air_reach` measures to it.
             Mission::ConvoyRecon { .. }
             | Mission::ConvoyCap { .. }
@@ -406,6 +415,14 @@ impl GameState {
             {
                 return Err(refuse("41.86", "only the port of Tripoli is bombed by night"));
             }
+            if let Mission::Airdrop { hex, unit } = &s.mission {
+                self.air_check_drop(data, side, unit, f.at.hex(), hex)?;
+                let (_, planes) = carried.entry(unit).or_insert(("", 0));
+                if *planes > 0 {
+                    return Err(refuse("42.32", format!("{unit} flies once")));
+                }
+                *planes += s.count;
+            }
             if let Mission::Transport { to, unit } = &s.mission {
                 self.air_cargo(data, side, unit, f.at.hex())?;
                 if to == &s.from || air.facilities[to].at.hex().is_none() {
@@ -501,7 +518,7 @@ impl GameState {
             {
                 return Err(refuse("42.31", "those planes carry nothing"));
             }
-            if let Mission::Transport { unit, .. } = &s.mission
+            if let Mission::Transport { unit, .. } | Mission::Airdrop { unit, .. } = &s.mission
                 && !self.pieces[unit].kind.is_supply()
             {
                 let lift: u32 = picks.iter().map(|id| self.air_type(data, *id).lift).sum();
@@ -656,6 +673,7 @@ impl GameState {
             let flights = self.air_box_defence(data, flights, night, events);
             let flights = self.air_flak(data, flights, night, events);
             self.air_transport(&flights, events);
+            self.air_drop(data, &flights, events);
             self.air_supply_flights(data, &flights, &sky.flights, events);
             self.air_reconnaissance(data, &flights, events);
             self.air_attacks(data, &flights, &airborne, events);

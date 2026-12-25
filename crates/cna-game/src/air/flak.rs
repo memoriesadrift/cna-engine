@@ -33,7 +33,10 @@ fn group(m: &Mission) -> Option<u8> {
         Mission::Strafe { .. } => Some(0),
         Mission::Bomb { .. } => Some(1),
         Mission::Recon { .. } => Some(2),
-        Mission::Transport { .. } | Mission::Supply { .. } => Some(3),
+        Mission::Transport { .. }
+        | Mission::Supply { .. }
+        | Mission::Airdrop { .. }
+        | Mission::SupplyDrop { .. } => Some(3),
         // 46: patrols fly above it; suppressors are not fired on (R-195).
         Mission::Cap { .. }
         | Mission::FlakSuppression { .. }

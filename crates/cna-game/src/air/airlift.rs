@@ -48,8 +48,18 @@ impl GameState {
     ) -> Result<(), Illegal> {
         let mut wanted: BTreeMap<&str, Stock> = BTreeMap::new();
         for f in flights {
-            let Mission::Supply { to, load } = &f.mission else {
-                continue;
+            let (to, load) = match &f.mission {
+                Mission::Supply { to, load } => (Some(to), load),
+                Mission::SupplyDrop { load, .. } => {
+                    if load.fuel > 0 || load.water > 0 {
+                        return Err(Illegal::new(
+                            "42.46",
+                            "only Ammunition and Stores are airdropped",
+                        ));
+                    }
+                    (None, load)
+                }
+                _ => continue,
             };
             if !self.modules.air_rules_2 || !self.air_joint() {
                 return Err(Illegal::new(
@@ -60,7 +70,9 @@ impl GameState {
             if load.is_empty() {
                 return Err(Illegal::new("42.31", "a supply flight with nothing aboard"));
             }
-            if to == &f.from || self.air_ref().facilities[to].at.hex().is_none() {
+            if to.is_some_and(|to| {
+                to == &f.from || self.air_ref().facilities[to].at.hex().is_none()
+            }) {
                 return Err(Illegal::new(
                     "42.33",
                     "supplies are flown to another field on the map",
@@ -114,8 +126,10 @@ impl GameState {
         events: &mut Vec<Event>,
     ) {
         for f in sent {
-            let Mission::Supply { to, load } = &f.mission else {
-                continue;
+            let (to, load) = match &f.mission {
+                Mission::Supply { to, load } => (to.clone(), load),
+                Mission::SupplyDrop { hex, load } => (hex.to_string(), load),
+                _ => continue,
             };
             // Each day's and night's flights are resolved apart.
             if f.night {
@@ -157,18 +171,23 @@ impl GameState {
                 *lost.get_mut(s) = taken.get(s) - kept;
             }
             self.ledger_mut(f.side).lost.add(lost);
-            let hex = self.air_ref().facilities[to]
-                .at
-                .hex()
-                .expect("checked")
-                .clone();
             if !down.is_empty() {
-                self.air_mut().freight_down.push((f.side, hex, down));
+                match &f.mission {
+                    // 42.46: what is dropped may be used at once.
+                    Mission::SupplyDrop { hex, .. } => {
+                        self.air_put_down(f.side, hex.clone(), down);
+                    }
+                    _ => {
+                        let at = &self.air_ref().facilities[&to].at;
+                        let hex = at.hex().expect("checked").clone();
+                        self.air_mut().freight_down.push((f.side, hex, down));
+                    }
+                }
             }
             events.push(Event::Air(AirEvent::Airlifted {
                 side: f.side,
                 from: f.from.clone(),
-                to: to.clone(),
+                to,
                 stock: down,
                 lost,
             }));
@@ -179,13 +198,17 @@ impl GameState {
     pub(super) fn air_distribute_freight(&mut self) {
         let down = std::mem::take(&mut self.air_mut().freight_down);
         for (side, hex, stock) in down {
-            let at = Location::Hex(hex);
-            let id = self
-                .dumps_at(side, &at)
-                .into_iter()
-                .find(|id| self.pieces[id].kind == PieceKind::Dump)
-                .unwrap_or_else(|| self.new_dump(side, at));
-            self.logistics.dumps.entry(id).or_default().add(stock);
+            self.air_put_down(side, hex, stock);
         }
+    }
+
+    fn air_put_down(&mut self, side: Side, hex: HexId, stock: Stock) {
+        let at = Location::Hex(hex);
+        let id = self
+            .dumps_at(side, &at)
+            .into_iter()
+            .find(|id| self.pieces[id].kind == PieceKind::Dump)
+            .unwrap_or_else(|| self.new_dump(side, at));
+        self.logistics.dumps.entry(id).or_default().add(stock);
     }
 }
