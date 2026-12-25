@@ -47,6 +47,9 @@ impl GameState {
     /// (R-121): `companies` is how many have been charged before this one
     /// and is advanced for a company.
     fn ammo_due(&self, id: &PieceId, role: Role, phasing: bool, companies: &mut u32) -> u32 {
+        if self.commando_supplied(id) {
+            return 0;
+        }
         let Some(eq) = self.pieces[id].equivalent else {
             return 0;
         };

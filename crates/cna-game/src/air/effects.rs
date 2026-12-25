@@ -599,7 +599,12 @@ impl GameState {
             if units(side) {
                 continue;
             }
-            if units(side.other()) {
+            // The SAS raids a field and leaves it standing (27.82).
+            let takes = self
+                .pieces_at(&hex)
+                .into_iter()
+                .any(|p| p.side != side && self.is_combatant(p) && !self.only_raids(p));
+            if takes {
                 self.air_overrun(&id, side, events);
                 continue;
             }

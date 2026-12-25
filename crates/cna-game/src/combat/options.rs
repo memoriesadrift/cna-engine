@@ -136,6 +136,16 @@ impl GameState {
                 }
             }
         }
+        // 30.39: the Commonwealth ships the San Giorgio reaches.
+        if blockship {
+            for t in self.pieces.values() {
+                if self.blockship_reaches_ship(data, ship, t)
+                    && let Some(n) = t.hex().and_then(&reach)
+                {
+                    ship_points.insert(t.id.clone(), n);
+                }
+            }
+        }
         // 30.12: the facilities in reach.
         if let Some(at) = ship.hex().filter(|_| !blockship) {
             for hex in data.map.neighbours(at).into_iter().chain([at.clone()]) {

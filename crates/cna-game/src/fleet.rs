@@ -55,7 +55,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 /// Alexandria's two hexes: the sea hexes touching them are 1 sea hex
 /// out (R-019's count). Alexandria is not in `places.json`.
-const ALEXANDRIA: [&str; 2] = ["E3613", "E3714"];
+pub(crate) const ALEXANDRIA: [&str; 2] = ["E3613", "E3714"];
 
 /// The farthest west a ship goes: hex row xx29 on sheet B (R-019).
 const WESTERN_SHEET: char = 'B';
@@ -148,7 +148,7 @@ fn reaches_adjacent(class: &str) -> bool {
 
 /// Sea distance from Alexandria of every sea hex reached by sea, the
 /// sea hexes touching Alexandria being 1 (R-019).
-fn sea_distances(map: &Map) -> BTreeMap<HexId, u32> {
+pub(crate) fn sea_distances(map: &Map) -> BTreeMap<HexId, u32> {
     let is_sea = |h: &HexId| map.hex(h).is_some_and(|x| x.terrain == Terrain::Sea);
     let mut dist = BTreeMap::new();
     let mut queue = VecDeque::new();
@@ -174,7 +174,7 @@ fn sea_distances(map: &Map) -> BTreeMap<HexId, u32> {
 }
 
 /// Why a ship may not be placed in `hex`, if it may not (30.1x, R-019).
-fn station_refusal(map: &Map, hex: &HexId) -> Option<Illegal> {
+pub(crate) fn station_refusal(map: &Map, hex: &HexId) -> Option<Illegal> {
     let Some(h) = map.hex(hex) else {
         return Some(Illegal::new("30.1x", format!("{hex}: not on the map")));
     };
@@ -300,7 +300,7 @@ impl GameState {
     /// Whether `ship` may be placed at sea this phase E (30.1x): in port
     /// with no port time owed and at least half its guns, or at sea fewer
     /// than three OpStages in a row.
-    fn free_to_sail(&self, data: &Data, ship: &PieceId) -> bool {
+    pub(crate) fn free_to_sail(&self, data: &Data, ship: &PieceId) -> bool {
         let Some(r) = self.fleet.get(ship) else {
             return false;
         };
@@ -331,7 +331,7 @@ impl GameState {
     /// Whether the scenario still bars every warship from sailing
     /// (`first_sail`: Graziani's Offensive's 60.45, Rommel's Arrival's
     /// 61.37). Ships in port meanwhile serve their port time as usual.
-    fn before_first_sail(&self, data: &Data) -> bool {
+    pub(crate) fn before_first_sail(&self, data: &Data) -> bool {
         let now = GameTime::new(self.clock.game_turn, self.clock.stage);
         data.scenario
             .side(Side::Cw)

@@ -183,7 +183,8 @@ pub fn events_for(
             }
             let reveals = matches!(
                 event,
-                Event::RaiderSpotted { .. }
+                Event::Land(_)
+                    | Event::RaiderSpotted { .. }
                     | Event::RommelRaided { .. }
                     | Event::RaiderFormed { .. }
                     | Event::DumpRaided { .. }
@@ -274,6 +275,7 @@ fn seen(state: &GameState, event: &Event) -> Seen {
     use Seen::{Assault, Own, Public, Reduced};
     let of = |id: &PieceId| side_of(state, id);
     match event {
+        E::Land(l) => l.owner().map_or(Public, |side| Own(Some(side))),
         E::Air(a) if a.is_public() => Public,
         E::Air(a) => Own(Some(a.side())),
         E::PhaseStarted { .. }

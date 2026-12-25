@@ -119,11 +119,14 @@ fn anti_air_points_out_of_play_are_not_scored_f28() {
     );
 }
 
-// 64.53 is not built, so the short campaign's Axis totals are unknown.
+// 64.53 gives the short campaign's Axis totals: before `land_rules_2`
+// they were unknown and nothing Axis scored.
 #[test]
-fn the_short_campaign_scores_no_unused_axis_points_until_64_53() {
+fn the_short_campaign_scores_unused_axis_points_under_64_53() {
     let data = load("short-campaign-game");
-    let state = GameState::with_modules(&data, 7, Modules::ALL).unwrap();
+    let mut state = GameState::with_modules(&data, 7, Modules::ALL).unwrap();
+    assert!(state.unused_replacements(&data, Side::Axis) > 0);
+    state.modules.land_rules_2 = false;
     assert_eq!(state.unused_replacements(&data, Side::Axis), 0);
     assert!(state.unused_replacements(&data, Side::Cw) > 0);
 }

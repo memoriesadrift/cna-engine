@@ -181,6 +181,23 @@ impl GameState {
             && item.item.contains("-aa")
     }
 
+    /// `lifetime`, for this game's rules.
+    pub(crate) fn replacement_lifetime(&self, data: &Data, item: &Item) -> Option<u32> {
+        let whole = Self::lifetime(data, item);
+        if !self.cuts_italian_chart(data) || item.nation != "it" {
+            return whole;
+        }
+        // 64.53: the Axis keeps 60 CV points.
+        if item.item == "cv-l3-or-cv-33-35" {
+            return Some(60);
+        }
+        whole.map(|n| n - plannable_through(data, item, n, ITALIAN_CUT_TURN).div_ceil(2))
+    }
+
+    fn cuts_italian_chart(&self, data: &Data) -> bool {
+        self.modules.land_rules_2 && data.slug() == "short-campaign-game"
+    }
+
     /// The most of `item` the scenario leaves in the whole game.
     fn lifetime(data: &Data, item: &Item) -> Option<u32> {
         // The Italian chart prints a ceiling by dates, and no other.
@@ -253,7 +270,8 @@ impl GameState {
             _ => t == turn,
         };
         let drawn: u32 = mine().map(|l| l.points).sum();
-        let mut room = Self::lifetime(data, item)
+        let mut room = self
+            .replacement_lifetime(data, item)
             .unwrap_or(u32::MAX)
             .saturating_sub(drawn);
         if let Some(max) = period.max {
@@ -657,7 +675,7 @@ impl GameState {
         }
     }
 
-    fn add_waiting(&mut self, side: Side, hex: &HexId, name: &str, points: u32) {
+    pub(crate) fn add_waiting(&mut self, side: Side, hex: &HexId, name: &str, points: u32) {
         *self
             .repaired
             .entry(side)
@@ -947,8 +965,11 @@ impl GameState {
 
     /// 64.74: the points allotted on `side`'s charts and never planned.
     pub(crate) fn unused_replacements(&self, data: &Data, side: Side) -> u32 {
-        // 64.53 sets the short campaign's Axis totals, and is not built.
-        if side == Side::Axis && data.slug() == "short-campaign-game" {
+        // Without 64.53's cuts the short campaign's Axis totals are unknown.
+        if side == Side::Axis
+            && data.slug() == "short-campaign-game"
+            && !self.cuts_italian_chart(data)
+        {
             return 0;
         }
         data.production
@@ -963,7 +984,9 @@ impl GameState {
                     .filter(|l| l.nation == i.nation && l.item == i.item)
                     .map(|l| l.points)
                     .sum();
-                Self::lifetime(data, i).unwrap_or(0).saturating_sub(drawn)
+                self.replacement_lifetime(data, i)
+                    .unwrap_or(0)
+                    .saturating_sub(drawn)
             })
             .sum()
     }
@@ -1208,5 +1231,81 @@ mod tests {
             .apply(&data, Side::Axis, plan("it", "infantry", 5, "benghazi"))
             .unwrap();
         assert_eq!(state.unused_replacements(&data, Side::Axis), before - 5);
+    }
+}
+
+/// The last Game-Turn whose Italian points 64.53 halves.
+const ITALIAN_CUT_TURN: u8 = 24;
+
+/// How many of `item`'s `whole` points could have been planned for
+/// Game-Turns up to `last`: the cap of each turn, month or fortnight,
+/// within the ceiling of the dates it falls in.
+fn plannable_through(data: &Data, item: &Item, whole: u32, last: u8) -> u32 {
+    let mut all = 0;
+    // The points so far under the current ceiling, and the ceiling.
+    let (mut run, mut ceiling) = (0, whole);
+    let mut window = None;
+    for turn in 1..=last {
+        let Some(period) = item
+            .periods
+            .iter()
+            .rfind(|p| turn >= p.from_turn && p.to_turn.is_none_or(|t| turn <= t))
+        else {
+            continue;
+        };
+        // A period with a total of its own starts a new ceiling.
+        if let Some(total) = period.total.filter(|_| turn == period.from_turn) {
+            all += run.min(ceiling);
+            (run, ceiling) = (0, total);
+        }
+        let now = match period.max_per {
+            Some(Per::Month) => data
+                .calendar
+                .week(u32::from(turn))
+                .map(|w| (w.year, w.month)),
+            Some(Per::Fortnight) => Some((0, u32::from((turn - 1) / 2))),
+            _ => Some((0, u32::from(turn))),
+        };
+        if now != window {
+            window = now;
+            run += period.max.unwrap_or(whole);
+        }
+    }
+    (all + run.min(ceiling)).min(whole)
+}
+
+#[cfg(test)]
+mod short_campaign_tests {
+    use super::*;
+    use crate::state::Modules;
+
+    // 64.53: half of what the Italian chart allowed through Game-Turn 24
+    // is lost, and the Axis keeps 60 CV points.
+    #[test]
+    fn the_short_campaign_cuts_the_italian_chart_64_53() {
+        let data = Data::load("short-campaign-game").unwrap();
+        let mut state = GameState::with_modules(&data, 7, Modules::ALL).unwrap();
+        let of = |state: &GameState, name: &str| {
+            let item = data
+                .production
+                .items
+                .iter()
+                .find(|i| i.nation == "it" && i.item == name)
+                .expect("a chart row");
+            state.replacement_lifetime(&data, item)
+        };
+        // Infantry: 100 to GT24, of 1,200.
+        assert_eq!(of(&state, "infantry"), Some(1150));
+        // Light AA: 15 to GT24, of 60: 8 lost.
+        assert_eq!(of(&state, "light-aa"), Some(52));
+        // 75/18: one a turn from GT9, but 6 in all: 3 lost of 11.
+        assert_eq!(of(&state, "75-18-howitzer"), Some(8));
+        assert_eq!(of(&state, "cv-l3-or-cv-33-35"), Some(60));
+        // Nothing of it was plannable by GT24.
+        assert_eq!(of(&state, "ca-m-13-40"), Some(49));
+        assert!(state.unused_replacements(&data, Side::Axis) > 0);
+        state.modules.land_rules_2 = false;
+        assert_eq!(of(&state, "infantry"), Some(1200));
+        assert_eq!(state.unused_replacements(&data, Side::Axis), 0);
     }
 }

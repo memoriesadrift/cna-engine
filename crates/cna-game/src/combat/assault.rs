@@ -1270,6 +1270,12 @@ impl GameState {
             .unwrap_or(0);
         let from: Vec<HexId> = attackers.iter().map(|c| c.hex.clone()).collect();
         shifts += self.minefield_shift(target, phasing.other(), &from, Kind::Defence);
+        // 23.24: the engineers' column against a fortification.
+        let assaulting: Vec<(PieceId, HexId)> = attackers
+            .iter()
+            .map(|c| (c.piece.clone(), c.hex.clone()))
+            .collect();
+        shifts += self.engineer_column(data, target, &assaulting);
         // 49.4: defending tanks with no fuel give the attacker two columns.
         if defenders.iter().any(|c| self.stalled(data, &c.piece)) {
             shifts += 2;
@@ -1470,20 +1476,40 @@ impl GameState {
         // the vulnerability losses after, which are gone, not captured.
         let a_spoils_before = self.spoil_toe(data, &attacker_ids);
         let d_spoils_before = self.spoil_toe(data, &in_hex);
+        // 15.17: the loser's guns first, where it so wishes.
+        let (a_gun_raw, a_gun_toe) = self.guns_take_losses(
+            data,
+            phasing,
+            &mut attacker_shares,
+            Kind::Offence,
+            paren_a,
+            a_lost,
+            &mut events,
+        );
         let (_, a_toe) = self.absorb(
             data,
             &mut attacker_shares,
             |p| p.per_point(Kind::Offence, paren_a),
-            a_lost,
+            a_lost.saturating_sub(a_gun_raw),
+            &mut events,
+        );
+        let (d_gun_raw, d_gun_toe) = self.guns_take_losses(
+            data,
+            phasing.other(),
+            &mut defender_shares,
+            Kind::Defence,
+            paren_d,
+            d_lost,
             &mut events,
         );
         let (_, d_toe) = self.absorb(
             data,
             &mut defender_shares,
             |p| p.per_point(Kind::Defence, paren_d),
-            d_lost,
+            d_lost.saturating_sub(d_gun_raw),
             &mut events,
         );
+        let (a_toe, d_toe) = (a_toe + a_gun_toe, d_toe + d_gun_toe);
         let lost_spoils = |before: BTreeMap<&'static str, (u32, u32)>,
                            after: BTreeMap<&'static str, (u32, u32)>| {
             before

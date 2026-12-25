@@ -169,6 +169,7 @@ const STATE_KEEPS: &[&str] = &[
 const STATE_FILTERS: &[&str] = &[
     "axis_held_since",
     "convoy_lanes",
+    "land2",
     "escaped",
     "fleet_strikes",
     "chariot_raid",
@@ -321,6 +322,10 @@ pub fn view_for(
         .unwrap_or_default();
     if !dummies.is_empty() {
         obj.insert("dummy_tank_options".into(), json!(dummies));
+    }
+    // The second-round rules' optional orders (27.7, 27.8, 30.5, 32.35).
+    if let Some(options) = viewer.and_then(|side| state.land2_options(data, side)) {
+        obj.insert("land2_options".into(), options);
     }
     // The hexes the viewer may surrender now, and to where (17.5).
     let surrenders = viewer
@@ -647,6 +652,11 @@ pub fn view_for(
         && let Some(o) = v.as_object_mut()
     {
         o.remove("convoy_lanes");
+    }
+    // What `land2` remembers is each side's own business; a side learns
+    // its choices and limits from `land2_options`.
+    if let Some(o) = v.as_object_mut() {
+        o.remove("land2");
     }
     // Morale and its training are secret (3.61).
     for key in ["split", "training"] {

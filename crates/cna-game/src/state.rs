@@ -365,6 +365,10 @@ pub struct Modules {
     /// walking home (28.12, 28.14, 28.24).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub prisoner_rules: bool,
+    /// Layforce and the SAS, naval transport, supply units by sea and the
+    /// other second-round land rules (`land2`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub land_rules_2: bool,
     /// Malta's fields counted in planes, not squadrons (44.14).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub air_extras: bool,
@@ -435,6 +439,7 @@ impl Modules {
         small_units: true,
         tank_delivery: true,
         prisoner_rules: true,
+        land_rules_2: true,
         air_extras: true,
         air_rules_2: true,
         logistics_game: false,
@@ -579,6 +584,9 @@ pub struct GameState {
     /// When each raider counter was last eliminated, for 27.16's wait.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub raiders_lost: BTreeMap<PieceId, cna_data::time::GameTime>,
+    /// What the `land_rules_2` cases remember.
+    #[serde(default, skip_serializing_if = "crate::land2::Land2State::is_empty")]
+    pub land2: crate::land2::Land2State,
     /// Who acts first this OpStage.
     pub player_a: Option<Side>,
     /// Supply units planned and on their way (32.4x).
@@ -900,6 +908,7 @@ impl GameState {
             spot_tried: BTreeSet::new(),
             axis_initiative_pinned_through: None,
             raiders_lost: BTreeMap::new(),
+            land2: Default::default(),
             player_a: None,
             organised: false,
             attachment_tracked: false,
@@ -1048,6 +1057,7 @@ impl GameState {
         self.catch_squadrons(data, &mut events);
         self.air_open_due(data, &mut events);
         self.record_control(&events);
+        self.land2_after(data);
         self.settle_logistics(data, &mut events);
         self.raise_prisoner_shift(data);
         self.log.push(LoggedOrder { player, order });
@@ -1218,6 +1228,10 @@ impl GameState {
             }
             (_, Order::LoadTrucks { piece, cargo }) => {
                 self.load_trucks(data, player, piece, *cargo)
+            }
+            (None, Order::Land(o)) => self.land_order(data, player, o),
+            (Some(Pending::ForcedRetreat { .. }), Order::Land(o)) => {
+                self.land_order(data, player, o)
             }
             (Some(Pending::SetUp { .. }), Order::Air(a)) => self.air_order(data, player, Some(a)),
             (Some(Pending::SetUp { .. }), Order::Pass) if self.air_confirm_due(data, player) => {

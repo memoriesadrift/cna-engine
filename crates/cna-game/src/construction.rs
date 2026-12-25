@@ -307,9 +307,11 @@ impl GameState {
 
     /// An engineer for minefield work (24.31, 26.11, 26.23): an engineer
     /// combat unit, or a Commonwealth E-HQ.
-    fn field_engineer(&self, data: &Data, p: &Piece) -> bool {
-        self.engineer_capable(data, p)
-            && (p.kind == PieceKind::Combat || (p.kind == PieceKind::Hq && p.side == Side::Cw))
+    pub(crate) fn field_engineer(&self, data: &Data, p: &Piece) -> bool {
+        // 23.15: a Scorpion battalion, against minefields only.
+        self.scorpions(p)
+            || self.engineer_capable(data, p)
+                && (p.kind == PieceKind::Combat || (p.kind == PieceKind::Hq && p.side == Side::Cw))
     }
 
     /// `builders` is one field engineer of `player`'s.
