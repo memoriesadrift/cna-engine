@@ -8,6 +8,7 @@
 mod ashore;
 mod airlift;
 mod malta_extras;
+mod offmap;
 mod tripoli;
 mod combat;
 mod effects;
@@ -312,6 +313,10 @@ pub enum StrafeTarget {
         hex: HexId,
     },
     Dump {
+        hex: HexId,
+    },
+    /// A water pipeline hex (40.67).
+    Pipeline {
         hex: HexId,
     },
     /// Aircraft on the ground at a facility.

@@ -141,6 +141,8 @@ impl GameState {
             Segment::Barrage => {
                 // A ship may bombard a coast no land unit fights on (30.2x).
                 if (fighting && self.barrage_needed(data))
+                    // 12.54: an air field with no one beside it.
+                    || self.air_shelling_possible(data)
                     || self.ships_may_fire(data)
                     || self.coastal_guns_may_fire(data)
                 {

@@ -254,3 +254,50 @@ fn planes_change_field_on_malta_without_flying_44_15() {
             .is_err()
     );
 }
+
+#[test]
+fn commonwealth_bases_off_the_map_are_bombed_and_rebuilt_36_5() {
+    let mut state = at_missions(4);
+    let base = Mission::Bomb {
+        target: BombTarget::Facility {
+            facility: "deversoir".into(),
+        },
+    };
+    assert!(state.air_target(data(), Side::Axis, &base).is_ok());
+    let full = state.air_ref().facilities["deversoir"].level;
+    state.air_damage_facility("deversoir", 99, &Default::default());
+    assert_eq!(state.air_ref().facilities["deversoir"].level, 0);
+    for _ in 0..20 {
+        state.air_build_offmap(data());
+    }
+    assert_eq!(state.air_ref().facilities["deversoir"].level, full);
+    state.modules.air_rules_2 = false;
+    assert_eq!(
+        state.air_target(data(), Side::Axis, &base).unwrap_err().case,
+        "36.5"
+    );
+}
+
+#[test]
+fn guns_beside_an_air_field_alone_are_offered_it_12_54() {
+    let mut state = at_missions(4);
+    let field = state.air_ref().facilities["A4829"].at.hex().unwrap().clone();
+    let next = data().map.neighbours(&field)[0].clone();
+    let gun = state
+        .pieces
+        .values()
+        .find(|p| {
+            p.side == Side::Cw
+                && state.raw_of(data(), p, crate::combat::strength::Kind::Barrage) > 0
+        })
+        .expect("a gun")
+        .id
+        .clone();
+    state.pieces.get_mut(&gun).unwrap().location = crate::piece::Location::Hex(next);
+    let piece = state.pieces[&gun].clone();
+    let named = state.air_shell_options(data(), Side::Cw, &piece);
+    assert!(named.iter().any(|t| t.to_string() == "facility:A4829"));
+    assert!(state.air_shelling_possible(data()));
+    state.modules.air_rules_2 = false;
+    assert!(state.air_shell_options(data(), Side::Cw, &piece).is_empty());
+}

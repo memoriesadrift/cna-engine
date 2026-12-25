@@ -819,3 +819,14 @@ fn a_load_past_the_planes_or_the_dumps_is_refused_42_31_42_32() {
     assert_eq!(over(10_000, 1), Err("42.31"));
     assert_eq!(over(10, 9), Ok(()));
 }
+
+#[test]
+fn an_enemy_pipeline_may_be_strafed_but_not_the_railway_40_67() {
+    let state = game(4);
+    let laid = state.laid_pipeline(data(), Side::Cw);
+    let built = state.built_pipeline(data(), Side::Cw);
+    for h in laid.iter().chain(&built) {
+        assert!(state.air_pipeline_target(data(), Side::Cw, h));
+    }
+    assert!(!state.air_pipeline_target(data(), Side::Axis, &HexId::parse("A4829").unwrap()));
+}

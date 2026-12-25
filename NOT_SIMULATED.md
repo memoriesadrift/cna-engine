@@ -288,7 +288,7 @@ it. What a game with it on does not do:
 | Moving planes between Malta's fields for nothing (44.15) | with `air_rules_2` done by order before the stage's missions; with `air_extras` a level of a field handles 18 planes of the squadrons using it (44.14) |
 | Storms along a flight path (37.22) | only the take-off and target hexes are checked |
 | Tripoli and the Tunisia boxes (41.8) | with `air_rules_2` (new games) Commonwealth bombers raid the planes on the ground there (41.84) and, with the Logistics Game, the ports of Tripoli and Bizerta (41.83); the printed guns answer (41.85) and Axis fighters may patrol a box. The port is not raided without the Logistics Game, where nothing reads its level |
-| Rebuilding the Commonwealth's off-map air facilities (36.5) | nothing can damage them yet |
+| The Commonwealth's off-map air facilities (36.5) | with `air_rules_2` the Axis may bomb them down to no capacity, and one roll a Game-Turn on Malta's table rebuilds them, the worst hit first. 36.5 b (crews past the limit) is not modelled |
 | AA points placed by Maltese field (44.18) | with `air_rules_2` a waiting light or heavy AA replacement point may be sent to Malta, one a month, up to 48; the points are still shared evenly among the fields raided, and no raid takes them out |
 | Aircraft from outside the game on a Malta raid (44.25) | the engine adds them to the Axis's first sortie of their type, so a type held back gets none; they fly without pilot ratings |
 | Facilities a scenario lets its owner place (59.2) | the engine places them (a town first, at least 15 hexes from the enemy's starting units where it can); the owner cannot move them |
@@ -309,13 +309,13 @@ it. What a game with it on does not do:
 | Choices in reinforcement (34.8) | the engine deals a month's aircraft round its Game-Turns in chart order, forms one-type squadrons, and picks arrival bases and withdrawn squadrons unless the owner's standing order names them; new aircraft arrive fuelled, armed and refitted (the rules do not say); a printed count that is unreadable (January 1942's BR.20) delivers none; 34.82 D's counter shortage and USAAF ground crews (35.18) are not modelled. A ground crew called arrives in the next Naval Convoy Arrival Phase (34.82): it is called ahead, at any air step, and there is no pause in that phase to call one. A squadron withdrawal short of planes in reach stays owed and is taken in a later arrival phase (34.85; the rules set no penalty). A plane with no receiving base within its squadron capacity does not arrive (34.81 B) |
 | What a port's lost efficiency and mines do (55.18, 55.27, R-172) | recorded and recovered, but nothing reads them: 32.36's supply by sea and the Benghazi diversion are not simulated |
 | Engineers clearing harbour mines (55.27) | mines stay |
-| The water pipeline as a target (41.38) | none: this game has no water (32.11) and no pipeline but the railway's |
+| The water pipeline as a target (40.67) | with `air_rules_2` and the Logistics Game laid and built pipeline may be strafed, destroyed on 2 or more; the railway serving as pipeline goes with the railway (41.38). Without the Logistics Game there is no water |
 | Strafing armour (40.5) | not offered |
 | Airdrops (42.4) | none: no airborne unit is in this scenario |
 | Transports carrying anything but troops and supply units (42.31) | infantry without trucks, motorcycle and airborne units, and regular or dummy supply units (47.35) fly; nothing else is carried |
 | An SGSU reacting to the enemy (35.12) | by the owner's standing order, given beforehand: hold, or fall back to a named hex; with none, or one it cannot reach, the nearest friendly facility, else one hex clear. It is not asked at the moment. Holding is read from "may react": it is lost only when the enemy enters its hex. Its Capability Point Allowance is in no table: a medium truck's 30 stands in |
 | Captured aircraft used by the captor (35.27) | they are lost |
-| A barrage on a facility with no enemy unit beside it (12.54) | a barrage step only opens where units face each other, so it cannot be fired then. Roads, railways and fortifications are not barraged |
+| Barrage of facilities (12.54) | with `air_rules_2` guns next to an enemy air facility are offered it, and the barrage step opens for it though no unit stands there. Roads, railways and fortifications are not barraged without `works_in_play` |
 | Building and repairing air facilities (§24, 36.2) | a damaged facility stays damaged |
 | Emergency flight's choices (37.3x) | taken by the engine as an enemy combat unit comes next to the facility: once a stage, to the nearest friendly facility within double range |
 | A reconnoitred player's licence to misstate TOE strength by two (42.24) | the true strength is reported |
@@ -362,7 +362,7 @@ destination from the next Operations Stage (42.35), a transport lost taking its 
 flight that stays at the far end with transfer range (42.32b) is not offered, nor loads from
 trucks. The computer flies none.
 
-Not built: flak suppression over convoy lanes; the SGSU's own first-line trucks (35.15); damage to the water pipeline.
+Not built: flak suppression over convoy lanes; the SGSU's own first-line trucks (35.15).
 
 The computer opponent, with both games on, gathers its squadrons at set-up onto the
 airfields nearest its dumps, carries four Game-Turns of its ground crews' needs to

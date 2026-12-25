@@ -1039,6 +1039,7 @@ impl GameState {
                 StrafeTarget::Infantry { hex }
                 | StrafeTarget::Trucks { hex }
                 | StrafeTarget::Dump { hex }
+                | StrafeTarget::Pipeline { hex }
                 | StrafeTarget::Port { hex } => Some(hex.clone()),
                 StrafeTarget::Aircraft { facility } => field(facility),
             },

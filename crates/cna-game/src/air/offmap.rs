@@ -1,0 +1,92 @@
+//! The Commonwealth's air bases beyond the map (36.5): bombing lowers
+//! them, never destroys them, and they are built up again on Malta's
+//! construction table. Also the water pipeline as a strafing target
+//! (40.67), which the works rules rebuild.
+
+use crate::data::Data;
+use crate::piece::PieceId;
+use crate::state::GameState;
+use cna_data::map::HexId;
+use cna_data::scenario::Side;
+
+impl GameState {
+    /// Whether `id` is a Commonwealth base beyond the map that may be
+    /// bombed in this game.
+    pub(super) fn air_offmap_base(&self, data: &Data, id: &str) -> bool {
+        self.modules.air_rules_2
+            && data
+                .air
+                .off_map
+                .commonwealth_bases
+                .iter()
+                .any(|b| b.id == id)
+    }
+
+    /// 36.5: one roll a Game-Turn gives the levels rebuilt among all the
+    /// Commonwealth's bases off the map, the worst hit first.
+    pub(super) fn air_build_offmap(&mut self, data: &Data) {
+        if !self.modules.air_rules_2 {
+            return;
+        }
+        let mut short: Vec<(u32, String)> = data
+            .air
+            .off_map
+            .commonwealth_bases
+            .iter()
+            .filter_map(|b| {
+                let now = self.air_ref().facilities.get(&b.id)?.level;
+                let lost = b.max_squadrons?.saturating_sub(now);
+                (lost > 0).then(|| (lost, b.id.clone()))
+            })
+            .collect();
+        if short.is_empty() {
+            return;
+        }
+        short.sort_by(|a, b| b.cmp(a));
+        let mut built = data.air.malta.built(self.rng.d6());
+        for (lost, id) in short {
+            let n = built.min(lost);
+            built -= n;
+            self.air_mut().facilities.get_mut(&id).expect("listed").level += n;
+        }
+    }
+
+    /// Whether `side` has working pipeline in `hex` that is not the
+    /// railway (40.67).
+    pub(super) fn air_pipeline_target(&self, data: &Data, side: Side, hex: &HexId) -> bool {
+        self.modules.air_rules_2
+            && self.air_joint()
+            && (self.laid_pipeline(data, side).contains(hex)
+                || self.built_pipeline(data, side).contains(hex))
+    }
+
+    /// The enemy air facilities next to `firer` that its guns may shell
+    /// (12.51, 12.54), as they are named to the barrage.
+    pub(crate) fn air_shell_options(
+        &self,
+        data: &Data,
+        side: Side,
+        firer: &crate::piece::Piece,
+    ) -> Vec<PieceId> {
+        let (Some(air), Some(from), true) = (&self.air, firer.hex(), self.modules.air_rules_2)
+        else {
+            return Vec::new();
+        };
+        air.facilities
+            .iter()
+            .filter(|(_, f)| f.side != side && f.level > 0)
+            .filter(|(_, f)| f.at.hex().is_some_and(|h| data.map.adjacent(from, h)))
+            .map(|(id, _)| PieceId::from(format!("facility:{id}")))
+            .collect()
+    }
+
+    /// Whether some gun of either side stands next to an enemy air
+    /// facility, so that there is a barrage to fire with no enemy unit
+    /// beside it (12.54).
+    pub(crate) fn air_shelling_possible(&self, data: &Data) -> bool {
+        self.pieces.values().any(|p| {
+            !self.air_shell_options(data, p.side, p).is_empty()
+                && self.raw_of(data, p, crate::combat::strength::Kind::Barrage) > 0
+        })
+    }
+}

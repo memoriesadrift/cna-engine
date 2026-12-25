@@ -306,6 +306,7 @@ impl GameState {
             }
             StrafeTarget::Trucks { hex } => (Some(hex.clone()), "trucks", 1),
             StrafeTarget::Dump { hex } => (Some(hex.clone()), "dump", 1),
+            StrafeTarget::Pipeline { hex } => (Some(hex.clone()), "pipeline", 0),
             StrafeTarget::Port { .. } => return,
             StrafeTarget::Aircraft { facility } => (
                 self.air_ref().facilities[facility].at.hex().cloned(),
@@ -329,6 +330,12 @@ impl GameState {
         }));
         match target {
             StrafeTarget::Port { .. } => {}
+            // 40.67: any result of two or more.
+            StrafeTarget::Pipeline { hex } => {
+                if result >= 2 {
+                    self.logistics.pipeline_destroyed.insert(hex.clone());
+                }
+            }
             StrafeTarget::Infantry { hex } => {
                 // 40.61: one roll, on one battalion: the engine's pick is
                 // the largest.

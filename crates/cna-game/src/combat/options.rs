@@ -225,6 +225,7 @@ impl GameState {
                             }
                         }
                         targets.extend(self.facility_targets(data, side, p));
+                        targets.extend(self.air_shell_options(data, side, p));
                         // A firer with nobody in reach is no choice.
                         if targets.is_empty() {
                             return None;

@@ -157,6 +157,10 @@ impl GameState {
                 .get(id)
                 .filter(|f| f.side != side && f.level > 0)
                 .ok_or_else(|| refuse("41.36", format!("{id}: no enemy facility to attack")))?;
+            // 36.5: the Commonwealth's bases beyond the map may be bombed.
+            if side == Side::Axis && self.air_offmap_base(data, id) {
+                return Ok(f.at.clone());
+            }
             if side == Side::Cw && self.modules.air_rules_2 && super::tripoli::is_box(id) {
                 return Ok(f.at.clone());
             }
@@ -251,6 +255,14 @@ impl GameState {
                         hex.clone()
                     }
                     StrafeTarget::Trucks { hex } => hex.clone(),
+                    StrafeTarget::Pipeline { hex } => {
+                        need(
+                            self.air_pipeline_target(data, side.other(), hex),
+                            "40.67",
+                            "no enemy pipeline to strafe there",
+                        )?;
+                        hex.clone()
+                    }
                     StrafeTarget::Port { .. } => unreachable!("matched above"),
                     StrafeTarget::Dump { hex } => {
                         need(enemy_in(hex, true), "40.5", "no enemy supply there")?;

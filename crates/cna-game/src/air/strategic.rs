@@ -146,6 +146,7 @@ impl GameState {
         air.found.clear();
         air.raid = None;
         self.air_build_malta(data, events);
+        self.air_build_offmap(data);
         // 47.5 and 47.6 are §47's: with the Logistics Game the convoys
         // are its tonnage ones and trucks come by 20.6.
         if !self.air_joint() {
