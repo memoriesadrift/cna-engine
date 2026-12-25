@@ -68,6 +68,7 @@ fn lane_of(m: &Mission) -> Option<u8> {
     match m {
         Mission::ConvoyRecon { lane }
         | Mission::ConvoyCap { lane }
+        | Mission::ConvoySuppress { lane }
         | Mission::ConvoyBomb { lane, .. } => Some(*lane),
         _ => None,
     }
@@ -361,6 +362,12 @@ impl GameState {
                 }
                 Mission::ConvoyBomb { lane, .. }
                     if side == Side::Cw && air.found.contains(&lane) => {}
+                // 41.65 E, with 56.16's tonnage to give the convoy guns.
+                Mission::ConvoySuppress { lane }
+                    if side == Side::Cw
+                        && self.modules.air_rules_2
+                        && self.air_joint()
+                        && air.found.contains(&lane) => {}
                 Mission::ConvoyBomb { lane, .. } => {
                     return Err(Illegal::new(
                         "41.64",
@@ -563,10 +570,22 @@ impl GameState {
         lane: u8,
         events: &mut Vec<Event>,
     ) {
-        let points = self.air_convoy_tons(data, lane) / 1000;
+        // 40.74: three suppressors quieten a point of the ships' guns;
+        // they are fired at with the rest (40.72).
+        let suppressing: usize = who
+            .iter()
+            .filter(|i| matches!(flights[**i].mission, Mission::ConvoySuppress { .. }))
+            .map(|i| flights[*i].planes.len())
+            .sum();
+        let points = self.air_suppressed(self.air_convoy_tons(data, lane) / 1000, suppressing);
         let planes: Vec<(usize, u32)> = who
             .iter()
-            .filter(|i| matches!(flights[**i].mission, Mission::ConvoyBomb { .. }))
+            .filter(|i| {
+                matches!(
+                    flights[**i].mission,
+                    Mission::ConvoyBomb { .. } | Mission::ConvoySuppress { .. }
+                )
+            })
             .flat_map(|i| flights[*i].planes.iter().map(|p| (*i, *p)))
             .collect();
         if planes.is_empty() || points == 0 {

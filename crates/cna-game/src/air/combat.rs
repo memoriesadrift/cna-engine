@@ -1016,6 +1016,7 @@ impl GameState {
             Mission::ConvoyRecon { .. }
             | Mission::ConvoyCap { .. }
             | Mission::ConvoyBomb { .. }
+            | Mission::ConvoySuppress { .. }
             | Mission::MaltaCap
             | Mission::BoxCap { .. } => None,
             Mission::Recon { hex }

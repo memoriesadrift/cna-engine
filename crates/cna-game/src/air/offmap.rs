@@ -51,6 +51,28 @@ impl GameState {
         }
     }
 
+    /// 40.74: the anti-aircraft points left after `fighters` have drawn
+    /// their fire.
+    pub(super) fn air_suppressed(&self, points: u32, fighters: usize) -> u32 {
+        points.saturating_sub(u32::try_from(fighters / 3).unwrap_or(u32::MAX))
+    }
+
+    /// 37.22: the first storm a flight between two hexes would pass
+    /// through, by the path the engine flies it.
+    pub(super) fn air_storm_on_way(
+        &self,
+        data: &Data,
+        from: &HexId,
+        to: &HexId,
+    ) -> Option<HexId> {
+        if !self.modules.air_rules_2 {
+            return None;
+        }
+        super::air_path(data, from, to)
+            .into_iter()
+            .find(|h| self.air_storm(h))
+    }
+
     /// Whether `side` has working pipeline in `hex` that is not the
     /// railway (40.67).
     pub(super) fn air_pipeline_target(&self, data: &Data, side: Side, hex: &HexId) -> bool {

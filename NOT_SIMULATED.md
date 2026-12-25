@@ -286,7 +286,7 @@ it. What a game with it on does not do:
 | Repairing strafed planes (45.62) | always attempted; a success pays 1 fuel where there is any to draw, else the plane is lost. No stores are kept (R-174) |
 | Choosing which battalions are strafed (40.61) | every plane of a mission strafes the largest infantry battalion in the hex; one roll, losses from it alone |
 | Moving planes between Malta's fields for nothing (44.15) | with `air_rules_2` done by order before the stage's missions; with `air_extras` a level of a field handles 18 planes of the squadrons using it (44.14) |
-| Storms along a flight path (37.22) | only the take-off and target hexes are checked |
+| Storms along a flight path (37.22) | with `air_rules_2` a mission is refused if a storm lies on the engine's shortest path from a field to its target; off-map flights and scrambles check the two ends only |
 | Tripoli and the Tunisia boxes (41.8) | with `air_rules_2` (new games) Commonwealth bombers raid the planes on the ground there (41.84) and, with the Logistics Game, the ports of Tripoli and Bizerta (41.83); the printed guns answer (41.85) and Axis fighters may patrol a box. The port is not raided without the Logistics Game, where nothing reads its level |
 | The Commonwealth's off-map air facilities (36.5) | with `air_rules_2` the Axis may bomb them down to no capacity, and one roll a Game-Turn on Malta's table rebuilds them, the worst hit first. 36.5 b (crews past the limit) is not modelled |
 | AA points placed by Maltese field (44.18) | with `air_rules_2` a waiting light or heavy AA replacement point may be sent to Malta, one a month, up to 48; the points are still shared evenly among the fields raided, and no raid takes them out |
@@ -299,7 +299,7 @@ it. What a game with it on does not do:
 | Crete and, in campaigns begun in 1940, Italy and Sicily | opened when the first German long-range bombers arrive (Crete from Game-Turn 35); bombers move to Crete by themselves then |
 | Malta raids in the Italian and Desert Fox campaigns | the commitment chart (44.41) prints a row for neither: the Italian campaign has none, and the Desert Fox campaign reads the Campaign Game's row, as R-104 has it judged by the Campaign Game's victory rules |
 | USAAF ground crews (35.18) | the data has no American aircraft |
-| Flak from a convoy, and flak suppression over it (56.16, 41.65 E and F) | none: 56.16 counts a convoy's flak by its tons, and 47.61's convoys have no tonnage |
+| Flak from a convoy, and flak suppression over it (56.16, 41.65 E and F) | with the Logistics Game the ships fire a point a thousand tons and, with `air_rules_2`, fighters may suppress it (three to a point, 40.74). Neither without it: 47.61's convoys have no tonnage |
 | Replacement points by convoy (47.61–47.65) | convoys carry supply units, depots and motorisation points only |
 | What a successful convoy reconnaissance is told of size (42.53) | it learns the lane's supply units, depots and motorisation points (47.63); an empty lane reads as empty |
 | Which supply units or depots a 30 % result takes (47.65) | they are counted together and taken one of each in turn, a regular unit first |
@@ -362,7 +362,7 @@ destination from the next Operations Stage (42.35), a transport lost taking its 
 flight that stays at the far end with transfer range (42.32b) is not offered, nor loads from
 trucks. The computer flies none.
 
-Not built: flak suppression over convoy lanes; the SGSU's own first-line trucks (35.15).
+Not built: the SGSU's own first-line trucks (35.15).
 
 The computer opponent, with both games on, gathers its squadrons at set-up onto the
 airfields nearest its dumps, carries four Game-Turns of its ground crews' needs to

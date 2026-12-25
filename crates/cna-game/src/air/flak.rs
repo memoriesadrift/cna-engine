@@ -41,6 +41,7 @@ fn group(m: &Mission) -> Option<u8> {
         | Mission::ConvoyRecon { .. }
         | Mission::ConvoyCap { .. }
         | Mission::ConvoyBomb { .. }
+        | Mission::ConvoySuppress { .. }
         | Mission::MaltaCap
         | Mission::BoxCap { .. } => None,
     }

@@ -301,3 +301,26 @@ fn guns_beside_an_air_field_alone_are_offered_it_12_54() {
     state.modules.air_rules_2 = false;
     assert!(state.air_shell_options(data(), Side::Cw, &piece).is_empty());
 }
+
+#[test]
+fn no_plane_flies_through_a_storm_37_22() {
+    let mut state = at_missions(4);
+    let from = hex("D3613");
+    let to = hex("A4829");
+    let path = air_path(data(), &from, &to);
+    let middle = path[path.len() / 2].clone();
+    state.weather = crate::state::Weather::Sandstorm {
+        sheets: middle.to_string().chars().take(1).collect(),
+    };
+    assert!(state.air_storm_on_way(data(), &from, &to).is_some());
+    state.modules.air_rules_2 = false;
+    assert_eq!(state.air_storm_on_way(data(), &from, &to), None);
+}
+
+#[test]
+fn three_fighters_quieten_one_point_of_a_convoys_guns_40_74() {
+    let state = game(1);
+    assert_eq!(state.air_suppressed(15, 9), 12);
+    assert_eq!(state.air_suppressed(2, 30), 0);
+    assert_eq!(state.air_suppressed(5, 2), 5);
+}

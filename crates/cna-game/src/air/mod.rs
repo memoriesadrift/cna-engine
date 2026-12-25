@@ -375,6 +375,10 @@ pub enum Mission {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         torpedoes: bool,
     },
+    /// Fighters drawing the fire of a convoy's guns (41.65 E, 40.7).
+    ConvoySuppress {
+        lane: u8,
+    },
     /// Combat air patrol over Malta, either side's (44.0).
     MaltaCap,
     /// Fly supply points from the dumps at the field to another (42.3),

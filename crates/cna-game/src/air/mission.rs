@@ -96,7 +96,9 @@ impl GameState {
                 Mission::Transport { .. } => refitted && t.lift > 0,
                 Mission::Supply { .. } => refitted && t.hold > 0,
                 Mission::Cap { .. } => refitted && armed && t.can.cap,
-                Mission::FlakSuppression { .. } => refitted && armed && t.can.strafe,
+                Mission::FlakSuppression { .. } | Mission::ConvoySuppress { .. } => {
+                    refitted && armed && t.can.strafe
+                }
                 Mission::Bomb { .. } => refitted && armed && t.can.bomb,
                 Mission::Strafe { .. } => refitted && armed && t.can.strafe,
                 Mission::Recon { .. } => refitted && armed && t.can.recon,
@@ -284,6 +286,7 @@ impl GameState {
             // A lane is no place: `air_reach` measures to it.
             Mission::ConvoyRecon { .. }
             | Mission::ConvoyCap { .. }
+            | Mission::ConvoySuppress { .. }
             | Mission::ConvoyBomb { .. } => Ok(Site::Away(String::new())),
             Mission::MaltaCap => Ok(Site::Away("malta".into())),
             Mission::Recon { hex } => {
@@ -423,6 +426,15 @@ impl GameState {
                 && self.air_storm(h)
             {
                 return Err(refuse("37.22", format!("a storm lies over {h}")));
+            }
+            if let Site::Hex(h) = &target
+                && let Some(from) = f.at.hex()
+                && let Some(storm) = self.air_storm_on_way(data, from, h)
+            {
+                return Err(refuse(
+                    "37.22",
+                    format!("a storm lies on the way, at {storm}"),
+                ));
             }
             let picks: Vec<u32> = air
                 .flyable(&s.squadron, &s.from)
