@@ -261,8 +261,7 @@ pub(crate) fn port_hexes(data: &Data, port: &str) -> Vec<HexId> {
     hexes
 }
 
-
-#[cfg(test)]
-mod tests;
 #[cfg(test)]
 mod san_giorgio_tests;
+#[cfg(test)]
+mod tests;

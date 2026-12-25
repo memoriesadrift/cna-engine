@@ -67,8 +67,15 @@ fn go(s: &mut GameState, data: &Data, side: Side, o: LandOrder) -> Result<Vec<Ev
 fn beach(data: &Data, s: &GameState) -> HexId {
     let options = s.commando_options(data, Side::Cw);
     if options.is_empty() {
-        let e = s.clone().apply(data, Side::Cw, Order::Land(LandOrder::LandCommando {
-            piece: pid("unit:cw:sas"), ship: crate::fleet::ship_id("valiant"), hex: hex("D3714") }));
+        let e = s.clone().apply(
+            data,
+            Side::Cw,
+            Order::Land(LandOrder::LandCommando {
+                piece: pid("unit:cw:sas"),
+                ship: crate::fleet::ship_id("valiant"),
+                hex: hex("D3714"),
+            }),
+        );
         panic!("{e:?}");
     }
     let empty = |h: &&HexId| s.pieces_at(h).is_empty();

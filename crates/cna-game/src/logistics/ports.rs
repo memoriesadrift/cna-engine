@@ -531,7 +531,10 @@ impl GameState {
                 .iter()
                 .find(|p| turn >= p.from_turn && p.to_turn.is_none_or(|t| turn <= t))
                 .map_or(0, |p| p.max)
-                .min(self.truck_total(data, &row.item, row.total).saturating_sub(drawn));
+                .min(
+                    self.truck_total(data, &row.item, row.total)
+                        .saturating_sub(drawn),
+                );
             if want > most {
                 return Err(Illegal::new(
                     "20.66",

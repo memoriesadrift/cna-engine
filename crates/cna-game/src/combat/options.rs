@@ -139,10 +139,10 @@ impl GameState {
         // 30.39: the Commonwealth ships the San Giorgio reaches.
         if blockship {
             for t in self.pieces.values() {
-                if self.blockship_reaches_ship(data, ship, t) {
-                    if let Some(n) = t.hex().and_then(&reach) {
-                        ship_points.insert(t.id.clone(), n);
-                    }
+                if self.blockship_reaches_ship(data, ship, t)
+                    && let Some(n) = t.hex().and_then(&reach)
+                {
+                    ship_points.insert(t.id.clone(), n);
                 }
             }
         }

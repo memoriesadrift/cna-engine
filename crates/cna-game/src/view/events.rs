@@ -183,8 +183,8 @@ pub fn events_for(
             }
             let reveals = matches!(
                 event,
-                Event::Land(_) |
-                Event::RaiderSpotted { .. }
+                Event::Land(_)
+                    | Event::RaiderSpotted { .. }
                     | Event::RommelRaided { .. }
                     | Event::RaiderFormed { .. }
                     | Event::DumpRaided { .. }

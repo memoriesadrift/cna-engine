@@ -10,8 +10,8 @@ use crate::state::GameState;
 
 /// TOE points of Scorpions a battalion needs (23.15).
 const SCORPION_POINTS: u32 = 6;
-use cna_data::map::{HexId, Terrain};
 use cna_data::characteristics::Equivalent;
+use cna_data::map::{HexId, Terrain};
 use cna_data::scenario::Side;
 
 impl GameState {
@@ -174,12 +174,27 @@ mod tests {
         let before = (s.pieces[&foot].toe, s.pieces[&gun].toe);
         let mut events = Vec::new();
         let mut sh = shares(&s);
-        let none = s.guns_take_losses(&data, Side::Cw, &mut sh, Kind::Defence, false, 16, &mut events);
+        let none = s.guns_take_losses(
+            &data,
+            Side::Cw,
+            &mut sh,
+            Kind::Defence,
+            false,
+            16,
+            &mut events,
+        );
         assert_eq!(none, (0, 0), "not unless the owner wishes");
         s.land2.guns_absorb.insert(Side::Cw);
         let mut sh = shares(&s);
-        let (absorbed, toe) =
-            s.guns_take_losses(&data, Side::Cw, &mut sh, Kind::Defence, false, 16, &mut events);
+        let (absorbed, toe) = s.guns_take_losses(
+            &data,
+            Side::Cw,
+            &mut sh,
+            Kind::Defence,
+            false,
+            16,
+            &mut events,
+        );
         assert!(toe > 0 && absorbed <= 4, "{absorbed} raw, {toe} TOE");
         assert_eq!(s.pieces[&foot].toe, before.0);
         assert_eq!(s.pieces[&gun].toe, before.1 - toe);
@@ -192,9 +207,7 @@ mod tests {
         let engineer = s
             .pieces
             .values()
-            .find(|p| {
-                p.kind == PieceKind::Hq && s.engineer_capable(&data, p) && p.hex().is_some()
-            })
+            .find(|p| p.kind == PieceKind::Hq && s.engineer_capable(&data, p) && p.hex().is_some())
             .expect("an engineer HQ")
             .clone();
         let from = engineer.hex().unwrap().clone();

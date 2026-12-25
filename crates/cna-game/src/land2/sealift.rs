@@ -88,9 +88,8 @@ impl GameState {
     /// Whether `from` may send personnel to `to` this OpStage.
     fn check_lane(&self, data: &Data, from: &str, to: &str) -> Result<(), Illegal> {
         for port in [from, to] {
-            let bad = |case: &'static str, why: &str| {
-                Err(Illegal::new(case, format!("{port}: {why}")))
-            };
+            let bad =
+                |case: &'static str, why: &str| Err(Illegal::new(case, format!("{port}: {why}")));
             if row(port).is_none() {
                 return bad("30.54", "not a port that handles troops");
             }
@@ -111,7 +110,10 @@ impl GameState {
             }
         }
         if from == to {
-            return Err(Illegal::new("30.51", "a transfer is between ports".to_owned()));
+            return Err(Illegal::new(
+                "30.51",
+                "a transfer is between ports".to_owned(),
+            ));
         }
         Ok(())
     }
@@ -156,10 +158,7 @@ impl GameState {
         }
         let out = row(from).map_or(0, |r| r.1);
         let Some(into) = row(to).and_then(|r| r.0) else {
-            return Err(Illegal::new(
-                "30.54",
-                format!("{to} takes in no troops"),
-            ));
+            return Err(Illegal::new("30.54", format!("{to} takes in no troops")));
         };
         let Some(landing) = port_hexes(data, to).first().cloned() else {
             return Err(Illegal::new("30.51", format!("{to} is not on the map")));
@@ -178,7 +177,10 @@ impl GameState {
         let refusal = if sp > out.min(into) {
             Some(Illegal::new(
                 "30.54",
-                format!("{sp} stacking points: {from} to {to} takes {}", out.min(into)),
+                format!(
+                    "{sp} stacking points: {from} to {to} takes {}",
+                    out.min(into)
+                ),
             ))
         } else {
             self.over_ceiling_at(data, &landing)
@@ -238,7 +240,10 @@ impl GameState {
         if !self.friendly_port(data, &from, player) || !self.friendly_port(data, to, player) {
             return Err(bad("both ports must be friendly"));
         }
-        let max = data.shipping.port(to).map_or(1, |p| p.efficiency_level.max(1));
+        let max = data
+            .shipping
+            .port(to)
+            .map_or(1, |p| p.efficiency_level.max(1));
         let level = self.port_level(data, to);
         if player == Side::Cw {
             if !CW_SUPPLY_PORTS.contains(&from.as_str()) || !CW_SUPPLY_PORTS.contains(&to) {

@@ -1246,9 +1246,11 @@ fn plannable_through(data: &Data, item: &Item, whole: u32, last: u8) -> u32 {
     let (mut run, mut ceiling) = (0, whole);
     let mut window = None;
     for turn in 1..=last {
-        let Some(period) = item.periods.iter().rfind(|p| {
-            turn >= p.from_turn && p.to_turn.is_none_or(|t| turn <= t)
-        }) else {
+        let Some(period) = item
+            .periods
+            .iter()
+            .rfind(|p| turn >= p.from_turn && p.to_turn.is_none_or(|t| turn <= t))
+        else {
             continue;
         };
         // A period with a total of its own starts a new ceiling.
@@ -1260,7 +1262,7 @@ fn plannable_through(data: &Data, item: &Item, whole: u32, last: u8) -> u32 {
             Some(Per::Month) => data
                 .calendar
                 .week(u32::from(turn))
-                .map(|w| (u32::from(w.year), u32::from(w.month))),
+                .map(|w| (w.year, w.month)),
             Some(Per::Fortnight) => Some((0, u32::from((turn - 1) / 2))),
             _ => Some((0, u32::from(turn))),
         };

@@ -114,7 +114,10 @@ impl GameState {
         if piece.as_str() == LAYFORCE {
             let since = self.land2.in_alexandria.get(piece).copied();
             if since.is_none_or(|t| stage_number(self.now()) < stage_number(t) + LAYFORCE_WAIT) {
-                return Err(bad("27.73", "Layforce waits a full Game-Turn in Alexandria"));
+                return Err(bad(
+                    "27.73",
+                    "Layforce waits a full Game-Turn in Alexandria",
+                ));
             }
         }
         let in_port = matches!(
@@ -123,10 +126,7 @@ impl GameState {
                 && matches!(s.location, Location::Port(_))
         );
         if !in_port || self.before_first_sail(data) || !self.free_to_sail(data, ship) {
-            return Err(bad(
-                "27.83",
-                "that ship is not in port and free to sail",
-            ));
+            return Err(bad("27.83", "that ship is not in port and free to sail"));
         }
         Ok(())
     }
@@ -138,10 +138,7 @@ impl GameState {
             .hex(hex)
             .is_some_and(|h| h.coastal && h.terrain != Terrain::Sea);
         if !coastal {
-            return Err(Illegal::new(
-                "27.72",
-                format!("{hex} is not a coastal hex"),
-            ));
+            return Err(Illegal::new("27.72", format!("{hex} is not a coastal hex")));
         }
         if let Some(e) = crate::fleet::station_refusal(&data.map, hex) {
             return Err(e);
@@ -324,9 +321,7 @@ impl GameState {
             .air
             .as_deref()
             .and_then(|a| a.facilities.get(facility))
-            .is_some_and(|f| {
-                f.side == Side::Axis && f.at == crate::air::Site::Hex(hex.clone())
-            });
+            .is_some_and(|f| f.side == Side::Axis && f.at == crate::air::Site::Hex(hex.clone()));
         if !there {
             return Err(bad("27.85", "there is no Axis air facility there"));
         }
@@ -461,8 +456,7 @@ impl GameState {
         air.facilities
             .keys()
             .filter(|f| {
-                self.pending.is_none()
-                    && self.check_airfield_raid(data, player, &piece, f).is_ok()
+                self.pending.is_none() && self.check_airfield_raid(data, player, &piece, f).is_ok()
             })
             .map(|f| AirfieldRaid {
                 piece: piece.clone(),

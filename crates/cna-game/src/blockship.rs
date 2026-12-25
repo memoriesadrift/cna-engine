@@ -107,12 +107,7 @@ impl GameState {
 
     /// Whether the blockship may fire at the Commonwealth ship `target`
     /// (30.39), in an adjacent sea hex (30.17).
-    pub(crate) fn blockship_reaches_ship(
-        &self,
-        data: &Data,
-        ship: &Piece,
-        target: &Piece,
-    ) -> bool {
+    pub(crate) fn blockship_reaches_ship(&self, data: &Data, ship: &Piece, target: &Piece) -> bool {
         self.modules.land_rules_2
             && ship.kind == PieceKind::Blockship
             && target.kind == PieceKind::Ship
@@ -136,9 +131,9 @@ impl GameState {
                 self.pieces.values().any(|t| {
                     self.blockship_reaches_ship(data, ship, t)
                         || t.side != ship.side
-                        && matches!(t.kind, PieceKind::Combat | PieceKind::Hq)
-                        && t.hex()
-                            .is_some_and(|at| self.blockship_points(data, ship, at).is_ok())
+                            && matches!(t.kind, PieceKind::Combat | PieceKind::Hq)
+                            && t.hex()
+                                .is_some_and(|at| self.blockship_points(data, ship, at).is_ok())
                 })
             })
     }
