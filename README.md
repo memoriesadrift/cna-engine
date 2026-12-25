@@ -1,10 +1,15 @@
 # cna-engine
 
-A rules core for the Land Game of *The Campaign for North Africa*, written in
-Rust. Every ruling in the [`cna`](https://github.com/basmith7/cna) repo's
+A rules engine for *The Campaign for North Africa*, written in Rust: the Land
+Game, with the Logistics and Air Games as options. Every ruling in the
+[`cna`](https://github.com/memoriesadrift/cna) repo's
 `rulings/` is a switch here, so a *ruleset* is the printed rules plus one
 chosen option per ruling. The rules data is read directly from `cna`, which
 is a git submodule at `vendor/cna`.
+
+This is a fork of [`basmith7/cna-engine`](https://github.com/basmith7/cna-engine),
+which is archived. The computer opponent, and the browser game built around it,
+are in [`cna-app`](https://github.com/memoriesadrift/cna-app).
 
 Agents: read [`AGENTS.md`](AGENTS.md) first, for the invariants and gotchas the code doesn't show.
 
@@ -14,14 +19,18 @@ write the result to `probes/<id>.json` for the `cna` decision board. See
 [the design](docs/designs/2026-09-26-engine-probes-design.md).
 
 ```bash
-git clone --recursive https://github.com/basmith7/cna-engine.git
+git clone --recursive https://github.com/memoriesadrift/cna-engine.git
+cd cna-engine
 cargo test
 cargo run -p cna-probe -- run
 ```
 
 ## Playing in a browser
 
-`web/` is the browser UI on the same engine. It plays two ways: hot-seat,
+`web/` is the engine's own browser UI. It has no computer opponent and no
+controls for the Logistics or Air Games; those are in
+[`cna-app`](https://github.com/memoriesadrift/cna-app), whose UI started from
+this one. It plays two ways: hot-seat,
 two players at one screen on the engine compiled to WebAssembly
 (`crates/cna-web`, with the `vendor/cna` data built in), or online
 against `cna-server` (below). See [the
@@ -90,8 +99,10 @@ lobby lists your games, those awaiting your move first; a game's page is
 
 ### Self-hosting
 
-A `v*` tag builds the release image `ghcr.io/basmith7/cna` (the server
-with the browser client built in; `.github/workflows/build.yml`). To run
+Upstream's release image is `ghcr.io/basmith7/cna` (the server with the
+browser client built in). It predates this fork's work, and this fork has
+not published one: `.github/workflows/build.yml`, which runs on a `v*` tag,
+still names upstream's image. To run
 your own:
 
 1. Create a Discord application; its OAuth2 redirect is
@@ -111,13 +122,16 @@ health, a sign-in and one game created.
 
 ## Playing headless
 
-`cna-game` is the game state for one scenario, **Graziani's Offensive**
-(SPI 60.22, Land Game only), played from `vendor/cna`'s data: set-up with
+`cna-game` is the game state for one scenario, played from `vendor/cna`'s
+data. There are ten: Operation Brevity (a training scenario from outside the
+SPI rulebook), Graziani's Offensive, Rommel's Arrival, Operation Crusader, The
+Last Chance, The Long Retreat, and the Italian, Desert Fox, shorter and full
+campaigns. It covers set-up with
 free placements, the sequence of play (§5, §7) with initiative and weather,
 movement with CP, terrain, roads, stacking, zones of control, reaction and
 reserves (§6, §8–10, §18), the six combat steps (§11–15) on the rules core,
-and victory at the end of Game-Turn 6 (60.8, with R-110's route trace for
-the supply clause). Every order is validated before anything changes; an
+and each scenario's own victory conditions (in the Land Game alone, R-110's
+route trace stands in for the supply clause). Every order is validated before anything changes; an
 illegal one is rejected with the SPI case it breaks. When the game is over
 the state carries the victory report: each side's level and every
 objective checked. Phases and systems the engine passes through are in
@@ -131,7 +145,7 @@ cargo run -p cna-play -- log state.json -o log.json
 cargo run -p cna-play -- replay log.json -o replayed.json
 ```
 
-The rest of the Land Game turn (Mission 5) comes as modules (`Modules` in
+The rest of the Land Game comes as modules (`Modules` in
 `crates/cna-game/src/state.rs`), every one on in a new game and each
 switched off by name with `cna-play new --without <module>,…` (an
 unknown name lists them): §32's abstract supply (supply units with loads and
@@ -139,9 +153,11 @@ motorisation points, arrivals, convoys, rail, the air lift, capture),
 §21–22's breakdown and repair, §24–26's construction, the fleet (§30),
 patrols (§16), and each scenario's own set-up and victory rules (forts,
 railheads, withdrawals, release schedules, unattached motorisation,
-campaign wins), and barrage of fortifications and coastal guns against
-ships (§12.5, §30.35). Attachment and detachment (§19, with 19.5's limits and
-9.26's shells) and prisoners with their guards (§28) need no module.
+campaign wins), barrage of fortifications and coastal guns against
+ships (§12.5, §30.35), replacement production (§20), building in play,
+prisoners (§28), and the later Land rules such as Layforce, the SAS and sea
+transport. Attachment and detachment (§19, with 19.5's limits and
+9.26's shells) needs no module.
 Older saves load with the modules off and play as they did.
 
 A log is the scenario, the ruleset, the seed, the `vendor/cna` commit and
@@ -150,24 +166,33 @@ commit. `tests/games/` holds scripted games the tests replay:
 `setup.json` (set-up and one OpStage passed through) and
 `graziani-short.json` (set-up, two OpStages of moves, a reaction, barrages
 and a close assault, then passes to the end; its final state's SHA-256 and
-victory report are pinned). A scripted game pins the commit and the
-ruleset defaults, so a submodule bump or a changed default fails its
-replay test until the fixture is regenerated (the steps are under *Bumping
+victory report are pinned), with `graziani-m5.json` and
+`graziani-logistics.json` for the modules and the Logistics Game. A scripted
+game pins the commit and the ruleset defaults, so a submodule bump or a
+changed default fails its replay test until the fixture is regenerated (the steps are under *Bumping
 `vendor/cna`* in [`AGENTS.md`](AGENTS.md)).
 
 ## The Logistics Game (unfinished)
 
-`cna-play new <scenario> --logistics`, or the tick box on the browser's
-start screen, plays §48–58 in place of §32: supplies held by dumps, trucks
-and units, fuel, ammunition, water and stores, breakdown of supply lines,
+`cna-play new <scenario> --logistics`, or its tick box in
+[`cna-app`](https://github.com/memoriesadrift/cna-app), plays §48–58 in place of §32: supplies held by dumps, trucks
+and units, fuel, ammunition, water and stores, truck breakdown,
+infantry and light guns riding in their first-line trucks,
 the Axis's naval convoys and truck reinforcements, ports, coastal ships,
 the Commonwealth's shipping and railway, and barrage of dumps. It starts in
 every scenario except Operation Brevity, which has its own sequence of
-play. It is not complete: production, replacement points by convoy,
-and building in play are missing, and `NOT_SIMULATED.md` lists each gap. It
-is not one of the modules a new game turns on by itself. With `--air` too,
-the two unfinished games are played together: air supply comes from its
-stocks, and the air strikes its convoys, ports and stores.
+play. It is playable but not complete: `NOT_SIMULATED.md` lists each gap. It
+is not one of the modules a new game turns on by itself.
+
+## The Air Game (unfinished)
+
+`cna-play new <scenario> --air`, or its tick box in `cna-app`, adds §33–47: squadrons,
+pilots and ground crews, maintenance, air combat and flak, bombing and
+strafing, reconnaissance, transport and airdrops, Malta and the convoys. It
+needs a scenario with an air set-up, which is every one but Operation
+Brevity, and `NOT_SIMULATED.md` lists what it leaves out. With `--logistics`
+too, the two games are played together: air supply comes out of the
+Logistics Game's stocks, and aircraft strike its convoys, ports and stores.
 
 ## Probes
 
