@@ -1,6 +1,6 @@
 {
   "scenario": "campaign-game",
-  "rules_commit": "bc640daa9bcbd6b214b3ba3a9b626e1a70fe23b2",
+  "rules_commit": "891165d0233364b691c3a197045c0cf3b0e572c3",
   "ruleset": {
     "R-001": 1,
     "R-009": 1,
